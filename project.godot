@@ -1,0 +1,43 @@
+; Engine configuration file.
+; Dead Iron, Godot 4 port. Stage 1: prove the Quest (docs/STAGE1.md).
+
+config_version=5
+
+[application]
+
+config/name="Dead Iron"
+config/description="Find a dead truck, fix it by hand, drive it through mud. Stage 1: the Quest frame-rate test scene."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "C#", "Mobile")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/vsync/vsync_mode=1
+
+[dotnet]
+
+project/assembly_name="DeadIron"
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=1
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0
+
+[xr]
+
+openxr/enabled=true
+openxr/foveation_level=3
+openxr/foveation_dynamic=true
+openxr/submit_depth_buffer=true
+shaders/enabled=true

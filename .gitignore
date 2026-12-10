@@ -1,0 +1,14 @@
+.godot/
+.import/
+/android/
+/build/
+/export/
+*.apk
+*.aab
+*.keystore
+bin/
+obj/
+.vs/
+mono_crash.*
+export_credentials.cfg
+/addons/godotopenxrvendors/

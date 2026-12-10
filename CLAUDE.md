@@ -1,0 +1,22 @@
+# CLAUDE.md
+
+Dead Iron in Godot 4 (C#), for a standalone Meta Quest 3 and PC. The port of the browser game
+in `tartanski-cpu/Dead-Iron` (its `docs/GODOT_PORT.md` is the plan). Read `docs/STAGE1.md`
+for where it stands.
+
+- **The owner is a naval architect and doesn't write code.** Engineering terms are welcome;
+  explain everything else in plain words. He tests in the headset and on desktop.
+- Godot 4.7.2 .NET, Vulkan Mobile renderer, OpenXR (multiview). C# targets net9.0 (the Android
+  export template's). The Quest export is a Gradle build with the Godot OpenXR Vendors plugin,
+  fetched by `tools/fetch_addons.sh` (pinned, not in the repo).
+- **The scene is built from data.** `data/stage1.json` holds the tuning numbers; place data
+  and models are exported from the web game (`tools/export/`). Nothing hand-placed in scenes.
+- **72 Hz on the Quest is the bar.** Say what a change costs in draw calls and triangles.
+  The readout and the bench drive (`Bench.cs`) are the measure; never claim a Quest frame rate
+  that wasn't measured on the headset.
+- **Keep the desktop path working**: everything playable with mouse and keys.
+- Verify before reporting: `dotnet build`, then `scripts/capture.sh` for pictures (Xvfb and
+  Mesa's software Vulkan: `apt-get install mesa-vulkan-drivers`), and look at them.
+- Original designs only: no real maker's name or badge on any vehicle.
+- Ask before adding a dependency or changing CI. Never put a model name or id in commits,
+  code or docs.

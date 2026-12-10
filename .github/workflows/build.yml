@@ -1,0 +1,135 @@
+# Builds the game on every push: the Quest APK, Windows and Linux. Each run's builds are kept
+# as downloadable artifacts for 14 days. If the Meta secrets are set (docs/STAGE1.md), the APK
+# also goes to the app's ALPHA release channel, so the headset installs it from its library.
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.2
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Godot and its export templates (cached)
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-mono
+
+      - name: Download Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot ~/.local/share/godot/export_templates
+          cd ~/godot
+          curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64.zip
+          unzip -q g.zip && rm g.zip
+          curl -sSL -o t.tpz https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_mono_export_templates.tpz
+          unzip -q t.tpz && rm t.tpz
+          mv templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable.mono
+
+      - name: OpenXR vendors plugin
+        run: tools/fetch_addons.sh
+
+      - name: Signing key and editor settings
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p ~/.config/godot
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/release.keystore
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$HOME/release.keystore" >> $GITHUB_ENV
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$KEYSTORE_USER" >> $GITHUB_ENV
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KEYSTORE_PASS" >> $GITHUB_ENV
+            echo "SIGNED=release" >> $GITHUB_ENV
+          else
+            echo "SIGNED=debug" >> $GITHUB_ENV
+          fi
+          keytool -genkeypair -keystore ~/debug.keystore -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+          cat > ~/.config/godot/editor_settings-4.7.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          sed -i 's/^          //' ~/.config/godot/editor_settings-4.7.tres
+
+      - name: Import and compile
+        run: |
+          GODOT=$(ls ~/godot/*/Godot_v*_mono_linux.x86_64)
+          echo "GODOT=$GODOT" >> $GITHUB_ENV
+          $GODOT --headless --import || true
+          dotnet build -c ExportRelease
+
+      - name: Quest APK
+        run: |
+          mkdir -p build/quest
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/" export_presets.cfg
+          if [ "$SIGNED" = release ]; then MODE=--export-release; else MODE=--export-debug; fi
+          $GODOT --headless --install-android-build-template $MODE "Quest" build/quest/DeadIron.apk
+          test -s build/quest/DeadIron.apk
+
+      - name: Windows and Linux
+        run: |
+          mkdir -p build/windows build/linux
+          $GODOT --headless --export-release "Windows" build/windows/DeadIron.exe
+          $GODOT --headless --export-release "Linux" build/linux/DeadIron.x86_64
+          test -s build/windows/DeadIron.exe && test -s build/linux/DeadIron.x86_64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quest-apk
+          path: build/quest/DeadIron.apk
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/windows
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/linux
+          retention-days: 14
+
+      - name: Upload to the Meta ALPHA channel
+        if: env.SIGNED == 'release' && github.ref == 'refs/heads/main'
+        env:
+          META_APP_ID: ${{ secrets.META_APP_ID }}
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+        run: |
+          if [ -z "$META_APP_ID" ]; then echo "No Meta app set up yet: skipped."; exit 0; fi
+          curl -sSL -o ovr-platform-util "https://www.oculus.com/download_app/?id=5159709737372459"
+          chmod +x ovr-platform-util
+          ./ovr-platform-util upload-quest-build --app-id "$META_APP_ID" --app-secret "$META_APP_SECRET" \
+            --apk build/quest/DeadIron.apk --channel ALPHA --notes "Build ${{ github.run_number }}: ${{ github.event.head_commit.message }}"

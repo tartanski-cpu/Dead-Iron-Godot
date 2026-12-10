@@ -1,0 +1,169 @@
+using Godot;
+
+namespace DeadIron;
+
+/// <summary>
+/// You: in the headset an XR origin with a camera and two hands (left stick walks, right stick
+/// snap-turns); on a desktop a camera worked with the mouse and WASD (click to capture the
+/// mouse, Esc to let it go, Shift to run, F to fly). Both stand on the ground.
+/// </summary>
+public partial class Player : Node3D
+{
+    public bool Xr { get; private set; }
+    public Camera3D Eye { get; private set; }
+    public XRController3D Left, Right;
+
+    Chunk _c;
+    XROrigin3D _origin;
+    float _yaw, _pitch;
+    bool _fly;
+    bool _snapReady = true;
+    const float WalkSpeed = 1.6f, RunSpeed = 6f, FlySpeed = 25f, EyeHeight = 1.7f, SnapDeg = 30f;
+
+    /// <summary>While the bench drive runs, it moves you, not your sticks.</summary>
+    public bool Driven;
+
+    public void Setup(Chunk c, bool xr, Vector3 at, float yaw)
+    {
+        _c = c;
+        Xr = xr;
+        if (xr)
+        {
+            _origin = new XROrigin3D { Name = "Origin" };
+            AddChild(_origin);
+            Eye = new XRCamera3D { Name = "Head", Far = 5000, Near = 0.05f };
+            _origin.AddChild(Eye);
+            Left = new XRController3D { Tracker = "left_hand", Name = "Left" };
+            Right = new XRController3D { Tracker = "right_hand", Name = "Right" };
+            _origin.AddChild(Left);
+            _origin.AddChild(Right);
+            foreach (var h in new[] { Left, Right })
+                h.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.05f, 0.04f, 0.12f) } });
+        }
+        else
+        {
+            Eye = new Camera3D { Name = "Eye", Far = 5000, Near = 0.05f, Fov = 70 };
+            AddChild(Eye);
+        }
+        Place(at, yaw);
+    }
+
+    /// <summary>Stand at a point on the ground, facing `yaw` (radians, the web game's sense: 0 faces -z).</summary>
+    public void Place(Vector3 at, float yaw)
+    {
+        at.Y = _c.HeightAt(at.X, at.Z);
+        if (Xr)
+        {
+            _origin.GlobalPosition = at;
+            _origin.Rotation = new Vector3(0, yaw, 0);
+        }
+        else
+        {
+            _yaw = yaw;
+            _pitch = 0;
+            Eye.GlobalPosition = at + Vector3.Up * EyeHeight;
+            Eye.Rotation = new Vector3(_pitch, _yaw, 0);
+        }
+    }
+
+    /// <summary>A desktop camera at (x, height above ground, z), turned and pitched, flying (for pictures).</summary>
+    public void Look(Vector3 at, float yaw, float pitch)
+    {
+        _fly = true;
+        _yaw = yaw;
+        _pitch = pitch;
+        Eye.GlobalPosition = new Vector3(at.X, _c.HeightAt(at.X, at.Z) + at.Y, at.Z);
+        Eye.Rotation = new Vector3(pitch, yaw, 0);
+    }
+
+    /// <summary>Put the origin (XR) or the eye (desktop) at a point and heading, for the bench drive.</summary>
+    public void Carry(Vector3 at, float yaw, float eyeHeight)
+    {
+        if (Xr)
+        {
+            _origin.GlobalPosition = at + Vector3.Up * (eyeHeight - 1.2f);
+            _origin.Rotation = new Vector3(0, yaw, 0);
+        }
+        else
+        {
+            Eye.GlobalPosition = at + Vector3.Up * eyeHeight;
+            Eye.Rotation = new Vector3(-0.08f, yaw, 0);
+            _yaw = yaw;
+            _pitch = -0.08f;
+        }
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (Xr) return;
+        if (e is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+        if (e is InputEventKey k && k.Pressed && !k.Echo)
+        {
+            if (k.Keycode == Key.Escape) Input.MouseMode = Input.MouseModeEnum.Visible;
+            if (k.Keycode == Key.F) _fly = !_fly;
+        }
+        if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured && !Driven)
+        {
+            _yaw -= mm.Relative.X * 0.0025f;
+            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * 0.0025f, -1.5f, 1.5f);
+            Eye.Rotation = new Vector3(_pitch, _yaw, 0);
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (Driven) return;
+        float dt = (float)delta;
+        if (Xr) XrMove(dt);
+        else DeskMove(dt);
+    }
+
+    void DeskMove(float dt)
+    {
+        var dir = Vector3.Zero;
+        if (Input.IsKeyPressed(Key.W)) dir.Z -= 1;
+        if (Input.IsKeyPressed(Key.S)) dir.Z += 1;
+        if (Input.IsKeyPressed(Key.A)) dir.X -= 1;
+        if (Input.IsKeyPressed(Key.D)) dir.X += 1;
+        float speed = _fly ? FlySpeed : Input.IsKeyPressed(Key.Shift) ? RunSpeed : WalkSpeed;
+        if (_fly && Input.IsKeyPressed(Key.Shift)) speed *= 4;
+        var basis = _fly ? Eye.GlobalBasis : new Basis(Vector3.Up, _yaw);
+        var p = Eye.GlobalPosition + basis * dir.Normalized() * speed * dt;
+        if (_fly)
+        {
+            if (Input.IsKeyPressed(Key.Space)) p.Y += speed * dt;
+            if (Input.IsKeyPressed(Key.C)) p.Y -= speed * dt;
+            p.Y = Mathf.Max(p.Y, _c.HeightAt(p.X, p.Z) + 0.5f);
+        }
+        else p.Y = _c.HeightAt(p.X, p.Z) + EyeHeight;
+        Eye.GlobalPosition = p;
+    }
+
+    void XrMove(float dt)
+    {
+        var stick = Left.GetVector2("primary");
+        if (stick.LengthSquared() > 0.04f)
+        {
+            var head = Eye.GlobalBasis;
+            var fwd = new Vector3(-head.Z.X, 0, -head.Z.Z).Normalized();
+            var right = new Vector3(head.X.X, 0, head.X.Z).Normalized();
+            var p = _origin.GlobalPosition + (fwd * stick.Y + right * stick.X) * WalkSpeed * 1.5f * dt;
+            p.Y = _c.HeightAt(p.X, p.Z);
+            _origin.GlobalPosition = p;
+        }
+        float turn = Right.GetVector2("primary").X;
+        if (Mathf.Abs(turn) < 0.3f) _snapReady = true;
+        else if (_snapReady && Mathf.Abs(turn) > 0.7f)
+        {
+            _snapReady = false;
+            // Turn about the head, not the origin, so you stay where you are.
+            var head = Eye.GlobalPosition;
+            var rot = new Basis(Vector3.Up, -Mathf.Sign(turn) * Mathf.DegToRad(SnapDeg));
+            var t = _origin.GlobalTransform;
+            t.Basis = rot * t.Basis;
+            t.Origin = head + rot * (t.Origin - head);
+            _origin.GlobalTransform = t;
+        }
+    }
+}
