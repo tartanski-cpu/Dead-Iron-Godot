@@ -22,7 +22,9 @@ public partial class Player : Node3D
     float _yaw, _pitch;
     bool _fly;
     bool _snapReady = true;
-    const float WalkSpeed = 1.6f, RunSpeed = 6f, FlySpeed = 25f, EyeHeight = 1.7f, SnapDeg = 30f;
+    const float WalkSpeed = 1.6f, RunSpeed = 6f, FlySpeed = 25f, EyeHeight = 1.7f;
+    /// <summary>Degrees a flick of the right stick turns you (the start menu's Comfort setting).</summary>
+    public static float SnapDeg = 30f;
 
     /// <summary>While the bench drive runs, it moves you, not your sticks.</summary>
     public bool Driven;

@@ -37,6 +37,7 @@ public partial class Main : Node3D
 
     public override void _Ready()
     {
+        MenuPrefs.ApplyGlobal();
         _s = Settings.Load("res://data/stage1.json");
         foreach (var a in OS.GetCmdlineUserArgs())
         {
@@ -53,7 +54,7 @@ public partial class Main : Node3D
         }
 
         bool xr = StartXr();
-        _c = Chunk.Load(_s.S("place"));
+        _c = Chunk.Load(GameStart.Place ?? _s.S("place"));
         // The ground that gives (data/deform.json): its test bogs go on before anything reads the ground.
         var deform = DeformPatch.LoadJson();
         var bogs = DeformPatch.LayWallows(_c, deform.GetProperty("wallows"));
@@ -81,7 +82,8 @@ public partial class Main : Node3D
         if (!(_hud.Refresh > 0)) _hud.Refresh = 60;
         AddChild(_hud);
         _hud.Setup(_player, GetViewport());
-        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive" : "WASD walk · Shift run · J fly · click: mouse look · F: get in the truck · B: 60 s bench drive · H: hide";
+        _hud.Visible = _s.B("readout", true);
+        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive · hold left menu: start menu" : "WASD walk · Shift run · J fly · click: mouse look · F: get in the truck · B: 60 s bench drive · H: hide · hold Esc: start menu";
         _drive = new Drive { Name = "Drive" };
         AddChild(_drive);
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
@@ -92,6 +94,7 @@ public partial class Main : Node3D
         _drive.Chase = _chase;
         _drive.Side = _side;
         _drive.Via = bogs;
+        AddChild(new MenuReturn { Name = "MenuReturn", Player = _player });
         _bench = new Bench { Name = "Bench" };
         AddChild(_bench);
         _bench.Setup(_player, _hud, _c, _s);
