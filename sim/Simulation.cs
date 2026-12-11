@@ -141,6 +141,7 @@ public sealed class Simulation
         var T = Data.SpecOf(t);
         if (t.driver != null || t.passenger != null || t.pulled != null) return false;
         if (t.jib != null && (t.jib.turn != 0 || t.jib.raise != 0 || t.jib.brace != 0 || t.jib.tele != 0 || t.winchLever != 0)) return false;
+        if (t.ctis != 0 && T.ctis != null) return false;
         if (t.winch.hook != "home" || e.running || e.cranking || e.through != null && e.through != 0 || Math.Abs(e.rpm) >= 1 || t.starter) return false;
         if (y.bleedOpen || y.boost || t.parts.drain || ((y.sumpOpen || y.filterOff) && y.oilLevel > 0) || (y.ether ?? 0) != 0) return false;
         if (y.coolant > 0 && Parts.FaultIn(t, "radiator", "leak") > 0) return false;
@@ -149,6 +150,12 @@ public sealed class Simulation
             if (t.wheels[k].pressure > 0 && (Parts.FaultIn(t, "wheel" + k, "perished") > 0 || Parts.FaultIn(t, "wheel" + k, "punctured") > 0)) return false;
         return y.temp < T.cooling.ambient + 3 && M.len3(t.vel[0], t.vel[1], t.vel[2]) < 0.05 && M.len3(t.angVel[0], t.angVel[1], t.angVel[2]) < 0.05;
     }
+
+    /// <summary>Her cab light lit (domeLight.ts `domeLit`): switched on at its lens, through the master switch. (The doors' switches come with the doors.)</summary>
+    public static bool DomeLit(TruckState t) => t.master && Data.SpecOf(t).trailer == null && t.dome;
+
+    /// <summary>A cab-over's cab tipped forward (seats.ts `cabTipped`): tipped IS her bonnet open, both sides.</summary>
+    public static bool CabTipped(TruckState t) => Data.SpecOf(t).cabTilt != null && t.bonnet[0];
 
     /// <summary>May this player work her pedals or (`hands`) her wheel and hand throttle: her driver, or anyone with nobody at her wheel.</summary>
     static bool AtWheel(TruckState t, string id, bool hands) => t.driver == id || (hands && t.passenger == id) || t.driver == null;
@@ -162,7 +169,7 @@ public sealed class Simulation
         about = t.id;
         switch (i.control)
         {
-            case "board": if (t.driver == null) t.driver = i.playerId; break;
+            case "board": if (t.driver == null && !CabTipped(t)) t.driver = i.playerId; break;
             case "leave":
                 if (t.passenger == i.playerId) t.passenger = null;
                 if (t.driver == i.playerId) { t.driver = null; t.throttle = 0; t.brake = 0; t.starter = false; }
@@ -247,6 +254,42 @@ public sealed class Simulation
                 t.parts.Set(i.control, on);
                 break;
             }
+            case "cabTilt":
+            {
+                // A cab-over's cab tipped forward off her engine, or let back down: a press changes it. Not with anyone in it.
+                // (A press while it is still moving is not taken: the pump has it until it has gone all the way.)
+                var tilt = T.cabTilt;
+                if (tilt == null || !on || t.driver != null || t.passenger != null) break;
+                if (t.cabMoved != null && time - t.cabMoved.Value < tilt.deg / tilt.rate) break;
+                t.cabMoved = time;
+                bool up = !t.bonnet[0];
+                t.bonnet[0] = up; t.bonnet[1] = up;
+                Emit("lever");
+                break;
+            }
+            // ---- a wrecker's crane: each is a button held (1) and let go (0) ----
+            case "dome": // her cab light's lens, pressed: on, or off again (domeLight.ts)
+                if (!on || T.trailer != null) break;
+                t.dome = !t.dome;
+                Emit("click");
+                break;
+            case "ctis": // the AIR lever: -1 let down, 0 hold, 1 pump up (only a truck with the system; it stays where it is put)
+                if (T.ctis != null)
+                {
+                    if (t.ctis != Math.Sign(Math.Round(v))) Emit("lever");
+                    t.ctis = Math.Sign(Math.Round(v));
+                }
+                break;
+            case "jibLeft":
+            case "jibRight": if (t.jib != null) t.jib.turn = on ? (i.control == "jibRight" ? 1 : -1) : 0; break;
+            case "jibUp":
+            case "jibDown": if (t.jib != null) t.jib.raise = on ? (i.control == "jibUp" ? 1 : -1) : 0; break;
+            case "jibOut":
+            case "jibIn": if (t.jib != null) t.jib.tele = on ? (i.control == "jibOut" ? 1 : -1) : 0; break;
+            case "legsOut":
+            case "legsIn": if (t.jib != null) t.jib.brace = on ? (i.control == "legsOut" ? 1 : -1) : 0; break;
+            case "hoistIn":
+            case "hoistOut": t.winchLever = on ? (i.control == "hoistIn" ? 1 : -1) : 0; break;
             case "bonnetLeft":
             case "bonnetRight":
             {
@@ -326,9 +369,11 @@ public sealed class Simulation
         about = null;
     }
 
-    double[] Fairlead(TruckState t) => Vehicle.DesignToWorld(t, t.jib != null ? Vehicle.JibHead(t) : Data.SpecOf(t).winch.fairlead);
+    /// <summary>Where her winch cable leaves her (world): a wrecker's jib head, else her fairlead.</summary>
+    public double[] Fairlead(TruckState t) => Vehicle.DesignToWorld(t, t.jib != null ? Vehicle.JibHead(t) : Data.SpecOf(t).winch.fairlead);
 
-    double[] HookHome(TruckState t)
+    /// <summary>Where her hook is when wound home (world): under a jib's head, or on her.</summary>
+    public double[] HookHome(TruckState t)
     {
         var T = Data.SpecOf(t);
         if (t.jib == null) return Vehicle.DesignToWorld(t, T.winch.hookRest);

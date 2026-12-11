@@ -32,6 +32,8 @@ const OUT = process.env.OUT ?? `/tmp/exp/out/${KIND}.glb`;
     if (st.bonnetUp) st.bonnetUp = [false, false];
   }, KIND);
   await p.waitForTimeout(2500);
+  // The moving parts every kind may have beyond these (dials, cab light, a cab that tips, a crane, the hook): extras.cjs.
+  await require('./extras.cjs').install(p);
   const out = await p.evaluate(async (KIND) => {
     const { GLTFExporter } = await import('/node_modules/.vite/deps/three_examples_jsm_exporters_GLTFExporter__js.js').catch(() => import('/@id/three/examples/jsm/exporters/GLTFExporter.js'));
     const rigId = [...window.app.rigs.keys()].find((i) => window.app.state.trucks[i].spec === KIND);
@@ -129,6 +131,9 @@ const OUT = process.env.OUT ?? `/tmp/exp/out/${KIND}.glb`;
     }
     const ctlNamed = {};
     const v3 = (v) => [v.x, v.y, v.z].map((x) => +x.toFixed(6));
+    // (extras.cjs: after the lists above, so what they name stays theirs.)
+    if (rig.view.hook) g.add(rig.view.hook);
+    const more = window.__exportExtras ? window.__exportExtras({ THREE, rig, g, inv, ctlOf, taken: [...ctls, ...outs] }) : { controls: [], outside: [], extras: {} };
     const controls = ctls.map((c, i) => {
       const mv = movingOf(c);
       const root = new THREE.Matrix4().multiplyMatrices(inv, c.root.matrixWorld);
@@ -183,10 +188,10 @@ const OUT = process.env.OUT ?? `/tmp/exp/out/${KIND}.glb`;
     const glb = await new GLTFExporter().parseAsync(copy, { binary: true, onlyVisible: true });
     info.kind = KIND;
     info.movers = Object.keys(movers);
-    return { info, controls, outside, places, movers, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };
+    return { info, controls: [...controls, ...more.controls], outside: [...outside, ...more.outside], places, movers, extras: more.extras, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };
   }, KIND);
   fs.writeFileSync(OUT, Buffer.from(out.b64, 'base64'));
-  fs.writeFileSync(OUT.replace(/\.glb$/, '.controls.json'), JSON.stringify({ note: 'The cab controls worked by hand: tools/export/truck.cjs, read by scripts/Controls.cs. root: the control\'s place in her frame (centre of mass), column-major; moving: its moving part\'s rest place in the control.', controls: out.controls, outside: out.outside, places: out.places, movers: out.movers }, null, 1));
+  fs.writeFileSync(OUT.replace(/\.glb$/, '.controls.json'), JSON.stringify({ note: 'The cab controls worked by hand: tools/export/truck.cjs, read by scripts/Controls.cs. root: the control\'s place in her frame (centre of mass), column-major; moving: its moving part\'s rest place in the control.', controls: out.controls, outside: out.outside, places: out.places, movers: out.movers, extras: out.extras }, null, 1));
   console.log(JSON.stringify(out.info));
   await b.close();
 })();

@@ -124,10 +124,16 @@ public partial class Drive : Node3D
     {
         foreach (var w in what)
         {
-            var kv = w.Split(':');
-            Say(kv[0], kv.Length > 1 ? double.Parse(kv[1], System.Globalization.CultureInfo.InvariantCulture) : 1);
+            // (control:value, or control:value@seconds for one sent that far into the run: pictures of a crane at work.)
+            var at = w.Split('@');
+            var kv = at[0].Split(':');
+            double v = kv.Length > 1 ? double.Parse(kv[1], System.Globalization.CultureInfo.InvariantCulture) : 1;
+            if (kv[0] == "board" && at.Length == 1) { Board(); continue; }
+            if (at.Length > 1) _later.Add((double.Parse(at[1], System.Globalization.CultureInfo.InvariantCulture), kv[0], v));
+            else Say(kv[0], v);
         }
     }
+    readonly List<(double at, string control, double value)> _later = new();
 
     /// <summary>
     /// Which kind of truck you drive (port goal 7: a vehicle is data + model, no code of her own). Her kind's
@@ -189,6 +195,9 @@ public partial class Drive : Node3D
         if (!_controlData.TryGetValue(kind, out var d)) _controlData[kind] = d = ControlData.Load(ControlsPathOf(kind));
         return d;
     }
+    TruckParts _parts;
+    Dials _dials;
+    CabLamp _cabLamp;
     /// <summary>Her engine bay worked on foot (stage 5: scripts/EngineBay.cs).</summary>
     EngineBay _bay;
     Toolkit _tools;
@@ -266,7 +275,10 @@ public partial class Drive : Node3D
         var src = model.Instantiate<Node3D>();
         _body = new Node3D { Name = char.ToUpper(_t.spec[0]) + _t.spec.Substring(1) };
         AddChild(_body);
-        var body = TruckMerge.Merge(src, n => WheelIndex(n) < 0 && !n.Name.ToString().StartsWith("ctl") && !n.Name.ToString().StartsWith("liv"));
+        // (Her body is all that stands still on her: not her wheels, controls, or the moving parts of scripts/TruckParts.cs.)
+        var extras = TruckParts.Read(ControlsPath);
+        TruckParts.PlaceStill(src, extras, false);
+        var body = TruckMerge.Merge(src, n => WheelIndex(n) < 0 && TruckParts.InBody(n, extras));
         body.Name = "Body";
         _body.AddChild(body);
         // One wheel's shape (all four are alike), drawn at each corner.
@@ -292,6 +304,11 @@ public partial class Drive : Node3D
         }
         wheel.Free();
         BuildControls(model);
+        // What moves on her beyond these: a cab that tips, a crane, the hook; her dials; her cab light.
+        _parts = new TruckParts(model, _body, ControlsPath, _T);
+        _parts.TakeIntoCab(_controls);
+        _dials = new Dials(model, _parts, _T);
+        _cabLamp = new CabLamp(_parts, _controls.Find(c => c.Id == "dome")?.Mesh ?? "");
         Draw(1, 0);
     }
 
@@ -380,6 +397,8 @@ public partial class Drive : Node3D
     void Board()
     {
         if (_seated) return;
+        // (Not into a cab tipped forward off her engine: the model would not take it.)
+        if (Simulation.CabTipped(_t)) return;
         _seated = true;
         _bay.Hands.ReleaseAll();
         _tools.LetGoAll();
@@ -539,6 +558,7 @@ public partial class Drive : Node3D
         if (HandCheck) { RunHandCheck(); return; }
         if (DeskCheck) RunDeskCheck();
         if (FootCheck) { RunFootCheck(); FootAim(dt); return; }
+        if (CraneCheck) { RunCraneCheck(); FootAim(dt); return; }
         if (ToolCheck) { RunToolCheck(dt); FootAim(dt); return; }
         if (InputCheck) RunInputCheck();
         if (_p.Xr)
@@ -934,6 +954,8 @@ public partial class Drive : Node3D
         {
             Array.Copy(_t.pos, _prevPos, 3);
             Array.Copy(_t.quat, _prevQuat, 4);
+            for (int k = _later.Count - 1; k >= 0; k--)
+                if (_later[k].at <= _sim.time) { Say(_later[k].control, _later[k].value); _later.RemoveAt(k); }
             _sim.Step(_due, DT);
             _due.Clear();
             _acc -= DT;
@@ -983,6 +1005,12 @@ public partial class Drive : Node3D
         var q0 = new Quaternion((float)_prevQuat[0], (float)_prevQuat[1], (float)_prevQuat[2], (float)_prevQuat[3]);
         var q1 = new Quaternion((float)_t.quat[0], (float)_t.quat[1], (float)_t.quat[2], (float)_t.quat[3]);
         _body.GlobalTransform = new Transform3D(new Basis(q0.Slerp(q1, a).Normalized()), p0.Lerp(p1, a));
+        if (_parts != null)
+        {
+            _parts.Update(_t, dt, _sim.Fairlead(_t), _t.winch.hook == "home" ? _sim.HookHome(_t) : _t.winch.hookPos);
+            _dials.Update(_t, dt);
+            _cabLamp.Update(_t);
+        }
         for (int i = 0; i < _holders.Count; i++)
         {
             var w = _t.wheels[i];
@@ -1168,7 +1196,7 @@ public partial class Drive : Node3D
         var e = _t.engine;
         string engine = e.running ? $"running {e.rpm:0} rpm" : e.cranking ? $"cranking {e.rpm:0} rpm" : "stopped";
         string gear = _t.gear < 0 ? "R" : _t.gear == 0 ? "N" : _t.gear.ToString();
-        string text = $"Ranger: engine {engine} · gear {gear} {(_t.range == 0 ? "low" : "high")}{(_t.fourWD ? " 4WD" : "")}{(_t.diffLock ? " lock" : "")} · {Math.Abs(_t.speed) * 3.6:0} km/h"
+        string text = $"{_T.name ?? _t.spec}: engine {engine} · gear {gear} {(_t.range == 0 ? "low" : "high")}{(_t.fourWD ? " 4WD" : "")}{(_t.diffLock ? " lock" : "")} · {Math.Abs(_t.speed) * 3.6:0} km/h"
             + $"{(_t.handbrake ? " · handbrake" : "")}{(_t.master ? "" : " · master off")}{(_t.stop ? " · stop pulled" : "")}" + WaterLine() + $"\nmodel {_simMs:0.00} ms a tick · sound {_audio.MsPerSecond / 10:0.0} % of a core" + SoilLine();
         if (!_seated)
         {

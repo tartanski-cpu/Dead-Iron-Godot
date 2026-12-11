@@ -137,7 +137,17 @@ public static class Systems
         var s = t.systems;
         var e = t.engine;
         double rpm = Math.Abs(e.rpm);
-        // (Central tyre inflation: not in this stage of the port.)
+
+        // CENTRAL TYRE INFLATION (a big truck's own: systems.ts; the Ranger's kit is not ported), as the AIR lever is set. Air out through
+        // the wheels' valves, whether she runs or not, down to the system's floor; air in from the
+        // engine's compressor, as fast as the revs drive it, up to road pressure.
+        var CT = t.ctis != 0 ? Data.SpecOf(t).ctis : null;
+        if (CT != null)
+            foreach (var w in t.wheels)
+            {
+                if (t.ctis < 0 && w.pressure > CT.floor) w.pressure = Math.Max(CT.floor, w.pressure - CT.deflate * dt);
+                else if (t.ctis > 0 && t.engine.running) w.pressure = Math.Min(1, w.pressure + CT.inflate * clamp(Math.Abs(t.engine.rpm) / CT.ratedRpm, 0, 1) * dt);
+            }
 
         if (!s.stopSeized) s.stopLever += clamp((t.stop ? 1 : 0) - s.stopLever, -dt * 6, dt * 6);
 

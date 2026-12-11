@@ -37,7 +37,7 @@ public partial class Main : Node3D
     string _startView;
     /// <summary>--along=m: the trucks start that far along the route from the start (to test a place's far parts without driving there).</summary>
     float _along = -1;
-    bool _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    bool _cranecheck, _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -74,6 +74,7 @@ public partial class Main : Node3D
             if (a == "--handcheck") _handcheck = true;
             if (a == "--deskcheck") _deskcheck = true;
             if (a == "--footcheck") _footcheck = true;
+            if (a == "--cranecheck") _cranecheck = true;
             if (a == "--toolcheck") _toolcheck = true;
             if (a == "--inputcheck") _inputcheck = true;
             if (a == "--showhelp") _showHelp = true;
@@ -170,6 +171,7 @@ public partial class Main : Node3D
         _drive.HandCheck = _handcheck;
         _drive.DeskCheck = _deskcheck;
         _drive.FootCheck = _footcheck;
+        _drive.CraneCheck = _cranecheck;
         _drive.ToolCheck = _toolcheck;
         _drive.InputCheck = _inputcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
@@ -317,6 +319,7 @@ public partial class Main : Node3D
         Drive.RestWheels(src, Sim.Data.Pack(Drive.Kind).spec);
         ControlData.PlaceAtRest(src, Drive.ControlsData());
         EngineBay.PlaceAtRest(src, Drive.ControlsPath);
+        TruckParts.PlaceAtRest(src, Drive.ControlsPath);
         var merged = TruckMerge.Merge(src);
         src.Free();
         // Her model's origin is her body as the web game posed her; stand her lowest point (the
