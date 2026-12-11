@@ -102,8 +102,28 @@ public partial class Drive : Node3D
         }
     }
 
-    /// <summary>The model's numbers and the Ranger's pack, from res://data/sim (once, before anything asks for them).</summary>
-    public static void LoadData() => Data.Load("res://data/sim", path => Godot.FileAccess.GetFileAsString(path), new[] { "ranger" });
+    /// <summary>
+    /// Which kind of truck you drive (port goal 7: a vehicle is data + model, no code of her own). Her kind's
+    /// files are all named by it: data/sim/vehicles/&lt;kind&gt;.json (the model's numbers), data/&lt;kind&gt;.glb (her
+    /// shape) and data/&lt;kind&gt;.controls.json (her controls), each exported from the web game by
+    /// tools/export/truck.cjs &lt;kind&gt;. Set by --truck=&lt;kind&gt;, else data/stage1.json's `truck`.
+    /// </summary>
+    public static string Kind = "ranger";
+    /// <summary>Her shape, exported from the web game (tools/export/truck.cjs).</summary>
+    public static string ModelPath(string kind) => $"res://data/{kind}.glb";
+    /// <summary>Whether a kind has been exported (her shape and controls are in data/).</summary>
+    public static bool Exported(string kind) => ResourceLoader.Exists(ModelPath(kind)) && Godot.FileAccess.FileExists(ControlsPathOf(kind));
+
+    /// <summary>The model's numbers and every kind's pack, from res://data/sim (once, before anything asks for them).</summary>
+    public static void LoadData() => Data.Load("res://data/sim", path => Godot.FileAccess.GetFileAsString(path), KindsIn());
+    /// <summary>The kinds whose packs are in data/sim/vehicles (read from the folder, so an exported pck finds them too).</summary>
+    static IEnumerable<string> KindsIn()
+    {
+        var kinds = new List<string>();
+        foreach (var f in DirAccess.GetFilesAt("res://data/sim/vehicles"))
+            if (f.EndsWith(".json")) kinds.Add(f.Substring(0, f.Length - 5));
+        return kinds.Count > 0 ? kinds : new List<string> { "ranger" };
+    }
 
     /// <summary>The model's ground from the place's near square: heights, softness, surfaces, trees.</summary>
     public static Ground LoadGround(Chunk c)
@@ -131,10 +151,17 @@ public partial class Drive : Node3D
         return g;
     }
 
-    static List<ControlData> _controlData;
-    /// <summary>The Ranger's cab controls as exported with her model (data/ranger.controls.json).</summary>
-    public const string ControlsPath = "res://data/ranger.controls.json";
-    public static List<ControlData> ControlsData() => _controlData ??= ControlData.Load(ControlsPath);
+    static readonly Dictionary<string, List<ControlData>> _controlData = new();
+    /// <summary>A kind's cab controls as exported with her model (data/&lt;kind&gt;.controls.json).</summary>
+    public static string ControlsPathOf(string kind) => $"res://data/{kind}.controls.json";
+    /// <summary>The driven kind's (Kind).</summary>
+    public static string ControlsPath => ControlsPathOf(Kind);
+    public static List<ControlData> ControlsData(string kind = null)
+    {
+        kind ??= Kind;
+        if (!_controlData.TryGetValue(kind, out var d)) _controlData[kind] = d = ControlData.Load(ControlsPathOf(kind));
+        return d;
+    }
     /// <summary>Her engine bay worked on foot (stage 5: scripts/EngineBay.cs).</summary>
     EngineBay _bay;
     Toolkit _tools;
@@ -162,7 +189,7 @@ public partial class Drive : Node3D
         _patch = new DeformPatch { Name = "Soil" };
         AddChild(_patch);
         _patch.Setup(dig, ground, terrain, c, deform.GetProperty("patch"), terrain.Detail);
-        _t = _sim.Add(ID, c.Start.X, c.Start.Z, c.StartYaw, StartCondition ?? StartFault(_s.S("startFault", "none")), "ranger");
+        _t = _sim.Add(ID, c.Start.X, c.Start.Z, c.StartYaw, StartCondition ?? StartFault(_s.S("startFault", "none")), Kind);
         _T = Data.SpecOf(_t);
         _kit = Kit.Of(_T);
         // The trucks standing along the trail are solid to her: three posts along each.
@@ -203,7 +230,7 @@ public partial class Drive : Node3D
     void BuildView(PackedScene model)
     {
         var src = model.Instantiate<Node3D>();
-        _body = new Node3D { Name = "Ranger" };
+        _body = new Node3D { Name = char.ToUpper(_t.spec[0]) + _t.spec.Substring(1) };
         AddChild(_body);
         var body = TruckMerge.Merge(src, n => WheelIndex(n) < 0 && !n.Name.ToString().StartsWith("ctl") && !n.Name.ToString().StartsWith("liv"));
         body.Name = "Body";

@@ -65,6 +65,28 @@ public static class Faults
             deal = (t, _) => t.systems.stopSeized = true,
             present = t => t.systems.stopSeized ? 1 : 0,
         },
+        // (Her coil springs and shock absorbers, the web's change set 381: sim/coils.ts in the web game, Parts.CornerSprings here. Only a kind that has them, the Laird.)
+        new()
+        {
+            id = "saggedSpring", system = "suspension", needs = 2, slot = "spring3",
+            what = "A coil spring sagged with age: it has lost some of its length, so she sits down on that corner, leans, and comes onto her bump stop on every big bump. The jack and a new spring.",
+            deal = (t, r) => Parts.SetFault(t, "spring3", "sagged", Between(Data.SpecOf(t).running.coils.dealt.sagged, r())),
+            present = t => t.gone.Contains("spring3") ? 0 : Parts.FaultIn(t, "spring3", "sagged"),
+        },
+        new()
+        {
+            id = "brokenSpring", system = "suspension", needs = 2, slot = "spring0",
+            what = "A coil spring with its bottom turn snapped off: that corner drops and rides hard. The jack, the shock absorber off, and a new spring.",
+            deal = (t, _) => Parts.SetFault(t, "spring0", "broken", 1),
+            present = t => t.gone.Contains("spring0") ? 0 : Parts.FaultIn(t, "spring0", "broken"),
+        },
+        new()
+        {
+            id = "leakingDamper", system = "suspension", needs = 2, slot = "damper1",
+            what = "A shock absorber that has lost its oil past its seal: that corner bounces on and on after a bump, and she wallows. The jack and a new shock absorber.",
+            deal = (t, r) => Parts.SetFault(t, "damper1", "leaking", Between(Data.SpecOf(t).running.coils.dealt.leaking, r())),
+            present = t => t.gone.Contains("damper1") ? 0 : Parts.FaultIn(t, "damper1", "leaking"),
+        },
     };
 
     /// <summary>The faults each starting condition deals (the web's CONDITION_FAULTS, the ones ported).</summary>
@@ -75,6 +97,9 @@ public static class Faults
         ["stop"] = new[] { "seizedStop" },
         ["water"] = new[] { "waterInFilter" },
         ["abandoned"] = new[] { "seizedStop", "airInLine" },
+        ["sagged"] = new[] { "saggedSpring" },
+        ["snapped"] = new[] { "brokenSpring" },
+        ["damper"] = new[] { "leakingDamper" },
     };
 
     static FaultDef ById(string id) => Array.Find(FAULTS, f => f.id == id);

@@ -43,6 +43,8 @@ public partial class Main : Node3D
     int _frame;
     /// <summary>Which place to play (data/places/&lt;id&gt;), if not data/stage1.json's `map` (the start menu sets it, or --place=).</summary>
     public static string PlaceId;
+    /// <summary>Which kind of truck to drive (data/&lt;kind&gt;.glb), if not data/stage1.json's `truck` (the start menu may set it, or --truck=).</summary>
+    public static string TruckKind;
     GroundClutter _clutter;
 
     public override void _Ready()
@@ -75,6 +77,7 @@ public partial class Main : Node3D
             if (a.StartsWith("--view=")) _view = Array.ConvertAll(a.Substring(7).Split(','), float.Parse);
             if (a.StartsWith("--bayview=")) _bayView = Array.ConvertAll(a.Substring(10).Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
             if (a.StartsWith("--open=")) _open = a.Substring(7).Split(',');
+            if (a.StartsWith("--truck=")) TruckKind = a.Substring(8);
         }
 
         bool xr = StartXr();
@@ -105,7 +108,11 @@ public partial class Main : Node3D
         else Trees.Build(trees, _c, _s);
         if (whole) GD.Print($"place {map}: loaded and built in {clock.ElapsedMilliseconds} ms");
         Drive.LoadData();
-        var model = GD.Load<PackedScene>(_s.S("truckModel"));
+        // Which truck (port goal 7: her kind names her data, shape and controls), falling back to the Ranger
+        // for a kind not exported yet.
+        Drive.Kind = TruckKind ?? _s.S("truck", "ranger");
+        if (!Drive.Exported(Drive.Kind)) { GD.PushWarning($"truck {Drive.Kind} is not exported (data/{Drive.Kind}.glb): the Ranger instead"); Drive.Kind = "ranger"; }
+        var model = GD.Load<PackedScene>(Drive.ModelPath(Drive.Kind));
         var parked = PlaceTrucks(model);
 
         _player = new Player { Name = "Player" };
@@ -239,7 +246,7 @@ public partial class Main : Node3D
         var placed = new System.Collections.Generic.List<Transform3D>();
         var src = scene.Instantiate<Node3D>();
         // (Her wheels come in her model on their own, for the driven truck: hung at rest for these.)
-        Drive.RestWheels(src, Sim.Data.Pack("ranger").spec);
+        Drive.RestWheels(src, Sim.Data.Pack(Drive.Kind).spec);
         ControlData.PlaceAtRest(src, Drive.ControlsData());
         EngineBay.PlaceAtRest(src, Drive.ControlsPath);
         var merged = TruckMerge.Merge(src);
