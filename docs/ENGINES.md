@@ -74,7 +74,7 @@ shut. They are plain shapes for now, not the web game's models.
   panel, cap, primer, dipstick, tap and stop lever; the log shows the intents.
 - `--toolcheck --fault=abandoned`: a made-up headset hand pours the diesel can into her filler,
   opens and shuts the bleed screw with the spanner, puts the booster on at her locker, oils the stop
-  lever; on desktop key 4 and a held click pour water into her radiator; then she starts.
+  lever; on desktop key 6 (the web game's hot bar) and a held click pour water into her radiator; then she starts.
 - `--fault=stop|fuel|water|batteries|abandoned`: she is found with that fault (healthy otherwise).
 - `--open=bonnetLeft,fuelCap,...` opens those at the start; `--bayview=x,y,z,yaw,pitch` puts the
   desktop's eye in her own frame, for pictures.

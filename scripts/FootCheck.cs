@@ -34,7 +34,7 @@ public partial class Drive
             _p.Look(new Vector3(eye.X, eye.Y - _c.HeightAt(eye.X, eye.Z), eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y));
         }
         void Click() { Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true }); Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false }); }
-        void LetGo() => Input.ParseInputEvent(new InputEventKey { Keycode = Key.Q, Pressed = true });
+        void LetGo() => Input.ParseInputEvent(new InputEventKey { Keycode = Key.Q, PhysicalKeycode = Key.Q, Pressed = true });
         // A headset hand at a lever's knob, gripping, then swung down and up.
         void Hand(string id, double phase)
         {
@@ -124,11 +124,11 @@ public partial class Drive
             (10.7, Release),
             (10.8, () => { for (int i = 0; i < 12; i++) Say("stopWork", 1); }),
             // Desktop: the water can on key 4, poured into the radiator's open neck.
-            (11.0, () => { Say("radCap", 1); Input.ParseInputEvent(new InputEventKey { Keycode = Key.Key4, Pressed = true }); }),
+            (11.0, () => { Say("radCap", 1); Input.ParseInputEvent(new InputEventKey { Keycode = Key.Key6, PhysicalKeycode = Key.Key6, Pressed = true }); }),
             (11.3, () => Look(_bay.Place("radiatorCap").Value)),
             (11.5, () => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true })),
             (14.0, () => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false })),
-            (14.2, () => Input.ParseInputEvent(new InputEventKey { Keycode = Key.Q, Pressed = true })),
+            (14.2, () => Input.ParseInputEvent(new InputEventKey { Keycode = Key.Q, PhysicalKeycode = Key.Q, Pressed = true })),
             (14.5, () => { Say("master", 1); Say("stop", 0); Say("starter", 1); }),
             (17.0, () => Say("starter", 0)),
         };

@@ -20,9 +20,11 @@ namespace DeadIron;
 ///
 /// Desktop: F gets in (by her) and out. In the seat the middle of the screen picks a control: a
 /// click presses a switch (hold for the starter) or puts your hand on a lever or the wheel, and
-/// the mouse then works it (right button held: look round) until another click or Q. The keys
-/// still drive: W accelerator, S brake, A / D steer, E starter (hold), I master switch, Space
-/// handbrake, Shift / C gear up / down, R range, T four-wheel drive, K diff lock, O stop knob.
+/// the mouse (or W A S D, or a controller's left stick) then works it (right button held: look
+/// round) until another click or Q. The keys and a controller are the web game's, action for
+/// action (scripts/Keys.cs, Pad.cs; F1 shows them): W accelerator, S brake, A / D steer, E starter
+/// (hold), I master switch, L lamps, Space handbrake, Shift / C gear up / down, R range, T
+/// four-wheel drive, K diff lock, O stop knob, Z / X winch, [ / ] hand throttle, Tab look ahead.
 /// Headset, as the web game: Y (or X) in, X (or Y) out; grip takes the wheel, stick or a lever,
 /// trigger (or grip) presses a switch touched, or one pointed at with the trigger let go;
 /// right trigger accelerator, left trigger brake (unless that hand is on a switch); right
@@ -274,7 +276,7 @@ public partial class Drive : Node3D
     /// <summary>A control's value, as an intent (the wheel's also becomes where the keys and stick start from).</summary>
     void FromControl(string channel, double value)
     {
-        if (channel == "steer") { _steer = value; _steerBy = SteerBy.Hand; }
+        if (channel == "steer") { _steer = value; _steerBy = SteerBy.Hand; _steerTouched = false; }
         Say(channel, value);
     }
 
@@ -335,16 +337,35 @@ public partial class Drive : Node3D
             _hands.DeskNudge(mm.Relative.X, mm.Relative.Y);
             GetViewport().SetInputAsHandled();
         }
-        else if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
-        {
-            if (mb.Pressed ? _hands.DeskDown() : true) { if (!mb.Pressed) _hands.DeskUp(); }
-            _p.MouseOnControl = _hands.DeskHeld != null;
-        }
-        else if (e is InputEventKey q && q.Pressed && !q.Echo && q.Keycode == Key.Q)
+        else if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left) SeatClick(mb.Pressed);
+        else if (Keys.Hit(e, "putDown"))
         {
             _hands.DeskLetGo();
             _p.MouseOnControl = false;
         }
+        // (A key's press as a step for the control in hand, from its own event, so a quick tap still counts.)
+        if (Keys.Hit(e, "forward")) _keyStep.Y++;
+        if (Keys.Hit(e, "back")) _keyStep.Y--;
+        if (Keys.Hit(e, "right")) _keyStep.X++;
+        if (Keys.Hit(e, "left")) _keyStep.X--;
+    }
+    Vector2I _keyStep;
+
+    /// <summary>Desktop, in the seat: the left click (or a controller's A) on what the ring is on.</summary>
+    void SeatClick(bool down)
+    {
+        if (down) _hands.DeskDown(); else _hands.DeskUp();
+        _p.MouseOnControl = _hands.DeskHeld != null;
+    }
+
+    /// <summary>Desktop, on foot: the left click, E or a controller's A. True if something took it.</summary>
+    bool FootClick(bool down)
+    {
+        // (A thing in hand is used where you look; else the hand goes on what the ring is on.)
+        if (_tools.DeskButton(down)) return true;
+        if (down) return _bay.Hands.DeskDown();
+        _bay.Hands.DeskUp();
+        return false;
     }
 
     /// <summary>Desktop, on foot: a click on what is under the ring in her engine bay (a panel, a cap, the tap pressed; a hand put on a lever or the dipstick, which then works by itself until another click or Q).</summary>
@@ -353,34 +374,63 @@ public partial class Drive : Node3D
         var h = _bay.Hands;
         if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
         {
-            // (A thing in hand is used where you look; else the hand goes on what the ring is on.)
-            if (_tools.DeskButton(mb.Pressed)) { GetViewport().SetInputAsHandled(); return; }
-            if (mb.Pressed) { if (h.DeskDown()) GetViewport().SetInputAsHandled(); }
-            else h.DeskUp();
+            if (FootClick(mb.Pressed)) GetViewport().SetInputAsHandled();
         }
-        else if (e is InputEventKey k && k.Pressed && !k.Echo)
+        else if (e is InputEventMouseButton w && w.Pressed && (w.ButtonIndex == MouseButton.WheelUp || w.ButtonIndex == MouseButton.WheelDown))
         {
-            if (_tools.DeskKey(k.Keycode)) { GetViewport().SetInputAsHandled(); return; }
-            if (k.Keycode == Key.Q) h.DeskLetGo();
+            // The mouse wheel takes each thing from the mat in turn (the web game's hot bar).
+            _tools.Step(w.ButtonIndex == MouseButton.WheelDown ? 1 : -1);
+            GetViewport().SetInputAsHandled();
+        }
+        else if (e is InputEventKey k && !k.Echo)
+        {
+            // E: use, as the left click (held: pour).
+            if (Keys.Hit(e, "use")) { FootClick(true); GetViewport().SetInputAsHandled(); return; }
+            if (e.IsActionReleased("k_use")) { FootClick(false); GetViewport().SetInputAsHandled(); return; }
+            if (!k.Pressed) return;
+            if (_tools.DeskKey(e)) { GetViewport().SetInputAsHandled(); return; }
+            if (Keys.Hit(e, "putDown")) h.DeskLetGo();
         }
     }
 
     public override void _UnhandledInput(InputEvent e)
     {
         if (_p.Xr || e is not InputEventKey k || !k.Pressed || k.Echo) return;
-        if (k.Keycode == Key.F) { if (_seated) Leave(); else if (NearDoor()) Board(); return; }
+        if (Keys.Hit(e, "board")) { if (_seated) { _hands.ReleaseAll(); Leave(); } else if (NearDoor()) Board(); return; }
         if (!_seated) return;
-        switch (k.Keycode)
+        foreach (var a in SEAT_KEYS) if (Keys.Hit(e, a)) SeatDo(a);
+    }
+
+    /// <summary>The one-key shortcuts for the cab (each is also a lever or switch you can click), the web game's.</summary>
+    static readonly string[] SEAT_KEYS = { "master", "handbrake", "gearUp", "gearDown", "range", "fourWD", "diffLock", "stop", "lights", "handThrottleUp", "handThrottleDown", "lookAhead", "view" };
+
+    /// <summary>A shortcut for the cab, from a key or a controller's button.</summary>
+    void SeatDo(string action)
+    {
+        switch (action)
         {
-            case Key.I: Say("master", _t.master ? 0 : 1); break;
-            case Key.Space: Say("handbrake", _t.handbrake ? 0 : 1); break;
-            case Key.Shift: Say("gear", _t.gear + 1); break;
-            case Key.C: Say("gear", _t.gear - 1); break;
-            case Key.R: Say("range", _t.range == 1 ? 0 : 1); break;
-            case Key.T: Say("fourWD", _t.fourWD ? 0 : 1); break;
-            case Key.K: Say("diffLock", _t.diffLock ? 0 : 1); break;
-            case Key.O: Say("stop", _t.stop ? 0 : 1); break;
-            case Key.V: Chase = !Chase; break;
+            case "master": Say("master", _t.master ? 0 : 1); break;
+            case "handbrake": Say("handbrake", _t.handbrake ? 0 : 1); break;
+            case "gearUp": case "gearDown":
+            {
+                // R, N, then her own box's gears.
+                int n = _T.gearbox.gears.Length;
+                var order = new List<int> { -1 };
+                for (int i = 0; i < n - 1; i++) order.Add(i);
+                int at = order.IndexOf(_t.gear);
+                int g = order[Math.Clamp((at < 0 ? 1 : at) + (action == "gearUp" ? 1 : -1), 0, order.Count - 1)];
+                if (g != _t.gear) Say("gear", g);
+                break;
+            }
+            case "range": Say("range", _t.range >= 1 ? 0 : 1); break;
+            case "fourWD": Say("fourWD", _t.fourWD ? 0 : 1); break;
+            case "diffLock": Say("diffLock", _t.diffLock ? 0 : 1); break;
+            case "stop": Say("stop", _t.stop ? 0 : 1); break;
+            case "lights": Say("lights", _t.lights ? 0 : 1); break;
+            case "handThrottleUp": Say("handThrottle", Math.Min(1, _t.handThrottle + 0.25)); break;
+            case "handThrottleDown": Say("handThrottle", Math.Max(0, _t.handThrottle - 0.25)); break;
+            case "lookAhead": if (!Chase) _p.LookAhead(); break;
+            case "view": Chase = !Chase; break;
         }
     }
 
@@ -398,13 +448,13 @@ public partial class Drive : Node3D
 
     void Controls(double dt)
     {
-        double throttle = 0, brake = 0, steerWant = 0;
-        bool starter = false;
+        double throttle = 0, brake = 0;
         if (Auto) { AutoDrive(); return; }
         if (HandCheck) { RunHandCheck(); return; }
         if (DeskCheck) RunDeskCheck();
         if (FootCheck) { RunFootCheck(); FootAim(dt); return; }
         if (ToolCheck) { RunToolCheck(dt); FootAim(dt); return; }
+        if (InputCheck) RunInputCheck();
         if (_p.Xr)
         {
             // Y or X: in by her door, out from the seat.
@@ -469,25 +519,118 @@ public partial class Drive : Node3D
         }
         else
         {
-            if (!_seated) { FootAim(dt); return; }
-            throttle = Input.IsKeyPressed(Key.W) ? 1 : 0;
-            brake = Input.IsKeyPressed(Key.S) ? 1 : 0;
-            starter = Input.IsKeyPressed(Key.E);
-            steerWant = (Input.IsKeyPressed(Key.D) ? 1 : 0) - (Input.IsKeyPressed(Key.A) ? 1 : 0);
-            // Keys steer at a hand's pace, and let go the wheel comes back (unless a hand put it where it is).
-            if (steerWant != 0) _steerBy = SteerBy.Keys;
-            if (_steerBy == SteerBy.Keys)
-            {
-                double rate = steerWant == 0 ? 2.5 : 1.4;
-                _steer += Math.Clamp(steerWant - _steer, -rate * dt, rate * dt);
-            }
-            DeskAim();
+            if (!_seated) { FootPad(); FootAim(dt); return; }
+            DeskDrive(dt);
         }
+    }
+
+    // ---- desktop: keys and a controller, as the web game (App.driveFromSeat, core/keybindings.ts, player/gamepad.ts) ----
+
+    /// <summary>Desktop driving: the accelerator as ramped by W (or RT), the brake, the wheel as the keys or the stick have it.</summary>
+    double _deskThrottle;
+    /// <summary>The keys or the stick have the wheel (it eases back when they let go); else it is where a hand or the model left it.</summary>
+    bool _steerTouched;
+    int _keyWinch;
+    /// <summary>When a controller's Y went down to get out of a moving truck (s; -1 none).</summary>
+    double _padExitAt = -1;
+    double _clockS;
+
+    void DeskDrive(double dt)
+    {
+        _clockS += dt;
+        var pad = Pad.I;
+        bool padOn = pad != null && pad.Active;
+        var held = _hands.DeskHeld;
+        var taken = held?.KeyAxes ?? (false, false);
+        float Ax(string pos, string neg) => (Keys.Down(pos) ? 1 : 0) - (Keys.Down(neg) ? 1 : 0);
+        var move = new Vector2(Ax("right", "left"), Ax("forward", "back"));
+        // (A hand put on a lever with the controller's A: the left stick then works the lever, as W A S D do.)
+        if (held != null && padOn) move = (move + pad.Stick(true)).Clamp(-Vector2.One, Vector2.One);
+        held?.KeyWork(move, _keyStep, dt);
+        _keyStep = Vector2I.Zero;
+
+        // The wheel: A / D turn it at a rate, and it eases back when let go; the stick is the wheel itself.
+        double steerKeys = taken.x ? 0 : move.X;
+        double stick = taken.x || !padOn ? 0 : pad.Stick(true).X;
+        if (stick != 0)
+        {
+            _steerTouched = true;
+            _steer = Math.Sign(stick) * Math.Pow(Math.Abs(stick), _s.F("padSteerCurve", 1.7f));
+        }
+        else if (steerKeys != 0)
+        {
+            _steerTouched = true;
+            _steer = Math.Clamp(_steer + steerKeys * _s.F("keySteerRate", 1.1f) * dt, -1, 1);
+        }
+        else if (_steerTouched && !taken.x)
+        {
+            _steer += (0 - _steer) * Math.Min(1, dt * 2.5);
+            if (Math.Abs(_steer) < 0.005) { _steer = 0; Say("steer", 0); _steerTouched = false; }
+        }
+        if (_steerTouched) _steerBy = SteerBy.Keys;
+        // The pedals: W ramps the accelerator down, S is the foot brake; the controller's triggers are the pedals themselves.
+        bool go = !taken.y && move.Y > 0, stopping = !taken.y && move.Y < 0;
+        _deskThrottle = go ? Math.Min(1, _deskThrottle + _s.F("pedalRate", 2.5f) * dt) : 0;
+        float dead = _s.F("padTriggerDead", 0.06f);
+        double Trig(Pad.Btn b) => padOn && pad.Value(b) > dead ? pad.Value(b) : 0;
+        double throttle = Math.Max(_deskThrottle, Trig(Pad.Btn.Rt));
+        double brake = Math.Max(stopping ? 1 : 0, Trig(Pad.Btn.Lt));
         if (throttle != _t.throttle) Say("throttle", throttle);
         if (brake != _t.brake) Say("brake", brake);
-        if (_steerBy == SteerBy.Keys && Math.Abs(_steer - _t.steer) > 0.002) Say("steer", _steer);
-        // (The key's starter is said as the key goes down and up, so the dash's button is not undone.)
+        if (_steerTouched && Math.Abs(_steer - _t.steer) > 0.002) Say("steer", _steer);
+
+        if (padOn)
+        {
+            // The driving games' layout (the web game's PAD_SEAT): B handbrake, RB / LB tap the gears,
+            // the D-pad the transfer box's levers, View the camera, RS click look ahead, Menu this help.
+            if (pad.Pressed(Pad.Btn.B)) SeatDo("handbrake");
+            if (pad.Pressed(Pad.Btn.Rb)) SeatDo("gearUp");
+            if (pad.Pressed(Pad.Btn.Lb)) SeatDo("gearDown");
+            if (pad.Pressed(Pad.Btn.Up)) SeatDo("range");
+            if (pad.Pressed(Pad.Btn.Left)) SeatDo("fourWD");
+            if (pad.Pressed(Pad.Btn.Right)) SeatDo("diffLock");
+            if (pad.Pressed(Pad.Btn.Rs)) SeatDo("lookAhead");
+            if (pad.Pressed(Pad.Btn.Back)) SeatDo("view");
+            if (pad.Pressed(Pad.Btn.Start)) Help.I?.Toggle();
+            // LB held, the second set: the master switch, the lamps, the stop knob, the hand throttle.
+            if (pad.Combo(Pad.Btn.B)) SeatDo("master");
+            if (pad.Combo(Pad.Btn.X)) SeatDo("lights");
+            if (pad.Combo(Pad.Btn.Y)) SeatDo("stop");
+            if (pad.Combo(Pad.Btn.Up)) SeatDo("handThrottleUp");
+            if (pad.Combo(Pad.Btn.Down)) SeatDo("handThrottleDown");
+            // A: press what the ring is on, as the left click.
+            if (pad.Pressed(Pad.Btn.A)) SeatClick(true);
+            if (pad.Released(Pad.Btn.A)) SeatClick(false);
+            // Y: let go of a lever first, then out; moving, held for a moment (a brushed Y threw him out: web, owner 28 Nov 2026).
+            if (pad.Pressed(Pad.Btn.Y))
+            {
+                if (_hands.DeskHeld != null) { _hands.DeskLetGo(); _p.MouseOnControl = false; _padExitAt = -1; }
+                else if (Math.Abs(_t.speed) < _s.F("padExitSpeed", 1.5f)) { Leave(); return; }
+                else _padExitAt = _clockS;
+            }
+            if (_padExitAt >= 0 && !pad.Down(Pad.Btn.Y)) _padExitAt = -1;
+            if (_padExitAt >= 0 && _clockS - _padExitAt >= _s.F("padExitHold", 0.5f)) { _padExitAt = -1; Leave(); return; }
+        }
+        // Held: the starter (E, or LB + A), the winch (Z / X, or X / D-pad down).
+        bool starter = Keys.Down("starter") || (padOn && pad.ComboDown(Pad.Btn.A));
         if (starter != _keyStarter) { _keyStarter = starter; Say("starter", starter ? 1 : 0); }
+        int winch = ((Keys.Down("winchIn") || (padOn && pad.Down(Pad.Btn.X))) ? 1 : 0) - ((Keys.Down("winchOut") || (padOn && pad.Down(Pad.Btn.Down))) ? 1 : 0);
+        if (winch != _keyWinch) { _keyWinch = winch; Say("winch", winch); }
+        DeskAim();
+    }
+
+    /// <summary>Desktop on foot, a controller (the web game's): A use, Y in, B put back, RB / LB the mat's things in turn, D-pad up this help.</summary>
+    void FootPad()
+    {
+        var pad = Pad.I;
+        if (pad == null || !pad.Active || Input.MouseMode != Input.MouseModeEnum.Captured) return;
+        if (pad.Pressed(Pad.Btn.A)) FootClick(true);
+        if (pad.Released(Pad.Btn.A)) FootClick(false);
+        if (pad.Pressed(Pad.Btn.Y) && NearDoor()) Board();
+        if (pad.Pressed(Pad.Btn.B)) { if (!_tools.PutBack()) _bay.Hands.DeskLetGo(); }
+        int step = (pad.Pressed(Pad.Btn.Rb) ? 1 : 0) - (pad.Pressed(Pad.Btn.Lb) ? 1 : 0);
+        if (step != 0) _tools.Step(step);
+        if (pad.Pressed(Pad.Btn.Up)) Help.I?.Toggle();
     }
 
     bool _snapReady = true;
@@ -643,7 +786,7 @@ public partial class Drive : Node3D
             (0.4, () => Aim("master")), (0.6, () => { Click(true); Click(false); }),
             (1.0, () => Aim("starter")), (1.2, () => Click(true)), (3.0, () => Click(false)),
             (3.3, () => Aim("handbrake")), (3.5, () => { Click(true); Click(false); }), (3.7, () => Drag(0, -60)), (3.9, () => { Click(true); Click(false); }),
-            (4.2, () => Aim("gear")), (4.4, () => { Click(true); Click(false); }), (4.6, () => Drag(0, -50)), (4.7, () => Drag(0, -60)), (4.9, () => Input.ParseInputEvent(new InputEventKey { Keycode = Key.Q, Pressed = true })),
+            (4.2, () => Aim("gear")), (4.4, () => { Click(true); Click(false); }), (4.6, () => Drag(0, -50)), (4.7, () => Drag(0, -60)), (4.9, () => Input.ParseInputEvent(new InputEventKey { Keycode = Key.Q, PhysicalKeycode = Key.Q, Pressed = true })),
             (5.2, () => Aim("wheel")), (5.4, () => { Click(true); Click(false); }), (5.6, () => Drag(60, 0)), (5.8, () => Drag(60, 0)),
         };
         while (_deskStep < steps.Length && s >= steps[_deskStep].at) steps[_deskStep++].act();
@@ -815,22 +958,27 @@ public partial class Drive : Node3D
             + $"{(_t.handbrake ? " · handbrake" : "")}{(_t.master ? "" : " · master off")}{(_t.stop ? " · stop pulled" : "")}\nmodel {_simMs:0.00} ms a tick · sound {_audio.MsPerSecond / 10:0.0} % of a core" + SoilLine();
         if (!_seated)
         {
-            text += NearDoor() ? (_p.Xr ? " · Y: get in" : " · F: get in") : "";
+            bool padIn = !_p.Xr && Pad.I?.InUse == true;
+            text += NearDoor() ? (_p.Xr || padIn ? " · Y: get in" : " · F: get in") : "";
             var c = _p.Xr ? (_bay.Hands.OnControl(0) ?? _bay.Hands.OnControl(1)) : (_bay.Hands.DeskHeld ?? _bay.Hands.DeskHover);
-            if (c != null) text += _p.Xr ? $"\n{c.Label}" : _bay.Hands.DeskHeld != null ? $"\n{c.Label}: working it · click or Q: let go" : $"\n{c.Label}: click";
+            if (c != null) text += _p.Xr ? $"\n{c.Label}" : _bay.Hands.DeskHeld != null ? $"\n{c.Label}: working it · {(padIn ? "A or B" : "click or Q")}: let go" : $"\n{c.Label}: {(padIn ? "A" : "click")}";
             text += _tools.Line(_p.Xr);
         }
         else if (_p.Xr) text += "\nhands on her controls: grip takes the wheel, stick, levers · trigger presses a switch\ntriggers pedals · right stick steers · A handbrake · X out";
         else
         {
             var c = _hands.DeskHeld ?? _hands.DeskHover;
-            text += c == null ? "\nF out · V view · click a control · I master · E start · W/S/A/D · Shift/C gears · Space handbrake · R/T/K range, 4WD, lock"
-                : _hands.DeskHeld != null ? $"\n{c.Label}: the mouse works it (right button: look) · click or Q: let go"
-                : $"\n{c.Label}: click {(c.Kind == Control.Kinds.Grab ? "to take hold" : c.Id == "starter" ? "and hold" : "")}";
+            bool padIn = Pad.I?.InUse == true;
+            text += c == null ? (padIn ? "\nY out · View camera · A a control · LB+B master · LB+A start · triggers pedals · RB/LB gears · B handbrake · D-pad range, 4WD, lock · Menu: all"
+                    : "\nF out · V view · click a control · I master · E start · W/S/A/D · Shift/C gears · Space handbrake · R/T/K range, 4WD, lock · L lamps · F1: all")
+                : _hands.DeskHeld != null ? (padIn ? $"\n{c.Label}: the left stick works it · A or Y: let go" : $"\n{c.Label}: the mouse or W A S D works it (right button: look) · click or Q: let go")
+                : $"\n{c.Label}: {(padIn ? "A" : "click")} {(c.Kind == Control.Kinds.Grab ? "to take hold" : c.Id == "starter" ? "and hold" : "")}";
         }
         if (text != _said) { _hud.Extra = text; _said = text; }
         // (The walking help is off while you sit in her.)
         _footer ??= _hud.Footer;
-        _hud.Footer = _seated ? "" : _footer;
+        _hud.Footer = _seated ? "" : !_p.Xr && Pad.I?.InUse == true
+            ? "left stick walk (right over: run) · right stick look · X jump · RS crouch · A use · Y get in · RB/LB things from the mat · D-pad up: all the controls"
+            : _footer;
     }
 }

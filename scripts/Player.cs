@@ -24,7 +24,14 @@ public partial class Player : Node3D
     float _yaw, _pitch;
     bool _fly;
     bool _snapReady = true;
-    const float WalkSpeed = 1.6f, RunSpeed = 6f, FlySpeed = 25f, EyeHeight = 1.7f, SnapDeg = 30f;
+    const float WalkSpeed = 1.6f, FlySpeed = 25f, EyeHeight = 1.7f, SnapDeg = 30f;
+    // Desktop on foot, as the web game's CONFIG.desktop (numbers in data/stage1.json "desk..."):
+    // walk, run (Shift, or the stick pushed right over), sprint (running straight on), crouch, lie, jump.
+    float _deskWalk = 1.8f, _runMul = 2.4f, _sprintAfter = 1.2f, _sprintRamp = 0.8f, _sprintMul = 1.5f, _sprintFwd = 0.8f;
+    float _crouchEye = 1.0f, _lieEye = 0.3f, _liePace = 0.4f, _eyeSpeed = 3f, _jumpSpeed = 2.8f, _gravity = 9.81f;
+    float _look = 0.0022f, _padLook = 2.2f, _runStick = 0.9f;
+    bool _crouch, _lie, _keyCrouch, _keyLie, _keyJump;
+    float _eyeNow = 1.7f, _hop, _hopV, _sprintFor;
 
     /// <summary>While the bench drive runs, it moves you, not your sticks.</summary>
     public bool Driven;
@@ -42,6 +49,18 @@ public partial class Player : Node3D
     /// <summary>The ride's numbers (data/stage1.json `ride...`).</summary>
     public void ConfigureRide(Settings s)
     {
+        _deskWalk = s.F("deskWalk", _deskWalk);
+        _runMul = s.F("deskRun", _runMul);
+        _sprintAfter = s.F("deskSprintAfter", _sprintAfter);
+        _sprintRamp = s.F("deskSprintRamp", _sprintRamp);
+        _sprintMul = s.F("deskSprint", _sprintMul);
+        _crouchEye = s.F("deskCrouchEye", _crouchEye);
+        _lieEye = s.F("deskLieEye", _lieEye);
+        _liePace = s.F("deskLiePace", _liePace);
+        _jumpSpeed = s.F("deskJump", _jumpSpeed);
+        _look = s.F("deskLook", _look);
+        _padLook = s.F("padLookRate", _padLook);
+        _runStick = s.F("padRunStick", _runStick);
         RideVrCoupling = s.F("rideVrCoupling", 0);
         RideDesktopCoupling = s.F("rideDesktopCoupling", 0);
         RideDesktopRigidTime = s.F("rideDesktopRigidTime", 0.4f);
@@ -194,6 +213,9 @@ public partial class Player : Node3D
     }
 
     /// <summary>A desktop camera at (x, height above ground, z), turned and pitched, flying (for pictures).</summary>
+    /// <summary>Desktop: the free-fly camera (J) is on.</summary>
+    public bool Flying { get => _fly; set => _fly = value; }
+
     public void Look(Vector3 at, float yaw, float pitch)
     {
         _fly = true;
@@ -233,18 +255,47 @@ public partial class Player : Node3D
         if (e is InputEventKey k && k.Pressed && !k.Echo)
         {
             if (k.Keycode == Key.Escape) Input.MouseMode = Input.MouseModeEnum.Visible;
-            if (k.Keycode == Key.J) _fly = !_fly;
+            if (Keys.Hit(e, "flyMode")) _fly = !_fly;
+            // (Latched from the key's own event, so a tap shorter than a frame still counts.)
+            if (Keys.Hit(e, "crouch")) _keyCrouch = true;
+            if (Keys.Hit(e, "lie")) _keyLie = true;
+            if (Keys.Hit(e, "jump")) _keyJump = true;
         }
         if (e is InputEventMouseMotion sm && Input.MouseMode == Input.MouseModeEnum.Captured && Seated)
         {
-            _sYaw = Mathf.Clamp(_sYaw - sm.Relative.X * 0.0025f, -2.4f, 2.4f);
-            _sPitch = Mathf.Clamp(_sPitch - sm.Relative.Y * 0.0025f, -1.3f, 1.2f);
+            _sYaw = Mathf.Clamp(_sYaw - sm.Relative.X * _look, -2.4f, 2.4f);
+            _sPitch = Mathf.Clamp(_sPitch - sm.Relative.Y * _look, -1.3f, 1.2f);
             return;
         }
         if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured && !Driven)
         {
-            _yaw -= mm.Relative.X * 0.0025f;
-            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * 0.0025f, -1.5f, 1.5f);
+            _yaw -= mm.Relative.X * _look;
+            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * _look, -1.5f, 1.5f);
+            Eye.Rotation = new Vector3(_pitch, _yaw, 0);
+        }
+    }
+
+    /// <summary>Desktop, in the seat: look ahead again (the web game's Tab, a controller's right stick click).</summary>
+    public void LookAhead() { _sYaw = 0; _sPitch = -0.12f; }
+
+    /// <summary>Desktop: the controller's right stick looks round (in the seat and on foot), and a press of any of its buttons takes the mouse as a click would.</summary>
+    void PadLook(float dt)
+    {
+        var pad = Pad.I;
+        if (pad == null || !pad.Active) return;
+        if (pad.AnyPressed && Input.MouseMode != Input.MouseModeEnum.Captured && GetWindow().HasFocus()) Input.MouseMode = Input.MouseModeEnum.Captured;
+        var rs = pad.Stick(false);
+        if (rs == Vector2.Zero) return;
+        float rate = _padLook * dt;
+        if (Seated)
+        {
+            _sYaw = Mathf.Clamp(_sYaw - rs.X * rate, -2.4f, 2.4f);
+            _sPitch = Mathf.Clamp(_sPitch + rs.Y * rate, -1.3f, 1.2f);
+        }
+        else if (!Driven)
+        {
+            _yaw -= rs.X * rate;
+            _pitch = Mathf.Clamp(_pitch + rs.Y * rate, -1.5f, 1.5f);
             Eye.Rotation = new Vector3(_pitch, _yaw, 0);
         }
     }
@@ -252,6 +303,7 @@ public partial class Player : Node3D
     public override void _Process(double delta)
     {
         if (Xr) { GripAt(0); GripAt(1); }
+        if (!Xr) PadLook((float)delta);
         if (Driven || Seated) return;
         float dt = (float)delta;
         if (Xr) XrMove(dt);
@@ -260,22 +312,53 @@ public partial class Player : Node3D
 
     void DeskMove(float dt)
     {
-        var dir = Vector3.Zero;
-        if (Input.IsKeyPressed(Key.W)) dir.Z -= 1;
-        if (Input.IsKeyPressed(Key.S)) dir.Z += 1;
-        if (Input.IsKeyPressed(Key.A)) dir.X -= 1;
-        if (Input.IsKeyPressed(Key.D)) dir.X += 1;
-        float speed = _fly ? FlySpeed : Input.IsKeyPressed(Key.Shift) ? RunSpeed : WalkSpeed;
-        if (_fly && Input.IsKeyPressed(Key.Shift)) speed *= 4;
-        var basis = _fly ? Eye.GlobalBasis : new Basis(Vector3.Up, _yaw);
-        var p = Eye.GlobalPosition + basis * dir.Normalized() * speed * dt;
+        var pad = Pad.I;
+        var ls = pad?.Stick(true) ?? Vector2.Zero;
+        bool capture = Input.MouseMode == Input.MouseModeEnum.Captured;
+        float mx = Mathf.Clamp((Keys.Down("right") ? 1 : 0) - (Keys.Down("left") ? 1 : 0) + ls.X, -1, 1);
+        float my = Mathf.Clamp((Keys.Down("forward") ? 1 : 0) - (Keys.Down("back") ? 1 : 0) + ls.Y, -1, 1);
         if (_fly)
         {
-            if (Input.IsKeyPressed(Key.Space)) p.Y += speed * dt;
-            if (Input.IsKeyPressed(Key.C)) p.Y -= speed * dt;
-            p.Y = Mathf.Max(p.Y, _c.HeightAt(p.X, p.Z) + 0.5f);
+            var dirF = new Vector3(mx, 0, -my);
+            float speedF = FlySpeed * (Keys.Down("fast") ? 4 : 1);
+            var pf = Eye.GlobalPosition + Eye.GlobalBasis * dirF.LimitLength() * speedF * dt;
+            if (Keys.Down("up")) pf.Y += speedF * dt;
+            if (Keys.Down("down")) pf.Y -= speedF * dt;
+            pf.Y = Mathf.Max(pf.Y, _c.HeightAt(pf.X, pf.Z) + 0.5f);
+            Eye.GlobalPosition = pf;
+            return;
         }
-        else p.Y = _c.HeightAt(p.X, p.Z) + EyeHeight;
+        // Crouch (C, the right stick's click) a toggle; lie down (Z, LB + the right stick's click); a jump (Space, X) gets you up.
+        bool rsClick = pad != null && pad.Pressed(Pad.Btn.Rs) && !pad.Down(Pad.Btn.Lb);
+        bool lieKey = capture && (_keyLie || (pad?.Combo(Pad.Btn.Rs) ?? false));
+        bool jumpKey = capture && (_keyJump || (pad?.Pressed(Pad.Btn.X) ?? false));
+        bool crouchKey = capture && (_keyCrouch || rsClick);
+        _keyLie = _keyJump = _keyCrouch = false;
+        if (_lie && (lieKey || jumpKey || crouchKey)) { _lie = false; _crouch = crouchKey; jumpKey = false; }
+        else if (lieKey) _lie = true;
+        else
+        {
+            if (crouchKey) _crouch = !_crouch;
+            if (jumpKey) { _crouch = false; if (_hop <= 0) _hopV = _jumpSpeed; }
+        }
+        // Walk; run with Shift or the stick right over; running straight on opens into a sprint.
+        bool run = (Keys.Down("fast") || ls.Length() > _runStick) && !_lie && !_crouch;
+        var dir = new Vector3(mx, 0, -my);
+        float len = dir.Length();
+        if (run && len > 0.1f && my / Mathf.Max(len, 1e-3f) >= _sprintFwd) _sprintFor += dt; else _sprintFor = 0;
+        float sprint = 1 + (_sprintMul - 1) * Mathf.Clamp((_sprintFor - _sprintAfter) / _sprintRamp, 0, 1);
+        float speed = _deskWalk * (run ? _runMul * sprint : 1) * (_lie ? _liePace : 1);
+        var p = Eye.GlobalPosition + new Basis(Vector3.Up, _yaw) * dir.LimitLength() * speed * dt;
+        // Eyes eased to standing, crouching or lying height; a jump's hop on top.
+        float want = _lie ? _lieEye : _crouch ? _crouchEye : EyeHeight;
+        _eyeNow = Mathf.MoveToward(_eyeNow, want, _eyeSpeed * dt);
+        if (_hopV != 0 || _hop > 0)
+        {
+            _hop += _hopV * dt;
+            _hopV -= _gravity * dt;
+            if (_hop <= 0) { _hop = 0; _hopV = 0; }
+        }
+        p.Y = _c.HeightAt(p.X, p.Z) + _eyeNow + _hop;
         Eye.GlobalPosition = p;
     }
 

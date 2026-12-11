@@ -13,7 +13,7 @@ namespace DeadIron;
 /// VR: a grip near a thing on the mat takes it; let go, it goes back to the mat (the booster and the
 /// batteries go ON if let go at her open locker). A can pours tipped past `tools.pourTilt` with its
 /// spout over its open filler; the spanner and the oil can work with the trigger at their place.
-/// Desktop: keys 1 to 7 take a thing (again, or Q, puts it back); a click at its place uses it
+/// Desktop: the hot bar (2 3 5 to 9, the web game's keys; 1 empties the hand; the wheel or a controller's RB / LB in turn) takes a thing (again, or Q, puts it back); a click at its place uses it
 /// (held down, a can pours). With a thing in hand its place on her is ringed.
 /// Nothing here says what is wrong with her: the ring is where the thing works, for any truck.
 /// </summary>
@@ -264,16 +264,46 @@ public sealed class Toolkit
         _say("pour", l, id);
     }
 
-    /// <summary>Desktop: a key 1..7 takes that thing, or puts it back. True if it was one of them.</summary>
-    public bool DeskKey(Key k)
+    /// <summary>
+    /// Desktop: the web game's hot bar. 1 empties your hands; 2 3 5 6 7 8 9 take the things on the
+    /// mat in turn (again, or Q, puts it back). True if it was one of them.
+    /// </summary>
+    public bool DeskKey(InputEvent e)
     {
-        int i = (int)(k - Key.Key1);
-        if (k == Key.Q && _held[1] != null) { LetGo(1, false); return true; }
+        if (Keys.Hit(e, "putDown") && _held[1] != null) { LetGo(1, false); return true; }
+        if (Keys.Hit(e, "emptyHands")) { if (_held[1] != null) LetGo(1, false); return true; }
+        int i = Keys.ToolSlot(e);
         if (i < 0 || i >= KINDS.Length) return false;
+        TakeSlot(i);
+        return true;
+    }
+
+    /// <summary>Desktop: put back what the hand holds (a controller's B). True if it held something.</summary>
+    public bool PutBack()
+    {
+        if (_held[1] == null) return false;
+        LetGo(1, false);
+        return true;
+    }
+
+    void TakeSlot(int i)
+    {
         var kind = KINDS[i].kind;
         if (_held[1] == kind) LetGo(1, false);
         else if (_sim.items.TryGetValue(kind, out var it) && !(kind == "batteries" && it.place == "fitted")) Take(kind, 1);
-        return true;
+    }
+
+    /// <summary>Desktop: the mouse wheel or a controller's RB / LB: the next or last thing from the mat, with empty hands between the last and the first.</summary>
+    public void Step(int dir)
+    {
+        var free = new List<int>();
+        for (int k = 0; k < KINDS.Length; k++)
+            if (_held[1] == KINDS[k].kind || (_sim.items.TryGetValue(KINDS[k].kind, out var it) && !(KINDS[k].kind == "batteries" && it.place == "fitted"))) free.Add(k);
+        int at = _held[1] == null ? -1 : free.FindIndex(k => KINDS[k].kind == _held[1]);
+        int n = free.Count + 1;
+        int next = ((at + 1 + dir) % n + n) % n - 1;
+        if (next < 0) { if (_held[1] != null) LetGo(1, false); }
+        else { if (_held[1] != null) LetGo(1, false); TakeSlot(free[next]); }
     }
 
     /// <summary>Desktop: the left button with a thing in hand. True if the toolkit took it.</summary>
@@ -359,7 +389,7 @@ public sealed class Toolkit
     public string Line(bool xr)
     {
         var id = _held[1] ?? _held[0];
-        if (id == null) return xr ? "" : "\n1 spanner · 2 penetrating oil · 3 diesel · 4 water · 5 engine oil · 6 booster · 7 batteries";
+        if (id == null) return xr ? "" : Pad.I?.InUse == true ? "\nRB / LB: take a thing from the mat (spanner, oil, diesel, water, engine oil, booster, batteries)" : "\n2 spanner · 3 penetrating oil · 5 diesel · 6 water · 7 engine oil · 8 booster · 9 batteries · wheel: in turn";
         _sim.items.TryGetValue(id, out var it);
         string amount = it != null && Items.FullOf(id) > 0 ? $" ({it.amount:0.0} L)" : "";
         string what = id switch
@@ -371,6 +401,6 @@ public sealed class Toolkit
         };
         if (Pouring > 0) return $"\n{NameOf(id)}{amount}: {what}";
         return xr ? $"\n{NameOf(id)}{amount}: {what} · let go: back to the mat"
-            : $"\n{NameOf(id)}{amount}: {(Items.FullOf(id) > 0 ? "hold the click" : "click")} {what} · Q or its key: put back";
+            : $"\n{NameOf(id)}{amount}: {(Pad.I?.InUse == true ? (Items.FullOf(id) > 0 ? "hold A" : "A") : Items.FullOf(id) > 0 ? "hold the click" : "click")} {what} · {(Pad.I?.InUse == true ? "B" : "Q or its key")}: put back";
     }
 }
