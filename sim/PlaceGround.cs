@@ -69,7 +69,14 @@ public sealed class PlaceGround : Ground
     /// <summary>Height at the place's own grid point (col, row), clamped to the field's edge (web: gridHeight).</summary>
     public float GridHeight(int col, int row) => H[Math.Clamp(row, 0, nz - 1) * nx + Math.Clamp(col, 0, nx - 1)];
 
-    public override double SurveyHeight(double x, double z) => WebHeight(x + ox, z + oz);
+    /// <summary>Ground reshaped in the scene's frame after loading (the test water's pools, scripts/Water.cs LayPools): given the point and the survey's height there, the height to use. Null: the survey as it is.</summary>
+    public Func<double, double, double, double> Reshape;
+
+    public override double SurveyHeight(double x, double z)
+    {
+        double h = WebHeight(x + ox, z + oz);
+        return Reshape == null ? h : Reshape(x, z, h);
+    }
 
     /// <summary>The web game's surveyHeight, in its own frame (line for line).</summary>
     public double WebHeight(double x, double z)

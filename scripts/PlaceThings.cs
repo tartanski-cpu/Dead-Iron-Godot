@@ -134,6 +134,10 @@ public static class PlaceThings
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         int tris = 0;
+        // (A place with its water exported, data/places/<id>/water.json, has its rivers and lakes drawn
+        // by scripts/Water.cs, the web game's PC look on the model's own water: only its sea here.)
+        bool own = FileAccess.FileExists($"res://data/places/{p.Id}/water.json");
+        if (!own)
         foreach (var lake in p.Meta.GetProperty("lakes").EnumerateArray())
         {
             float y = (float)lake.GetProperty("y").GetDouble();
@@ -169,6 +173,7 @@ public static class PlaceThings
                 tris++;
             }
         }
+        if (!own)
         foreach (var burn in p.Meta.GetProperty("streams").EnumerateArray())
         {
             var line = burn.GetProperty("pts");

@@ -77,11 +77,23 @@ public partial class Drive : Node3D
     public bool Auto;
     /// <summary>The view from behind and beside her, low, looking back along her wheels (--chase=side: for her ruts).</summary>
     public bool Side;
+    /// <summary>--chase=front: the view from ahead of her right front, looking back at her (her bow wave).</summary>
+    public bool Front;
+    /// <summary>--autospeed=m/s: how fast the hands-off drive goes (over 3: third gear, low range; over 4.5: second, high range).</summary>
+    public double AutoSpeed = 2.2;
     /// <summary>The view low beside her front right tyre, looking at its foot (--chase=wheel).</summary>
     public bool WheelView;
     DeformPatch _patch;
     /// <summary>Places the hands-off drive goes through on its way (the test bogs beside the trail), in order.</summary>
     public List<Vector3> Via = new();
+    /// <summary>The test pools laid on the trail (scripts/Water.cs LayPools), given before Setup: with the place's rivers and lakes, the model's water.</summary>
+    public List<WaterMap.Pool> WaterPools = new();
+    /// <summary>The water she throws and pushes (scripts/WaterSpray.cs), and which of her wheels were in it last frame.</summary>
+    WaterSpray _spray;
+    bool[] _wheelWet;
+    readonly List<Vector3> _feet = new();
+    /// <summary>The model's ground (its water too).</summary>
+    public Sim.Ground Ground => _sim?.ground;
     int _viaAt;
     Chunk _c;
     int _routeAt;
@@ -197,6 +209,8 @@ public partial class Drive : Node3D
         }
         // What the ground remembers of her wheels (data/deform.json "model"): the soil map, or the web game's dig map.
         var ground = LoadGround(c);
+        // The place's water, rivers, lakes and the test pools (sim/Water.cs): the wheels, her body's buoyancy and her air intake read it.
+        ground.Water = Water.Load(ground, Water.Dir, WaterPools);
         IDig dig = deform.GetProperty("model").GetString() == "dig"
             ? new DigMap()
             : new SoilMap(ground, SoilConfig.FromJson(deform.GetProperty("soil").GetRawText()));
@@ -217,6 +231,11 @@ public partial class Drive : Node3D
         Array.Copy(_t.pos, _prevPos, 3);
         Array.Copy(_t.quat, _prevQuat, 4);
         BuildView(model);
+        _spray = new WaterSpray { Name = "WaterSpray" };
+        AddChild(_spray);
+        var sun = GetTree().Root.FindChild("Sun", true, false) as Node3D;
+        _spray.Setup(ground, c, sun != null ? sun.GlobalBasis.Z : new Vector3(0.4f, 0.7f, 0.5f).Normalized());
+        _wheelWet = new bool[_t.wheels.Count];
         _audio = new EngineAudio { Name = "EngineAudio" };
         AddChild(_audio);
         _audio.Setup(_T, _t.spec);
@@ -747,7 +766,7 @@ public partial class Drive : Node3D
         if (!_seated) { Board(); Say("master", 1); Say("starter", 1); return; }
         if (s > 2.5 && _t.starter) Say("starter", 0);
         if (s < 4) return;
-        if (_t.range == 1) { Say("range", 0); Say("fourWD", 1); Say("handbrake", 0); Say("gear", 2); }
+        if (_t.handbrake) { if (AutoSpeed <= 4.5) Say("range", 0); Say("fourWD", 1); Say("handbrake", 0); Say("gear", AutoSpeed > 3 && AutoSpeed <= 4.5 ? 3 : 2); }
         var pos = W(_t.pos);
         float best = float.MaxValue;
         for (int i = Math.Max(0, _routeAt - 5); i < Math.Min(_c.Route.Count, _routeAt + 40); i++)
@@ -769,7 +788,7 @@ public partial class Drive : Node3D
         double ang = Math.Atan2(f.X * to.Z - f.Z * to.X, f.X * to.X + f.Z * to.Z);
         double steer = Math.Clamp(ang * 1.6, -1, 1);
         if (Math.Abs(steer - _t.steer) > 0.01) Say("steer", steer);
-        double throttle = Math.Abs(_t.speed) < 2.2 ? 0.6 : 0.25;
+        double throttle = Math.Abs(_t.speed) < AutoSpeed ? (AutoSpeed > 4.5 ? 1 : 0.6) : 0.25;
         if (Math.Abs(throttle - _t.throttle) > 0.01) Say("throttle", throttle);
     }
 
@@ -941,6 +960,11 @@ public partial class Drive : Node3D
             var at = _holders[i].GlobalPosition - _body.GlobalBasis.Y * (float)_kit.R;
             _patch.Wheel(at, vel, (float)Math.Abs(w.omega * _kit.R - _t.speed), (float)delta);
         }
+        // Water thrown by her wheels, her bow wave and wake (drawing only).
+        _feet.Clear();
+        for (int i = 0; i < _holders.Count; i++) _feet.Add(_holders[i].GlobalPosition - _body.GlobalBasis.Y * (float)_kit.R);
+        _spray.Truck(ID, _t, _T, _body.GlobalTransform, new Vector3((float)_T.com[0], (float)_T.com[1], (float)_T.com[2]), _feet, _wheelWet, _kit.R, delta);
+        _spray.Step(delta);
         // Her sound, from the model as it now stands and your ears where they now are (her gear lever's clunk from
         // the model's `gear` event: softer into neutral, as the web game's).
         double clunk = 0;
@@ -979,7 +1003,15 @@ public partial class Drive : Node3D
             _tyres[i].SetInstanceShaderParameter("tyre_load", (float)_footLoad[i]);
             _tyres[i].SetInstanceShaderParameter("tyre_spin", _tyres[i].Rotation.X);
         }
-        if (_seated && _seatBehind && WheelView)
+        if (_seated && _seatBehind && Front)
+        {
+            var fw0 = -_body.GlobalBasis.Z;
+            float yaw0 = MathF.Atan2(-fw0.X, -fw0.Z);
+            var b0 = new Basis(Vector3.Up, yaw0 + Mathf.Pi - 0.55f) * new Basis(Vector3.Right, -0.2f);
+            var at0 = _body.GlobalPosition + new Basis(Vector3.Up, yaw0) * new Vector3(4.5f, 2.6f, -8.5f);
+            _p.SitAt(new Transform3D(b0, at0));
+        }
+        else if (_seated && _seatBehind && WheelView)
         {
             // Out to her right, a little ahead of her front right wheel, low, looking back at it.
             var wb = _holders[1].GlobalPosition;
@@ -1073,7 +1105,7 @@ public partial class Drive : Node3D
         bool camOut = _seated && _cam.View != SeatCamera.Views.Inside;
         _p.StickTaken = camOut;
         // Side and WheelView (--chase=side|wheel) are pictures' own views, placed by Draw.
-        bool test = _seated && _seatBehind && (Side || WheelView);
+        bool test = _seated && _seatBehind && (Side || WheelView || Front);
         if (camOut)
         {
             // The right stick swings the orbit; held in, its up and down zoom; held in, RT / LT zoom either view.
@@ -1123,13 +1155,21 @@ public partial class Drive : Node3D
         return $" · soil: {s.Moved:0.00} m³ moved, {s.Flung:0.00} flung, {s.Size} tiles, picture {_patch.UploadMs:0.0} ms, move {_patch.PlaceMs:0.0} ms{wheels}";
     }
 
+    /// <summary>In water: how deep her air intake is under it (with her bow wave), whether her engine has drunk any, and what the spray is drawing.</summary>
+    string WaterLine()
+    {
+        double drowned = Parts.FaultIn(_t, "engine", "water");
+        if (_spray.LiveDrops + _spray.LiveFoam + _spray.LiveWaves == 0 && (_t.wading ?? 0) <= 0 && drowned <= 0) return "";
+        return $"\nwater: intake {(_t.wading ?? 0) * 100:0} cm under{(drowned > 0 ? $" · engine {drowned * 100:0} % drowned" : "")} · drawn {_spray.LiveDrops} drops, {_spray.LiveFoam} foam, {_spray.LiveWaves} bow wave";
+    }
+
     void Readout()
     {
         var e = _t.engine;
         string engine = e.running ? $"running {e.rpm:0} rpm" : e.cranking ? $"cranking {e.rpm:0} rpm" : "stopped";
         string gear = _t.gear < 0 ? "R" : _t.gear == 0 ? "N" : _t.gear.ToString();
         string text = $"Ranger: engine {engine} · gear {gear} {(_t.range == 0 ? "low" : "high")}{(_t.fourWD ? " 4WD" : "")}{(_t.diffLock ? " lock" : "")} · {Math.Abs(_t.speed) * 3.6:0} km/h"
-            + $"{(_t.handbrake ? " · handbrake" : "")}{(_t.master ? "" : " · master off")}{(_t.stop ? " · stop pulled" : "")}\nmodel {_simMs:0.00} ms a tick · sound {_audio.MsPerSecond / 10:0.0} % of a core" + SoilLine();
+            + $"{(_t.handbrake ? " · handbrake" : "")}{(_t.master ? "" : " · master off")}{(_t.stop ? " · stop pulled" : "")}" + WaterLine() + $"\nmodel {_simMs:0.00} ms a tick · sound {_audio.MsPerSecond / 10:0.0} % of a core" + SoilLine();
         if (!_seated)
         {
             bool padIn = !_p.Xr && Pad.I?.InUse == true;

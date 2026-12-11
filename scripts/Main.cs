@@ -43,6 +43,14 @@ public partial class Main : Node3D
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
     double _shotAt = -1;
     int _frame;
+    bool _front;
+    double _autoSpeed = 2.2;
+    /// <summary>--watercheck: the model's water against the web game's own answers at the same points, then quit.</summary>
+    bool _waterCheck;
+    /// <summary>--frames=dir,from,to: a picture every frame while the model's time is between from and to (s), then quit (for clips; the model steps at most 0.1 s a frame, so a slow machine makes them 10 a second of her time).</summary>
+    string _framesDir;
+    double _framesFrom, _framesTo;
+    int _framesSaved;
     /// <summary>Which place to play (data/places/&lt;id&gt;), if not data/stage1.json's `map` (the start menu sets it, or --place=).</summary>
     public static string PlaceId;
     /// <summary>Which kind of truck to drive (data/&lt;kind&gt;.glb), if not data/stage1.json's `truck` (the start menu may set it, or --truck=).</summary>
@@ -74,6 +82,12 @@ public partial class Main : Node3D
             if (a.StartsWith("--camera=")) _startView = a.Substring(9);
             if (a == "--chase") _chase = true;
             if (a == "--chase=side") { _chase = true; _side = true; }
+            if (a == "--chase=front") { _chase = true; _front = true; }
+            if (a.StartsWith("--autospeed=")) _autoSpeed = double.Parse(a.Substring(12), System.Globalization.CultureInfo.InvariantCulture);
+            // (--startat= is --along=: the water's clips were made with it.)
+            if (a.StartsWith("--startat=")) _along = float.Parse(a.Substring(10), System.Globalization.CultureInfo.InvariantCulture);
+            if (a == "--watercheck") _waterCheck = true;
+            if (a.StartsWith("--frames=")) { var f = a.Substring(9).Split(','); _framesDir = f[0]; _framesFrom = double.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture); _framesTo = double.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture); }
             if (a == "--chase=wheel") { _chase = true; _wheelView = true; }
             if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a.Substring(10), System.Globalization.CultureInfo.InvariantCulture);
             if (a.StartsWith("--place=")) PlaceId = a.Substring(8);
@@ -108,6 +122,9 @@ public partial class Main : Node3D
         var deform = DeformPatch.LoadJson();
         // (Its test bogs are the stage 1 square's: a whole place keeps its own ground, as the web game's.)
         var bogs = DeformPatch.LayWallows(_c, whole ? default : deform.GetProperty("wallows"));
+        // The test water (data/water.json pools): its beds cut before anything reads the ground.
+        Water.Dir = whole ? $"res://data/places/{map}" : _s.S("place");
+        var pools = Water.LayPools(_c);
         if (_along >= 0) StartAlong(_along);
 
         Sky(xr);
@@ -155,9 +172,14 @@ public partial class Main : Node3D
             // (--showhelp: the controls up at the start, for a picture.)
             if (_showHelp) Callable.From(help.Toggle).CallDeferred();
         }
-        _drive = new Drive { Name = "Drive" };
+        _drive = new Drive { Name = "Drive", WaterPools = pools };
         AddChild(_drive);
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
+        // The water's surface: the place's rivers and lakes and the test pools, one mesh (scripts/Water.cs).
+        var water = new Water { Name = "Water" };
+        AddChild(water);
+        water.Build(_c, _drive.Ground.Water, Water.Dir, GetNode<Node3D>("Sun").GlobalBasis.Z);
+        if (_waterCheck) { WaterCheck(); GetTree().Quit(); return; }
         _drive.Auto = _autodrive;
         _drive.HandCheck = _handcheck;
         _drive.DeskCheck = _deskcheck;
@@ -169,7 +191,9 @@ public partial class Main : Node3D
         _drive.StartView = _startView;
         _drive.Side = _side;
         _drive.WheelView = _wheelView;
-        _drive.Via = bogs;
+        _drive.Front = _front;
+        _drive.AutoSpeed = _autoSpeed;
+        _drive.Via = _along >= 0 && pools.Count > 0 ? pools.FindAll(p => p.r < 10).ConvertAll(p => new Vector3((float)p.x, 0, (float)p.z)) : bogs;
         AddChild(new MenuReturn { Name = "MenuReturn", Player = _player });
         _drive.BayView = _bayView;
         if (_open != null) _drive.OpenAtStart(_open);
@@ -177,6 +201,65 @@ public partial class Main : Node3D
         AddChild(_bench);
         _bench.Setup(_player, _hud, _c, _s);
         if (_benchThenQuit) _bench.Start();
+    }
+
+    /// <summary>The start moved `along` m up the trail (its route measured from the point nearest the start), facing along it.</summary>
+    void StartAlong(float along)
+    {
+        int k = 0;
+        float best = float.MaxValue;
+        for (int i = 0; i < _c.Route.Count; i++)
+        {
+            float d = new Vector2(_c.Route[i].X - _c.Start.X, _c.Route[i].Z - _c.Start.Z).Length();
+            if (d < best) { best = d; k = i; }
+        }
+        float acc = 0;
+        while (k < _c.Route.Count - 2)
+        {
+            float step = new Vector2(_c.Route[k + 1].X - _c.Route[k].X, _c.Route[k + 1].Z - _c.Route[k].Z).Length();
+            if (acc + step >= along) break;
+            acc += step;
+            k++;
+        }
+        var a = _c.Route[k];
+        var dir = (_c.Route[k + 1] - a);
+        dir.Y = 0;
+        dir = dir.Normalized();
+        var at = a + dir * (along - acc);
+        _c.Start = new Vector3(at.X, _c.HeightAt(at.X, at.Z), at.Z);
+        _c.StartYaw = MathF.Atan2(-dir.X, -dir.Z);
+    }
+
+    /// <summary>
+    /// The model's water (sim/Water.cs) asked at the points the web game answered when the place
+    /// was exported (data/&lt;place&gt;/water.json "checks"): surface and current to 3 mm (the export rounds its points to a centimetre),
+    /// depth to 5 cm (the ground here is the 1 m grid; the web reads its own finer survey in places).
+    /// Points within the test pools' reach are left out (their beds are cut here only).
+    /// </summary>
+    void WaterCheck()
+    {
+        var map = _drive.Ground.Water;
+        using var doc = System.Text.Json.JsonDocument.Parse(FileAccess.GetFileAsString(Water.Dir + "/water.json"));
+        int n = 0, bad = 0, badDepth = 0;
+        double worst = 0, worstDepth = 0;
+        foreach (var c in doc.RootElement.GetProperty("checks").EnumerateArray())
+        {
+            double x = c[0].GetDouble(), z = c[1].GetDouble();
+            bool nearPool = false;
+            foreach (var p in map.Pools) if (Sim.M.len2(p.x - x, p.z - z) < p.r + 14) nearPool = true;
+            if (nearPool) continue;
+            n++;
+            bool wet = map.At(x, z, out var surf, out var depth, out var cx, out var cz);
+            if (c.GetArrayLength() == 2) { if (wet) { bad++; GD.Print($"  dry in the web, wet here at {x}, {z}"); } continue; }
+            if (!wet) { bad++; GD.Print($"  wet in the web, dry here at {x}, {z}"); continue; }
+            double e = Math.Max(Math.Abs(surf - c[2].GetDouble()), Math.Max(Math.Abs(cx - c[4].GetDouble()), Math.Abs(cz - c[5].GetDouble())));
+            worst = Math.Max(worst, e);
+            if (e > 0.003) bad++;
+            double ed = Math.Abs(depth - c[3].GetDouble());
+            worstDepth = Math.Max(worstDepth, ed);
+            if (ed > 0.05) badDepth++;
+        }
+        GD.Print($"watercheck: {n} points, {bad} differ in surface or current (worst {worst * 1000:0.0} mm), {badDepth} in depth by more than 5 cm (worst {worstDepth * 100:0.0} cm) {(bad == 0 ? "PASS" : "FAIL")}");
     }
 
     /// <summary>The headset if there is one: OpenXR, its refresh rate, the viewport handed to it.</summary>
@@ -274,29 +357,6 @@ public partial class Main : Node3D
     /// first, at the start, is the one you drive: scripts/Drive.cs). Returns where each stands
     /// (her model's frame: her centre of mass), so the driven one finds them solid.
     /// </summary>
-    /// <summary>Moves the start `m` metres along the route from its point nearest the start, facing along it.</summary>
-    void StartAlong(float m)
-    {
-        var r = _c.Route;
-        if (r.Count < 2) return;
-        int i = 0;
-        float best = float.MaxValue;
-        for (int k = 0; k < r.Count; k++)
-        {
-            float d = new Vector2(r[k].X - _c.Start.X, r[k].Z - _c.Start.Z).Length();
-            if (d < best) { best = d; i = k; }
-        }
-        float acc = 0;
-        while (i < r.Count - 2 && acc + new Vector2(r[i + 1].X - r[i].X, r[i + 1].Z - r[i].Z).Length() < m)
-        {
-            acc += new Vector2(r[i + 1].X - r[i].X, r[i + 1].Z - r[i].Z).Length();
-            i++;
-        }
-        var dir = r[i + 1] - r[i];
-        _c.Start = new Vector3(r[i].X, _c.Start.Y, r[i].Z);
-        _c.StartYaw = MathF.Atan2(-dir.X, -dir.Z);
-    }
-
     System.Collections.Generic.List<Transform3D> PlaceTrucks(PackedScene scene)
     {
         var placed = new System.Collections.Generic.List<Transform3D>();
@@ -362,6 +422,11 @@ public partial class Main : Node3D
             img.SavePng(_shot);
             GD.Print($"saved {_shot}");
             GetTree().Quit();
+        }
+        if (_framesDir != null && _drive.Time >= _framesFrom)
+        {
+            if (_drive.Time > _framesTo) { GD.Print($"saved {_framesSaved} frames"); GetTree().Quit(); return; }
+            GetViewport().GetTexture().GetImage().SavePng($"{_framesDir}/f{_framesSaved++:0000}.png");
         }
         if (_benchThenQuit && !_bench.Running && _frame > 10)
         {
