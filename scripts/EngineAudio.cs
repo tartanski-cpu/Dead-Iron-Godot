@@ -21,12 +21,20 @@ namespace DeadIron;
 /// </summary>
 public partial class EngineAudio : Node
 {
-    struct Post_ { public EngineFrame e; public double lx, ly, lz, fx, fy, fz, ux, uy, uz; }
+    struct Post_ { public EngineFrame e; public ChassisFrame c; public double lx, ly, lz, fx, fy, fz, ux, uy, uz; }
 
     /// <summary>The recordings, decoded once (by the browser's own decoder: tools/audio/decode.cjs) and shared by every truck.</summary>
     static Dictionary<string, Recording> _recs;
 
     EngineSound _sound;
+    /// <summary>The rest of her (sound/ChassisSound.cs: tyres on the ground, springs' blows, creaks, wind), null if its recordings are missing.</summary>
+    ChassisSound _chassis;
+    ChassisConfig _K;
+    ChassisTracker _tracker;
+    double _lastTime = -1;
+    /// <summary>Frames handed to the sound's thread, used in turn (never more than 8 wait, so 16 are never in use at once).</summary>
+    readonly ChassisFrame[] _frames = new ChassisFrame[16];
+    int _nextFrame;
     AudioStreamPlayer _player;
     AudioStreamGeneratorPlayback _out;
     Thread _thread;
@@ -53,6 +61,7 @@ public partial class EngineAudio : Node
         double rate = AudioServer.GetMixRate();
         var config = SoundConfig.FromConfigJson(Godot.FileAccess.GetFileAsString("res://data/sim/config.json"));
         _sound = new EngineSound(config, T, kind, Recordings(), rate, _ears);
+        SetupChassis(config, T, rate);
         var gen = new AudioStreamGenerator { MixRate = (float)rate, BufferLength = (float)Math.Max(0.05, config.latency + 0.04) };
         _player = new AudioStreamPlayer { Stream = gen, Name = "EngineSound" };
         AddChild(_player);
@@ -64,15 +73,64 @@ public partial class EngineAudio : Node
         GD.Print($"[sound] engine voice {_sound.Mode}, {rate} Hz, buffer {gen.BufferLength * 1000:0} ms");
     }
 
-    /// <summary>Each frame: her state and your ears (a camera: its place, looking down its -Z, up its Y).</summary>
-    public void Post(TruckState t, Transform3D ears, double gearClunk = 0)
+    /// <summary>
+    /// The rest of her, as the web game's TruckAudio makes it (`heft` her mass against the Ranger's, `size` its cube
+    /// root within 0.75..1.9): the ground processor with the creaks' and knocks' recorded pieces, and the tyres'
+    /// recorded loops by ground (data/audio/ground, data/audio/chassis: decoded by the browser's own decoder).
+    /// </summary>
+    void SetupChassis(SoundConfig config, VehicleSpec T, double rate)
+    {
+        try
+        {
+            string json = Godot.FileAccess.GetFileAsString("res://data/sim/config.json");
+            _K = ChassisConfig.FromConfigJson(json);
+            Recording load(string dir, string id) => Recording.FromPcm16(Godot.FileAccess.GetFileAsBytes($"res://data/audio/{dir}/{id}.pcm16"), 48000);
+            GroundProcessor.SAMPLES ??= ChassisSound.Pieces(_K, Godot.FileAccess.GetFileAsString("res://data/audio/chassis/creaks.json"), id => load("chassis", id), rate);
+            var rolling = new Dictionary<string, (Recording, double, double)>();
+            using (var table = System.Text.Json.JsonDocument.Parse(Godot.FileAccess.GetFileAsString("res://data/audio/ground/ground.json")))
+                foreach (var (use, id) in _K.rolling.sets)
+                {
+                    // (Snow's loop is not carried across: no snow map in the port yet.)
+                    if (id == null || !table.RootElement.TryGetProperty(id, out var entry) || !Godot.FileAccess.FileExists($"res://data/audio/ground/{id}.pcm16")) continue;
+                    var piece = entry.GetProperty("pieces")[0];
+                    rolling[use] = (load("ground", id), piece[0].GetDouble(), piece[1].GetDouble());
+                }
+            double heft = T.mass / Data.Config.truck.mass;
+            double size = Math.Min(1.9, Math.Max(0.75, Math.Cbrt(heft)));
+            _chassis = new ChassisSound(_K, config, rate, _ears, size, heft, 2654435761u, rolling);
+            _tracker = new ChassisTracker(_K);
+            for (int i = 0; i < _frames.Length; i++) _frames[i] = new ChassisFrame();
+        }
+        catch (Exception e)
+        {
+            GD.PushWarning($"[sound] the ground's sound did not load; she rolls in silence: {e.Message}");
+            _chassis = null;
+        }
+    }
+
+    /// <summary>
+    /// Each frame: her state and your ears (a camera: its place, looking down its -Z, up its Y). `time`: the world's
+    /// (her springs are read only when it has moved on, over the world's own time between, as the web game's);
+    /// `surface`: the ground under her; `inside`: 0 heard from outside .. 1 from her shut cab.
+    /// </summary>
+    public void Post(TruckState t, Transform3D ears, double gearClunk = 0, double time = 0, int surface = 0, double inside = 0)
     {
         if (_sound == null) return;
         var f = -ears.Basis.Z;
         var u = ears.Basis.Y;
+        ChassisFrame c = null;
+        if (_chassis != null && time != _lastTime)
+        {
+            double dt = time > _lastTime && _lastTime >= 0 ? time - _lastTime : 0;
+            _lastTime = time;
+            var feel = _tracker.Update(t, dt, surface);
+            c = _frames[_nextFrame];
+            _nextFrame = (_nextFrame + 1) % _frames.Length;
+            ChassisSound.Fill(c, feel, _K, inside, t.pos[0], t.pos[1] + 1, t.pos[2]);
+        }
         _posts.Enqueue(new Post_
         {
-            e = EngineFrame.Of(t, gearClunk),
+            e = EngineFrame.Of(t, gearClunk), c = c,
             lx = ears.Origin.X, ly = ears.Origin.Y, lz = ears.Origin.Z, fx = f.X, fy = f.Y, fz = f.Z, ux = u.X, uy = u.Y, uz = u.Z,
         });
         // (Never more than a few waiting: if the sound's thread has fallen behind, the oldest go.)
@@ -103,9 +161,11 @@ public partial class EngineAudio : Node
                     _ears.FX.SetTarget(p.fx, 0.02, sr); _ears.FY.SetTarget(p.fy, 0.02, sr); _ears.FZ.SetTarget(p.fz, 0.02, sr);
                     _ears.UX.SetTarget(p.ux, 0.02, sr); _ears.UY.SetTarget(p.uy, 0.02, sr); _ears.UZ.SetTarget(p.uz, 0.02, sr);
                     _sound.Update(p.e);
+                    if (p.c != null) _chassis.Update(p.c);
                 }
                 Array.Clear(L); Array.Clear(R);
                 _sound.Render(L, R, 0);
+                _chassis?.Render(L, R, 0);
                 _ears.Step();
                 for (int i = 0; i < B; i++) frames[i] = new Vector2(L[i], R[i]);
                 _out.PushBuffer(frames);

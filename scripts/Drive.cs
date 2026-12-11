@@ -624,7 +624,7 @@ public partial class Drive : Node3D
         double clunk = 0;
         foreach (var ev in _sim.events) if (ev.kind == "gear") clunk = _t.gear == 0 ? 0.4 : 1;
         _sim.events.Clear();
-        _audio.Post(_t, _p.Eye.GlobalTransform, clunk);
+        _audio.Post(_t, _p.Eye.GlobalTransform, clunk, _sim.time, _sim.ground.Surface(_t.pos[0], _t.pos[2]), _seated && !Chase ? 1 : 0);
         Readout();
     }
 
