@@ -49,7 +49,7 @@ public partial class Main : Node3D
     public static string TruckKind;
     GroundClutter _clutter;
 
-    public override void _Ready()
+    public override async void _Ready()
     {
         MenuPrefs.ApplyGlobal();
         _s = Settings.Load("res://data/stage1.json");
@@ -89,8 +89,21 @@ public partial class Main : Node3D
         // (--place= wins, then the start menu's choice, then data/stage1.json "map".)
         string map = PlaceId ?? GameStart.MapId ?? _s.S("map");
         bool whole = map != null && map != "chunk" && Place.Exists(map);
+        // A loading card first: a whole place takes some seconds to build (many more on the Quest),
+        // and with no frame drawn the headset shows only grey. Two frames are drawn with the card up,
+        // so the headset keeps showing it while the place is built.
+        Node3D loading = null;
+        if (whole)
+        {
+            loading = LoadingCard(xr, map);
+            AddChild(loading);
+            for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        }
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        _c = whole ? Chunk.FromPlace(Place.Load(map)) : Chunk.Load(_s.S("place"));
+        Place place = null;
+        // (A place that will not load gives one clear error and the stage 1 square, never a grey screen.)
+        if (whole) try { place = Place.Load(map); } catch (Exception e) { GD.PrintErr($"place {map} would not load, so the stage 1 square instead: {e.Message}"); whole = false; }
+        _c = whole ? Chunk.FromPlace(place) : Chunk.Load(_s.S("place"));
         // The ground that gives (data/deform.json): its test bogs go on before anything reads the ground.
         var deform = DeformPatch.LoadJson();
         // (Its test bogs are the stage 1 square's: a whole place keeps its own ground, as the web game's.)
@@ -112,6 +125,7 @@ public partial class Main : Node3D
         }
         else Trees.Build(trees, _c, _s);
         if (whole) GD.Print($"place {map}: loaded and built in {clock.ElapsedMilliseconds} ms");
+        loading?.QueueFree();
         Drive.LoadData();
         // Which truck (port goal 7: her kind names her data, shape and controls), falling back to the Ranger
         // for a kind not exported yet.
@@ -166,6 +180,40 @@ public partial class Main : Node3D
     }
 
     /// <summary>The headset if there is one: OpenXR, its refresh rate, the viewport handed to it.</summary>
+    /// <summary>"Loading <map>…" on a dark card in front of you (headset or screen), while a place is built.</summary>
+    static Node3D LoadingCard(bool xr, string map)
+    {
+        string name = MapInfo.Load().Find(m => m.Id == map)?.Name ?? map;
+        var root = new Node3D { Name = "Loading" };
+        Node3D holder = root;
+        if (xr)
+        {
+            var origin = new XROrigin3D { Name = "LoadingOrigin" };
+            root.AddChild(origin);
+            origin.AddChild(new XRCamera3D { Name = "Head", Current = true });
+            holder = origin;
+        }
+        else root.AddChild(new Camera3D { Name = "Eye", Current = true, Position = new Vector3(0, 1.6f, 0) });
+        var card = new Node3D { Position = new Vector3(0, 1.5f, -2.2f) };
+        holder.AddChild(card);
+        card.AddChild(new MeshInstance3D
+        {
+            Mesh = new QuadMesh { Size = new Vector2(1.6f, 0.5f) },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.07f, 0.07f, 0.05f) },
+        });
+        card.AddChild(new Label3D
+        {
+            Text = $"LOADING {name.ToUpperInvariant()}…", FontSize = 64, PixelSize = 0.0018f, Position = new Vector3(0, 0.04f, 0.01f),
+            Modulate = new Color(0.96f, 0.62f, 0.2f), Shaded = false, OutlineSize = 0,
+        });
+        card.AddChild(new Label3D
+        {
+            Text = "This takes a little while on the headset.", FontSize = 40, PixelSize = 0.0014f, Position = new Vector3(0, -0.1f, 0.01f),
+            Modulate = new Color(0.85f, 0.85f, 0.8f), Shaded = false, OutlineSize = 0,
+        });
+        return root;
+    }
+
     bool StartXr()
     {
         var xr = XRServer.FindInterface("OpenXR") as OpenXRInterface;
@@ -304,6 +352,7 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
+        if (_drive == null) return;   // (still building the place behind the loading card)
         _frame++;
         _terrain.Update(_player.Eye.GlobalPosition);
         _clutter?.Update(_player.Eye.GlobalPosition);

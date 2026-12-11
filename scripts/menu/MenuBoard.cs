@@ -127,7 +127,10 @@ public partial class MenuBoard : Node3D
         _trig[h] = trigger;
         float len = hit != null ? dist : 0.3f;
         _beam[h].Visible = true;
-        _beam[h].GlobalTransform = new Transform3D(Basis.LookingAt(dir, Mathf.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up).Scaled(new Vector3(1, 1, len)), from + dir * len / 2);
+        // (The box is stretched along its OWN length: Basis.Scaled stretches along the world's axes,
+        // which bent the drawn beam off the true ray, so it seemed not to point at what it lit.)
+        var b = Basis.LookingAt(dir, Mathf.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+        _beam[h].GlobalTransform = new Transform3D(new Basis(b.X, b.Y, b.Z * len), from + dir * len / 2);
         _dot[h].Visible = hit != null;
         if (hit == null) return;
         _dot[h].GlobalPosition = from + dir * (dist - 0.003f);
