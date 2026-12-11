@@ -231,7 +231,7 @@ public partial class Drive : Node3D
         Array.Copy(_t.pos, _prevPos, 3);
         Array.Copy(_t.quat, _prevQuat, 4);
         BuildView(model);
-        _spray = new WaterSpray { Name = "WaterSpray" };
+        _spray = new WaterSpray { Name = "WaterSpray", Visible = Water.On("spray") };
         AddChild(_spray);
         var sun = GetTree().Root.FindChild("Sun", true, false) as Node3D;
         _spray.Setup(ground, c, sun != null ? sun.GlobalBasis.Z : new Vector3(0.4f, 0.7f, 0.5f).Normalized());
@@ -963,8 +963,8 @@ public partial class Drive : Node3D
         // Water thrown by her wheels, her bow wave and wake (drawing only).
         _feet.Clear();
         for (int i = 0; i < _holders.Count; i++) _feet.Add(_holders[i].GlobalPosition - _body.GlobalBasis.Y * (float)_kit.R);
-        _spray.Truck(ID, _t, _T, _body.GlobalTransform, new Vector3((float)_T.com[0], (float)_T.com[1], (float)_T.com[2]), _feet, _wheelWet, _kit.R, delta);
-        _spray.Step(delta);
+        if (_spray.Visible) _spray.Truck(ID, _t, _T, _body.GlobalTransform, new Vector3((float)_T.com[0], (float)_T.com[1], (float)_T.com[2]), _feet, _wheelWet, _kit.R, delta);
+        if (_spray.Visible) _spray.Step(delta);
         // Her sound, from the model as it now stands and your ears where they now are (her gear lever's clunk from
         // the model's `gear` event: softer into neutral, as the web game's).
         double clunk = 0;

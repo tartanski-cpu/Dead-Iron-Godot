@@ -160,6 +160,13 @@ public partial class Water : Node3D
     /// <summary>Where the place's water.json is: the stage 1 square's folder, or a whole place's (data/places/&lt;id&gt;). Set by Main.</summary>
     public static string Dir = "res://data/rubicon";
 
+    /// <summary>data/water.json "draw": whether each part is on (and --water=off turns them all off).</summary>
+    public static bool On(string part)
+    {
+        foreach (var a in OS.GetCmdlineUserArgs()) if (a == "--water=off") return false;
+        return !LoadJson().TryGetProperty("draw", out var d) || !d.TryGetProperty(part, out var v) || v.GetBoolean();
+    }
+
     public static WaterMap Load(Sim.Ground ground, string placeDir, List<WaterMap.Pool> pools)
     {
         var w = new WaterMap(ground);

@@ -124,7 +124,7 @@ public partial class Main : Node3D
         var bogs = DeformPatch.LayWallows(_c, whole ? default : deform.GetProperty("wallows"));
         // The test water (data/water.json pools): its beds cut before anything reads the ground.
         Water.Dir = whole ? $"res://data/places/{map}" : _s.S("place");
-        var pools = Water.LayPools(_c);
+        var pools = Water.On("pools") ? Water.LayPools(_c) : new System.Collections.Generic.List<DeadIron.Sim.WaterMap.Pool>();
         if (_along >= 0) StartAlong(_along);
 
         Sky(xr);
@@ -176,9 +176,12 @@ public partial class Main : Node3D
         AddChild(_drive);
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
         // The water's surface: the place's rivers and lakes and the test pools, one mesh (scripts/Water.cs).
-        var water = new Water { Name = "Water" };
-        AddChild(water);
-        water.Build(_c, _drive.Ground.Water, Water.Dir, GetNode<Node3D>("Sun").GlobalBasis.Z);
+        if (Water.On("surface"))
+        {
+            var water = new Water { Name = "Water" };
+            AddChild(water);
+            water.Build(_c, _drive.Ground.Water, Water.Dir, GetNode<Node3D>("Sun").GlobalBasis.Z);
+        }
         if (_waterCheck) { WaterCheck(); GetTree().Quit(); return; }
         _drive.Auto = _autodrive;
         _drive.HandCheck = _handcheck;
