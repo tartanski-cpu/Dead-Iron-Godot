@@ -32,14 +32,15 @@ public partial class Hud : Node
         {
             _l3 = new Label3D
             {
-                Position = new Vector3(0, -0.2f, -0.7f),
-                PixelSize = 0.0006f,
+                // Centred under the line of sight and small enough that every line sits
+                // within about 15 degrees each side (it ran off to the right before).
+                Position = new Vector3(0, -0.24f, -0.7f),
+                PixelSize = 0.00042f,
                 FontSize = 30,
                 OutlineSize = 6,
                 NoDepthTest = true,
                 RenderPriority = 10,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Width = 1400,
+                HorizontalAlignment = HorizontalAlignment.Center,
                 AutowrapMode = TextServer.AutowrapMode.Off,
                 Modulate = new Color(1, 1, 0.85f),
             };
