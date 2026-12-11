@@ -12,7 +12,7 @@ namespace DeadIron;
 /// Command line (after --): --bench runs the drive at once and quits with its result;
 /// --shot=path.png saves a picture after a few frames and quits (for checks without a screen);
 /// --view=x,y,z,yaw,pitch puts the desktop camera there first (scripts/capture.sh);
-/// --autodrive drives the truck along the trail by itself, --chase views her from behind,
+/// --autodrive drives the truck along the trail by itself, --chase views her from behind (--chase=side: from above her right rear quarter, for her ruts),
 /// --shot-at=s takes the picture once her model has run s seconds.
 /// </summary>
 public partial class Main : Node3D
@@ -27,7 +27,7 @@ public partial class Main : Node3D
     string _shot;
     /// <summary>--view=x,y,z,yawDeg,pitchDeg: a desktop camera put there for a picture (y is above the ground).</summary>
     float[] _view;
-    bool _benchThenQuit, _autodrive, _chase;
+    bool _benchThenQuit, _autodrive, _chase, _side;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
     double _shotAt = -1;
     int _frame;
@@ -41,12 +41,16 @@ public partial class Main : Node3D
             if (a.StartsWith("--shot=")) _shot = a.Substring(7);
             if (a == "--autodrive") _autodrive = true;
             if (a == "--chase") _chase = true;
+            if (a == "--chase=side") { _chase = true; _side = true; }
             if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a.Substring(10), System.Globalization.CultureInfo.InvariantCulture);
             if (a.StartsWith("--view=")) _view = Array.ConvertAll(a.Substring(7).Split(','), float.Parse);
         }
 
         bool xr = StartXr();
         _c = Chunk.Load(_s.S("place"));
+        // The ground that gives (data/deform.json): its test bogs go on before anything reads the ground.
+        var deform = DeformPatch.LoadJson();
+        var bogs = DeformPatch.LayWallows(_c, deform.GetProperty("wallows"));
 
         Sky(xr);
         _terrain = new Terrain { Name = "Terrain" };
@@ -74,9 +78,11 @@ public partial class Main : Node3D
         _hud.Footer = xr ? "left stick walk · right stick turn · Y: get in the truck · right trigger: 60 s bench drive" : "WASD walk · Shift run · J fly · click: mouse look · F: get in the truck · B: 60 s bench drive · H: hide";
         _drive = new Drive { Name = "Drive" };
         AddChild(_drive);
-        _drive.Setup(_c, _player, _hud, model, parked);
+        _drive.Setup(_c, _player, _hud, model, parked, _terrain, deform);
         _drive.Auto = _autodrive;
         _drive.Chase = _chase;
+        _drive.Side = _side;
+        _drive.Via = bogs;
         _bench = new Bench { Name = "Bench" };
         AddChild(_bench);
         _bench.Setup(_player, _hud, _c, _s);

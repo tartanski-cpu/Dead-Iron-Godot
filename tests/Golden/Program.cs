@@ -14,7 +14,7 @@ namespace DeadIron.Golden;
 /// through the C# model and compares every field written down. A field is "out" when it differs
 /// from the web's by more than its tolerance; the report gives, per scenario, how long the two
 /// agree for and the largest differences. Exit code 1 if any scenario fails its check.
-/// Usage: dotnet run [-- scenario-id ...] [--dump id]
+/// Usage: dotnet run [-- scenario-id ...] [--dump id]; dotnet run -- --soil plays the mud scenarios on the soil map (SoilCheck).
 /// </summary>
 public static class Program
 {
@@ -28,6 +28,7 @@ public static class Program
         string dir = Path.Combine(root, "tests/golden");
         var only = args.Where(a => !a.StartsWith("--")).ToHashSet();
         bool verbose = args.Contains("--verbose");
+        if (args.Contains("--soil")) return SoilCheck.Run(root, ground, dir, only);
         int failed = 0;
         var index = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "index.json"))).RootElement;
         foreach (var entry in index.EnumerateArray())

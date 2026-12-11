@@ -86,5 +86,5 @@ calls (each wheel is two pieces with their own materials, about 5k triangles a w
 
 - Her dials, controls, doors and steering wheel don't move (her cab is the merged model). Her
   axles and springs stay where they are at rest while her wheels move.
-- No sound (stage 3), no ruts drawn (the model makes them; stage 3), no mud on her.
+- No sound (stage 3), no mud on her. Ruts are drawn, and the ground gives by a new soil model: `docs/DEFORM.md`.
 - Hands on controls in the headset: the buttons stand in for them for now.
