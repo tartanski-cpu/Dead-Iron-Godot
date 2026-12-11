@@ -58,6 +58,8 @@ public partial class Drive : Node3D
     public bool Auto;
     Chunk _c;
     int _routeAt;
+    /// <summary>Her engine heard (stage 3: the web game's engine sound, scripts/EngineAudio.cs).</summary>
+    EngineAudio _audio;
     readonly List<Control> _controls = new();
     CabHands _hands;
     Settings _s;
@@ -116,6 +118,9 @@ public partial class Drive : Node3D
         Array.Copy(_t.pos, _prevPos, 3);
         Array.Copy(_t.quat, _prevQuat, 4);
         BuildView(model);
+        _audio = new EngineAudio { Name = "EngineAudio" };
+        AddChild(_audio);
+        _audio.Setup(_T, _t.spec);
     }
 
     /// <summary>Her wheels' places at rest in her model's frame (her centre of mass): for a parked truck's merge.</summary>
@@ -570,6 +575,12 @@ public partial class Drive : Node3D
         if (ticks > 0) _simMs = _simMs * 0.9 + _clock.Elapsed.TotalMilliseconds / ticks * 0.1;
         foreach (var c in _controls) c.Sync(_t);
         Draw(_acc / DT, delta);
+        // Her sound, from the model as it now stands and your ears where they now are (her gear lever's clunk from
+        // the model's `gear` event: softer into neutral, as the web game's).
+        double clunk = 0;
+        foreach (var ev in _sim.events) if (ev.kind == "gear") clunk = _t.gear == 0 ? 0.4 : 1;
+        _sim.events.Clear();
+        _audio.Post(_t, _p.Eye.GlobalTransform, clunk);
         Readout();
     }
 
@@ -613,7 +624,7 @@ public partial class Drive : Node3D
         string engine = e.running ? $"running {e.rpm:0} rpm" : e.cranking ? $"cranking {e.rpm:0} rpm" : "stopped";
         string gear = _t.gear < 0 ? "R" : _t.gear == 0 ? "N" : _t.gear.ToString();
         string text = $"Ranger: engine {engine} · gear {gear} {(_t.range == 0 ? "low" : "high")}{(_t.fourWD ? " 4WD" : "")}{(_t.diffLock ? " lock" : "")} · {Math.Abs(_t.speed) * 3.6:0} km/h"
-            + $"{(_t.handbrake ? " · handbrake" : "")}{(_t.master ? "" : " · master off")}{(_t.stop ? " · stop pulled" : "")}\nmodel {_simMs:0.00} ms a tick";
+            + $"{(_t.handbrake ? " · handbrake" : "")}{(_t.master ? "" : " · master off")}{(_t.stop ? " · stop pulled" : "")}\nmodel {_simMs:0.00} ms a tick · sound {_audio.MsPerSecond / 10:0.0} % of a core";
         if (!_seated) text += NearDoor() ? (_p.Xr ? " · Y: get in" : " · F: get in") : "";
         else if (_p.Xr) text += "\nhands on her controls: grip takes the wheel, stick, levers · trigger presses a switch\ntriggers pedals · right stick steers · A handbrake · X out";
         else
