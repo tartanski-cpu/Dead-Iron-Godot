@@ -552,7 +552,7 @@ public partial class Drive : Node3D
                 var aim = h == 0 ? _p.Left : _p.Right;
                 frames[h] = new CabHands.Frame
                 {
-                    Tracked = aim.GetIsActive(),
+                    Tracked = aim.GetIsActive() && !MenuReturn.Open,   // (the in-game menu takes the hands while it is up)
                     Grip = _p.GripAt(h),
                     RayOrigin = aim.GlobalPosition,
                     RayDir = -aim.GlobalBasis.Z.Normalized(),
