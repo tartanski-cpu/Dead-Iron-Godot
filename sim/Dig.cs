@@ -12,7 +12,7 @@ namespace DeadIron.Sim;
 /// wheel has touched for longest goes back to surveyed ground. (Not ported yet: the shovel, and
 /// sending presses to other players.)
 /// </summary>
-public sealed class DigMap
+public sealed class DigMap : IDig
 {
     const int KEY = 32768;
     readonly DigConfig D;
@@ -138,6 +138,19 @@ public sealed class DigMap
         if (changed) { touched.Add(xc / 100.0); touched.Add(zc / 100.0); }
         return changed;
     }
+
+    // ---- as the vehicle model asks it (IDig): the web game's own rules ----
+    /// <summary>The dig map keeps no heap a wheel can ride on: berms are felt only by the chassis.</summary>
+    public double LiftAt(double x, double z) => 0;
+    /// <summary>A bog's mark is shallower: churned mud slumps back (the web game's vehicle.ts).</summary>
+    public double Mark(double mark, double soft)
+    {
+        double churn = M.clamp((soft - D.churnFrom) / (D.churnFull - D.churnFrom), 0, 1);
+        return mark * (1 - D.slump * churn);
+    }
+    public void Press(double x, double z, double depth, double fx, double fz, double vx, double slip, double soft) => Press(x, z, depth);
+    /// <summary>Nothing moves by itself in the dig map.</summary>
+    public void Step(double dt) { }
 
     /// <summary>The ground as surveyed again (a new game).</summary>
     public void Clear()

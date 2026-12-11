@@ -117,5 +117,5 @@ stage 1 scene from her seat draws 769k triangles (was 1035k).
 
 - Her dials and doors don't move yet (her controls do). Her axles and springs stay where they
   are at rest while her wheels move.
-- No sound (stage 3), no ruts drawn (the model makes them; stage 3), no mud on her.
+- No mud on her. Ruts are drawn, and the ground gives by a new soil model: `docs/DEFORM.md`.
 - No hands drawn on the controls (the controllers' boxes only), and nothing bonnet-side yet.

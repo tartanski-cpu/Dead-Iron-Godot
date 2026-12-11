@@ -13,7 +13,7 @@ namespace DeadIron;
 /// --shot=path.png saves a picture after a few frames and quits (for checks without a screen);
 /// --view=x,y,z,yaw,pitch puts the desktop camera there first (scripts/capture.sh);
 /// --autodrive drives the truck along the trail by itself, --handcheck works her cab's controls with
-/// made-up headset hands (scripts/Drive.cs RunHandCheck), --deskcheck with made-up mouse clicks and drags, --chase views her from behind,
+/// made-up headset hands (scripts/Drive.cs RunHandCheck), --deskcheck with made-up mouse clicks and drags, --chase views her from behind (--chase=side: from above her right rear quarter, for her ruts),
 /// --shot-at=s takes the picture once her model has run s seconds.
 /// </summary>
 public partial class Main : Node3D
@@ -28,7 +28,7 @@ public partial class Main : Node3D
     string _shot;
     /// <summary>--view=x,y,z,yawDeg,pitchDeg: a desktop camera put there for a picture (y is above the ground).</summary>
     float[] _view;
-    bool _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck;
+    bool _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -47,12 +47,16 @@ public partial class Main : Node3D
             if (a == "--deskcheck") _deskcheck = true;
             if (a.StartsWith("--seatlook=")) _seatLook = Array.ConvertAll(a.Substring(11).Split(','), float.Parse);
             if (a == "--chase") _chase = true;
+            if (a == "--chase=side") { _chase = true; _side = true; }
             if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a.Substring(10), System.Globalization.CultureInfo.InvariantCulture);
             if (a.StartsWith("--view=")) _view = Array.ConvertAll(a.Substring(7).Split(','), float.Parse);
         }
 
         bool xr = StartXr();
         _c = Chunk.Load(_s.S("place"));
+        // The ground that gives (data/deform.json): its test bogs go on before anything reads the ground.
+        var deform = DeformPatch.LoadJson();
+        var bogs = DeformPatch.LayWallows(_c, deform.GetProperty("wallows"));
 
         Sky(xr);
         _terrain = new Terrain { Name = "Terrain" };
@@ -80,12 +84,14 @@ public partial class Main : Node3D
         _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive" : "WASD walk · Shift run · J fly · click: mouse look · F: get in the truck · B: 60 s bench drive · H: hide";
         _drive = new Drive { Name = "Drive" };
         AddChild(_drive);
-        _drive.Setup(_c, _player, _hud, model, parked, _s);
+        _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
         _drive.Auto = _autodrive;
         _drive.HandCheck = _handcheck;
         _drive.DeskCheck = _deskcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
+        _drive.Side = _side;
+        _drive.Via = bogs;
         _bench = new Bench { Name = "Bench" };
         AddChild(_bench);
         _bench.Setup(_player, _hud, _c, _s);
