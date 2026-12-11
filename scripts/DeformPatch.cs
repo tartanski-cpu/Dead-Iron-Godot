@@ -34,8 +34,8 @@ public partial class DeformPatch : Node3D
     float[] _h, _churn, _dir;
     ushort[] _mudRaw;
     byte[] _mudBytes;
-    Image _mudImg, _surveyImg, _colImg, _landImg;
-    ImageTexture _mudTex, _surveyTex, _colTex, _landTex;
+    Image _mudImg, _surveyImg, _colImg, _landImg, _coverImg;
+    ImageTexture _mudTex, _surveyTex, _colTex, _landTex, _coverTex;
     ShaderMaterial _mat;
     MeshInstance3D _mesh;
     /// <summary>Milliseconds the last mud picture took to make and upload (for the readout).</summary>
@@ -77,11 +77,15 @@ public partial class DeformPatch : Node3D
         _mudTex = ImageTexture.CreateFromImage(_mudImg);
         _surveyTex = ImageTexture.CreateFromImage(_surveyImg);
         _colTex = ImageTexture.CreateFromImage(_colImg);
+        _coverImg = Image.CreateEmpty(_n, _n, false, Image.Format.Rgba8);
+        _coverTex = ImageTexture.CreateFromImage(_coverImg);
         _mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/soil.gdshader") };
         _mat.SetShaderParameter("survey", _surveyTex);
         _mat.SetShaderParameter("mud", _mudTex);
         _mat.SetShaderParameter("ground_col", _colTex);
         _mat.SetShaderParameter("land", _landTex);
+        _mat.SetShaderParameter("layer_share", _coverTex);
+        terrain.ShareLayers(_mat);
         var L = P.GetProperty("land");
         _mat.SetShaderParameter("crushed_col", Col(L, "crushed"));
         _mat.SetShaderParameter("soil_col", Col(L, "soil"));
@@ -150,32 +154,56 @@ public partial class DeformPatch : Node3D
 
     Mesh Grid()
     {
-        var v = new Vector3[_n * _n];
-        var uv = new Vector2[_n * _n];
-        var nr = new Vector3[_n * _n];
+        // The grid, then a skirt hung from its edge (its points' colour alpha 0: dropped in the
+        // shader), so no gap opens where the ground round it is triangulated a little differently.
+        var v = new List<Vector3>(_n * _n + 4 * _n);
+        var uv = new List<Vector2>(v.Capacity);
+        var nr = new List<Vector3>(v.Capacity);
+        var cl = new List<Color>(v.Capacity);
         for (int r = 0; r < _n; r++)
             for (int c = 0; c < _n; c++)
             {
-                v[r * _n + c] = new Vector3(c * _cell, 0, r * _cell);
-                uv[r * _n + c] = new Vector2(c / (float)(_n - 1), r / (float)(_n - 1));
-                nr[r * _n + c] = Vector3.Up;
+                v.Add(new Vector3(c * _cell, 0, r * _cell));
+                uv.Add(new Vector2(c / (float)(_n - 1), r / (float)(_n - 1)));
+                nr.Add(Vector3.Up);
+                cl.Add(Colors.White);
             }
-        var idx = new int[(_n - 1) * (_n - 1) * 6];
-        int k = 0;
+        var idx = new List<int>((_n - 1) * (_n - 1) * 6 + 4 * _n * 12);
         // Split as the ground's own cells are (from the +x,-z corner to the -x,+z corner).
         for (int r = 0; r < _n - 1; r++)
             for (int c = 0; c < _n - 1; c++)
             {
                 int a = r * _n + c;
-                idx[k++] = a; idx[k++] = a + 1; idx[k++] = a + _n;
-                idx[k++] = a + 1; idx[k++] = a + _n + 1; idx[k++] = a + _n;
+                idx.Add(a); idx.Add(a + 1); idx.Add(a + _n);
+                idx.Add(a + 1); idx.Add(a + _n + 1); idx.Add(a + _n);
             }
+        void Skirt(Func<int, int> at)
+        {
+            int b = v.Count;
+            for (int i = 0; i < _n; i++)
+            {
+                int k = at(i);
+                v.Add(v[k]); uv.Add(uv[k]); nr.Add(Vector3.Up); cl.Add(new Color(1, 1, 1, 0));
+            }
+            for (int i = 0; i < _n - 1; i++)
+            {
+                int t0 = at(i), t1 = at(i + 1), s0 = b + i, s1 = b + i + 1;
+                // Both ways round: it is seen from outside or in, as the ground beside it lies.
+                idx.Add(t0); idx.Add(s0); idx.Add(t1); idx.Add(t1); idx.Add(s0); idx.Add(s1);
+                idx.Add(t0); idx.Add(t1); idx.Add(s0); idx.Add(t1); idx.Add(s1); idx.Add(s0);
+            }
+        }
+        Skirt(i => i);
+        Skirt(i => (_n - 1) * _n + i);
+        Skirt(i => i * _n);
+        Skirt(i => i * _n + _n - 1);
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = v;
-        arrays[(int)Mesh.ArrayType.Normal] = nr;
-        arrays[(int)Mesh.ArrayType.TexUV] = uv;
-        arrays[(int)Mesh.ArrayType.Index] = idx;
+        arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = nr.ToArray();
+        arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
+        arrays[(int)Mesh.ArrayType.Color] = cl.ToArray();
+        arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
         var m = new ArrayMesh();
         m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         return m;
@@ -262,21 +290,38 @@ public partial class DeformPatch : Node3D
         var surv = new float[_n * _n];
         var col = new byte[_n * _n * 4];
         var land = new byte[_n * _n];
+        var cov = new byte[_n * _n * 4];
+        // The ground's colour and photo-layer shares at its own 1 m points under the patch, once each.
+        int pc0 = (int)MathF.Floor((x0 + half) / _c.NearStep), pr0 = (int)MathF.Floor((z0 + half) / _c.NearStep);
+        int pn = (int)MathF.Ceiling(_span / _c.NearStep) + 2;
+        var pk = new Color[pn * pn];
+        var pv = new Vector3[pn * pn];
+        for (int r = 0; r < pn; r++)
+            for (int c = 0; c < pn; c++)
+            {
+                pk[r * pn + c] = _terrain.ColourAt(pc0 + c, pr0 + r);
+                pv[r * pn + c] = _terrain.CoverAt(pc0 + c, pr0 + r);
+            }
         for (int r = 0; r < _n; r++)
             for (int c = 0; c < _n; c++)
             {
                 double x = x0 + c * _cell, z = z0 + r * _cell;
                 surv[r * _n + c] = (float)(_ground.SurveyHeight(x, z) - _baseY);
                 // The ground's colour between its own 1 m points, as its vertices blend it.
-                float gx = (float)(x + half) / _c.NearStep, gz = (float)(z + half) / _c.NearStep;
-                int ic = (int)MathF.Floor(gx), ir = (int)MathF.Floor(gz);
+                float gx = (float)(x + half) / _c.NearStep - pc0, gz = (float)(z + half) / _c.NearStep - pr0;
+                int ic = Math.Clamp((int)MathF.Floor(gx), 0, pn - 2), ir = Math.Clamp((int)MathF.Floor(gz), 0, pn - 2);
                 float u = gx - ic, w = gz - ir;
-                var k = _terrain.ColourAt(ic, ir).Lerp(_terrain.ColourAt(ic + 1, ir), u).Lerp(_terrain.ColourAt(ic, ir + 1).Lerp(_terrain.ColourAt(ic + 1, ir + 1), u), w);
+                int a = ir * pn + ic;
+                var k = pk[a].Lerp(pk[a + 1], u).Lerp(pk[a + pn].Lerp(pk[a + pn + 1], u), w);
+                var q = pv[a].Lerp(pv[a + 1], u).Lerp(pv[a + pn].Lerp(pv[a + pn + 1], u), w);
                 int o = (r * _n + c) * 4;
                 col[o] = (byte)Math.Clamp(k.R * 255, 0, 255);
                 col[o + 1] = (byte)Math.Clamp(k.G * 255, 0, 255);
                 col[o + 2] = (byte)Math.Clamp(k.B * 255, 0, 255);
                 col[o + 3] = (byte)Math.Clamp(_ground.Softness(x, z) * 255, 0, 255);
+                cov[o] = (byte)Math.Clamp(q.X * 255, 0, 255);
+                cov[o + 1] = (byte)Math.Clamp(q.Y * 255, 0, 255);
+                cov[o + 2] = (byte)Math.Clamp(q.Z * 255, 0, 255);
                 land[r * _n + c] = (byte)(_ground.Surface(x, z) * 64);
             }
         var sb = new byte[surv.Length * 4];
@@ -287,6 +332,8 @@ public partial class DeformPatch : Node3D
         _colTex.Update(_colImg);
         _landImg.SetData(_n, _n, false, Image.Format.R8, land);
         _landTex.Update(_landImg);
+        _coverImg.SetData(_n, _n, false, Image.Format.Rgba8, cov);
+        _coverTex.Update(_coverImg);
         _mat.SetShaderParameter("base_y", _baseY);
         // The points are lifted in the shader: tell the culling where they may be.
         _mesh.CustomAabb = new Aabb(new Vector3(0, _baseY - 60, 0), new Vector3(_span, 120, _span));

@@ -18,8 +18,8 @@ namespace DeadIron.Sim;
 ///   4. All those forces, the winch cable's and gravity move the chassis (Euler's equations).
 ///   5. Wheels in soft ground settle, spinning ones dig in, rolling ones climb out; the ground keeps the mark.
 ///
-/// Ported line for line. Not in this stage (the world has none of them yet): planks and ramps, logs,
-/// boulders, bridges, a lorry's deck, drawbars, ropes, hand winches, the barn crane, jacks, the spade
+/// Ported line for line. Not in this stage (the world has none of them yet): planks and ramps, loose (sawn) logs,
+/// bridges, a lorry's deck, drawbars, ropes, hand winches, the barn crane, jacks, the spade
 /// anchor, the soft-bodied shell, another truck's hook on her.
 /// </summary>
 public static class Vehicle
@@ -71,6 +71,11 @@ public static class Vehicle
         public bool on;
         public V3 point = new(), n = new(), f = new(), s = new();
         public double vx, vy, load, mu, slipPeak, anglePeak, slide = 1, side = 1, rut, plough, pit, soft;
+        /// <summary>On a boulder or slab of a rock garden (sim/Boulders.cs): `edge` is the stone's push there.</summary>
+        public bool rock;
+        /// <summary>On a fallen log's bark (sim/Logs.cs): `edge` is the log's push there too.</summary>
+        public bool log;
+        public V3 edge = new();
         public Tread tread = Parts.OwnTread;
         public Coupling tyre;
     }
@@ -112,7 +117,8 @@ public static class Vehicle
     /// <summary>A hard hit crushing the tyre onto its rim may pinch a hole in it (change set 378): decided by a hash of the place, no random stream.</summary>
     static void Pinch(Ground ground, TruckState t, int i, string slot, WheelState w, Contact c, double closing, Puncture P)
     {
-        double g = P.stony[ground.Surface(c.point.x, c.point.z)] * (1 - w.soft);
+        // (A boulder's granite cuts as the stoniest ground does.)
+        double g = c.rock ? 1 : c.log ? P.stony[0] : P.stony[ground.Surface(c.point.x, c.point.z)] * (1 - w.soft);
         double at = P.hit * (c.tread.cut ?? 1) * (P.soft + (1 - P.soft) * w.pressure);
         double over = (closing * g - at) / P.span;
         if (over <= 0) return;
@@ -209,6 +215,11 @@ public static class Vehicle
 
         // ---- 1. suspension: each wheel's ray, spring and load ----
         var RG = T.running;
+        // (Whether she is in a rock garden's stones at all: most of the time she is nowhere near one.)
+        var rocks = ground.Rocks;
+        bool rocky = rocks != null && rocks.Near(pos.x, pos.z, 8);
+        var logs = ground.Fallen;
+        bool logged = logs != null && logs.Near(pos.x, pos.z, 8);
         for (int i = 0; i < N; i++)
         {
             var w = t.wheels[i];
@@ -233,6 +244,8 @@ public static class Vehicle
             hp.copy(m.p).applyQuaternion(quat).add(pos);
             double down = -up.y;
             double len = double.PositiveInfinity;
+            c.rock = false;
+            c.log = false;
             if (down < -T.suspension.sideways)
             {
                 // Where the ray meets the ground (lowered by how far this wheel has sunk): two rounds.
@@ -245,6 +258,31 @@ public static class Vehicle
                 }
                 c.point.copy(hp).addScaledVector(up, -ray);
                 double rWheel = off ? R * RG.drum : R - TY.flatDrop * (1 - w.pressure);
+                // A log's round side met by the round tyre (sim/Logs.cs, change set 373): one lying across
+                // her way holds the wheel back as a kerb does, and one along it carries her on its crown.
+                if (logged && logs.Against(hp.x, hp.y, hp.z, rWheel) && logs.HoldGround > c.point.y + 0.002)
+                {
+                    ray = (hp.y - logs.HoldGround) / -down;
+                    c.point.set(logs.HoldP[0], logs.HoldP[1], logs.HoldP[2]);
+                    c.edge.set(logs.HoldN[0], logs.HoldN[1], logs.HoldN[2]);
+                    c.log = true;
+                }
+                // A boulder of a rock garden met by the round tyre (sim/Boulders.cs, change set 457): a round
+                // against a round in the wheel's own plane, its axle turned by her steering.
+                if (rocky)
+                {
+                    double ax = right.x * Math.Cos(w.steer) - fwd.x * Math.Sin(w.steer);
+                    double az = right.z * Math.Cos(w.steer) - fwd.z * Math.Sin(w.steer);
+                    double al = len2(ax, az);
+                    if (al > 0.2 && rocks.Against(hp.x, hp.y, hp.z, rWheel, ax / al, az / al, T.wheel.width * 0.5) && rocks.HoldGround > c.point.y + 0.002)
+                    {
+                        ray = (hp.y - rocks.HoldGround) / -down;
+                        c.point.set(rocks.HoldP[0], rocks.HoldP[1], rocks.HoldP[2]);
+                        c.edge.set(rocks.HoldN[0], rocks.HoldN[1], rocks.HoldN[2]);
+                        c.rock = true;
+                        c.log = false;
+                    }
+                }
                 len = ray - rWheel;
             }
             if (len >= S.maxLength)
@@ -272,6 +310,8 @@ public static class Vehicle
             ground.Normal(c.point.x, c.point.z, nrm);
             HeapNormal(dig, c.point.x, c.point.z, nrm);
             c.n.set(nrm[0], nrm[1], nrm[2]);
+            // (Against a stone: the way it pushes, from where they touch to the wheel's centre.)
+            if (c.rock || c.log) c.n.copy(c.edge);
             c.f.copy(fwd).multiplyScalar(Math.Cos(w.steer)).addScaledVector(right, Math.Sin(w.steer));
             c.f.addScaledVector(c.n, -c.f.dot(c.n)).normalize();
             c.s.crossVectors(c.f, c.n);
@@ -314,6 +354,32 @@ public static class Vehicle
                 double digs = clamp((c.soft - M_.digFrom) / (1 - M_.digFrom), 0, 1);
                 double @base = Math.Max(Math.Max(w.dug * kept, M_.turf.tear), Math.Max(M_.maxSink * digs / Math.Sqrt(spread), M_.staticSink * w.soft * 1.5));
                 c.pit = Math.Max(0, Math.Min(R * 0.98, w.sink - @base));
+            }
+            if (c.log)
+            {
+                // On a log's bark: firm, nothing to plough, no rut; its grip a tyre's on wet bark (CONFIG.fallen.barkMu).
+                w.soft = c.soft = 0;
+                c.rut = 0;
+                c.plough = 0;
+                c.pit = 0;
+                c.mu = Math.Min(TY.mu, logs.BarkMu) * onRim;
+                c.slipPeak = TY.slipPeak;
+                c.anglePeak = TY.anglePeak;
+                c.slide = SURFACES[2].slide;
+                c.side = 1;
+            }
+            if (c.rock)
+            {
+                // On a boulder's granite: firm, nothing to plough, no rut; a tyre's grip on dry rock (CONFIG.rockGardens.mu).
+                w.soft = c.soft = 0;
+                c.rut = 0;
+                c.plough = 0;
+                c.pit = 0;
+                c.mu = Math.Min(TY.mu, rocks.Mu) * onRim;
+                c.slipPeak = TY.slipPeak;
+                c.anglePeak = TY.anglePeak;
+                c.slide = SURFACES[2].slide;
+                c.side = 1;
             }
             // The ground holds the wheel up.
             Push(tmp.copy(c.n).multiplyScalar(load), c.point);
@@ -543,6 +609,24 @@ public static class Vehicle
                 if (l > 1e-3) hp.addScaledVector(tmp2, T.wheel.radius * Math.Min(1, l * 3) / l);
             }
             double depth = ground.Height(hp.x, hp.z) + (dig != null ? dig.HeightAt(hp.x, hp.z) : 0) - hp.y;
+            // A boulder of a rock garden (sim/Boulders.cs): where the point is further into a stone than
+            // into the ground, it is pushed out along the stone's surface and slides on it against the
+            // rock's friction. (Her axles hang up on a stone; her sills slide off one.)
+            double inRock = rocky ? rocks.Push(hp.x, hp.y, hp.z) : 0;
+            if (inRock > 0 && inRock > depth)
+            {
+                scrape[i] = null;
+                PointVelocity(hp, vPoint);
+                var PN = rocks.PushN;
+                double vn = vPoint.x * PN[0] + vPoint.y * PN[1] + vPoint.z * PN[2];
+                double pressN = Math.Max(0, T.body.stiffness * Math.Min(inRock, rocks.Deepest) - T.body.damping * vn);
+                tmp2.set(vPoint.x - vn * PN[0], vPoint.y - vn * PN[1], vPoint.z - vn * PN[2]);
+                double slide = tmp2.length();
+                tmp.set(PN[0] * pressN, PN[1] * pressN, PN[2] * pressN);
+                if (slide > 1e-4) tmp.addScaledVector(tmp2, -Math.Min(T.body.mu * pressN, slide * 20000) / slide);
+                Push(tmp, hp);
+                continue;
+            }
             if (depth <= 0) { scrape[i] = null; continue; }
             PointVelocity(hp, vPoint);
             double push_ = Math.Max(0, T.body.stiffness * depth - T.body.damping * vPoint.y);
@@ -689,6 +773,12 @@ public static class Vehicle
             if (!c.on)
             {
                 w.sink = Math.Max(Math.Max(Math.Min(w.sink, w.dug), w.sink - 0.5 * dt), 0);
+                continue;
+            }
+            if (c.log || c.rock)
+            {
+                // On a log or a stone it neither digs nor marks the ground; rolling, its old sinkage is left behind.
+                w.sink += (w.dug - w.sink) * Math.Min(1, Math.Abs(c.vx) * dt / M_.recoverLength);
                 continue;
             }
             double digs = clamp((c.soft - M_.digFrom) / (1 - M_.digFrom), 0, 1);
