@@ -121,13 +121,19 @@ public partial class Drive : Node3D
     public static void LoadData() => Data.Load("res://data/sim", path => Godot.FileAccess.GetFileAsString(path), new[] { "ranger" });
 
     /// <summary>The model's ground from the place's near square: heights, softness, surfaces, trees.</summary>
-    public static GridGround LoadGround(Chunk c)
+    public static Ground LoadGround(Chunk c)
     {
-        int n = c.NearN;
-        var soft = new byte[n * n];
-        var surf = new byte[n * n];
-        for (int i = 0; i < n * n; i++) { soft[i] = c.Ground[2 * i]; surf[i] = c.Ground[2 * i + 1]; }
-        var g = new GridGround(c.NearH, n, n, c.NearStep, soft, surf, n, n, c.NearStep);
+        Ground g;
+        // A whole place (data/places/): its own ground, everywhere (scripts/Place.cs).
+        if (c.Place != null) g = c.Place.Ground;
+        else
+        {
+            int n = c.NearN;
+            var soft = new byte[n * n];
+            var surf = new byte[n * n];
+            for (int i = 0; i < n * n; i++) { soft[i] = c.Ground[2 * i]; surf[i] = c.Ground[2 * i + 1]; }
+            g = new GridGround(c.NearH, n, n, c.NearStep, soft, surf, n, n, c.NearStep);
+        }
         // Every grown tree is solid and an anchor (the web game's plant-<n>): trunks by size.
         var sc = Data.Config.scenery;
         for (int k = 0; k < c.Trees.Count; k++)
@@ -155,6 +161,13 @@ public partial class Drive : Node3D
         _p.ConfigureRide(s);
         _hud = hud;
         _c = c;
+        // Where along the route she starts (the autodrive looks a little way on from there).
+        float bestR = float.MaxValue;
+        for (int k = 0; k < c.Route.Count; k++)
+        {
+            float d = new Vector2(c.Route[k].X - c.Start.X, c.Route[k].Z - c.Start.Z).Length();
+            if (d < bestR) { bestR = d; _routeAt = k; }
+        }
         // What the ground remembers of her wheels (data/deform.json "model"): the soil map, or the web game's dig map.
         var ground = LoadGround(c);
         IDig dig = deform.GetProperty("model").GetString() == "dig"

@@ -10,6 +10,11 @@ uniform sampler2D mud : filter_linear;          // R: mud above (+) or below (-)
 uniform sampler2D land : filter_nearest;        // R: the land class (the model's surface: 0 grass, 1 gravel, 2 tarmac, 3 a track's earth) / 4
 uniform sampler2D ground_col : filter_linear;   // RGB: the ground's own colour (linear); A: softness
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
+// On a whole place: RG its share of track and of the hill's own cover, B tree cover, for its photo
+// layers (shaders/place_layers.gdshaderinc), as the ground round the patch draws them.
+uniform sampler2D layer_share : filter_linear;
+uniform float dry_specular = 0.3;
+#include "res://shaders/place_layers.gdshaderinc"
 uniform float n = 161.0;
 uniform float cell = 0.1;
 uniform float base_y = 0.0;
@@ -27,6 +32,7 @@ uniform float tread = 1.0;
 
 varying vec2 world_xz;
 varying float vh;
+varying float away;
 
 float height(ivec2 p) {
 	p = clamp(p, ivec2(0), ivec2(int(n) - 1));
@@ -37,11 +43,13 @@ void vertex() {
 	ivec2 p = ivec2(round(UV * (n - 1.0)));
 	float m = texelFetch(mud, p, 0).r;
 	VERTEX.y = texelFetch(survey, p, 0).r + m + base_y;
+	if (COLOR.a < 0.5) VERTEX.y -= 1.5;  // the skirt round its edge
 	vh = m;
 	float hx = height(p + ivec2(1, 0)) - height(p - ivec2(1, 0));
 	float hz = height(p + ivec2(0, 1)) - height(p - ivec2(0, 1));
 	NORMAL = normalize(vec3(-hx, 2.0 * cell, -hz));
 	world_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	away = length((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD);
 }
 
 // A tyre's lugs as printed in soft ground: chevrons across her track, 0 in a groove, 1 on a lug's print.
@@ -62,6 +70,10 @@ void fragment() {
 	float wide = texture(detail, world_xz * 0.023).r;
 	float fine = texture(detail, world_xz * 1.7).r;
 	vec3 ground = g.rgb * (0.55 + 0.6 * near) * (0.75 + 0.5 * wide);
+	if (has_layers > 0.5) {
+		vec4 cv = texture(layer_share, UV);
+		ground = place_layers(ground, world_xz, away, cv.rg, cv.b);
+	}
 	float depth = -vh;
 	// The mark by land class.
 	vec3 marked;
@@ -78,10 +90,16 @@ void fragment() {
 		// A track's earth or gravel: packed a little darker.
 		marked = ground * packed;
 	}
+	// On a whole place the ground is drawn from photos, far paler than these set colours: a mark there
+	// darkens the ground's own picture instead (deeper, darker), so a fresh rut is not a black hole.
+	if (has_layers > 0.5) {
+		float deep = smoothstep(0.004, 0.12, depth);
+		marked = ground * (g.a >= mud_from ? mix(0.8, 0.55, deep) * mix(0.9, 1.05, lugs(world_xz, m.b) * smoothstep(0.02, 0.05, depth) * tread) : surf == 0 ? mix(0.85, 0.7, smoothstep(tear * 0.6, tear, depth)) : packed);
+	}
 	vec3 c = mix(ground, marked, worked);
 	float water = smoothstep(puddle, puddle + 0.03, depth) * smoothstep(puddle_soft, puddle_soft + 0.1, g.a);
 	ALBEDO = mix(c, water_col, water);
 	float wet = worked * smoothstep(mud_from, mud_from + 0.1, g.a) * smoothstep(0.004, 0.12, depth);
 	ROUGHNESS = mix(mix(0.95, 0.55, wet), 0.06, water);
-	SPECULAR = mix(0.3, 0.6, water);
+	SPECULAR = mix(dry_specular, 0.6, water);
 }
