@@ -85,10 +85,19 @@ public partial class Drive
             (8.3, () => { Check("pad B: put back", _tools.Held(1) == null); _p.Flying = false; _inEye = _p.Eye.GlobalPosition.Y - _c.HeightAt(_p.Eye.GlobalPosition.X, _p.Eye.GlobalPosition.Z); Tap(Key.C); }),
             (8.8, () => { float e = _p.Eye.GlobalPosition.Y - _c.HeightAt(_p.Eye.GlobalPosition.X, _p.Eye.GlobalPosition.Z); Check($"C crouches ({_inEye:0.00} to {e:0.00} m)", e < _inEye - 0.4f); Tap(Key.C); Hold(Pad.Btn.Y, 1); }),
             (8.9, () => Hold(Pad.Btn.Y, 0)),
-            (9.1, () => { Check("pad Y: in by her door", _seated); Tap(Key.F); }),
-            (9.3, () =>
+            (9.1, () => { Check("pad Y: in by her door", _seated); Tap(Key.V); }),
+            (9.3, () => { Check($"V in the seat: from behind her ({ShownOff():0.0} m back)", _seatBehind && ShownOff() > 8); Hold(Pad.Btn.Back, 1); }),
+            (9.4, () => Hold(Pad.Btn.Back, 0)),
+            (9.6, () => { Check($"pad View: round her ({ShownOff():0.0} m off)", !_seatBehind && _cam.View == SeatCamera.Views.Orbit && ShownOff() > 6); Hold(Pad.Btn.Back, 1); }),
+            (9.7, () => Hold(Pad.Btn.Back, 0)),
+            (9.9, () => { Check($"pad View: fly-past ({ShownOff():0.0} m off)", _cam.View == SeatCamera.Views.Flyby && ShownOff() > 10); Hold(Pad.Btn.Back, 1); }),
+            (10.0, () => Hold(Pad.Btn.Back, 0)),
+            (10.2, () => { Check("pad View: back in the cab", _cam.View == SeatCamera.Views.Inside && !_seatBehind && ShownOff() < 0.01f); Tap(Key.F); }),
+            (10.4, () => { Check("F: out", !_seated); _inBehind = _footBehind; Tap(Key.V); }),
+            (10.6, () => { Check($"V on foot: yourself from behind ({ShownOff():0.0} m off)", _footBehind != _inBehind && (_footBehind ? ShownOff() > 3 : ShownOff() < 0.01f)); Tap(Key.V); }),
+            (10.8, () =>
             {
-                Check("F: out", !_seated);
+                Check("V again: as it was", _footBehind == _inBehind);
                 GD.Print($"[inputcheck] {_inPass} passed, {_inFails.Count} failed{(_inFails.Count > 0 ? ": " + string.Join("; ", _inFails) : "")}");
                 GetTree().Quit(_inFails.Count == 0 ? 0 : 1);
             }),
@@ -98,7 +107,8 @@ public partial class Drive
         if (_inStep < steps.Length && steps[_inStep].at > 8.85 && steps[_inStep].at < 8.95) { var d = DoorAt(); _p.Look(new Vector3(d.X, 1.7f, d.Z), 0, 0); }
         while (_inStep < steps.Length && s >= steps[_inStep].at) steps[_inStep++].act();
     }
-    bool _inWas4;
+    bool _inWas4, _inBehind;
+    float ShownOff() => _p.Shown.Origin.DistanceTo(_p.Eye.GlobalPosition);
     int _inRange;
     float _inEye;
 }

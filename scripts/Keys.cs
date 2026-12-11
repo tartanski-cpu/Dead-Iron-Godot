@@ -51,7 +51,7 @@ public static class Keys
         K("notebook", Key.Period, Where.Both, "Your notebook", false),
         K("compass", Key.K, Where.Foot, "Your hand compass", false),
         K("plan", Key.G, Where.Foot, "Your map rolled out as a table", false),
-        K("view", Key.V, Where.Both, "Your view (in the seat: from behind her)"),
+        K("view", Key.V, Where.Both, "Your view: your own eyes or from behind (yourself on foot, her in the seat); mouse wheel nearer, further"),
         K("menu", Key.N, Where.Both, "The menu", false),
         K("hint", Key.H, Where.Foot, "Ask the old mechanic", false),
         K("recover", Key.Backspace, Where.Both, "Hold: back to the yard", false),
@@ -143,7 +143,9 @@ public static class Keys
   D-pad down    winch out (hold)
   D-pad up      high / low range
   D-pad < / >   four-wheel drive / diff lock
-  View          camera: cab / behind her
+  View          camera: cab, behind her, round her,
+                fly-past (round her: right stick swings it)
+  RS held + RT / LT   zoom the camera outside
   Menu          this help
   LB held + A   starter (hold)
   LB held + B   master switch
@@ -158,6 +160,7 @@ CONTROLLER on foot
   B             put back what you carry
   X             jump
   RS click      crouch (LB + RS: lie down)
+  View          yourself from behind, or your own eyes
   RB / LB tap   next / last thing from the mat
   D-pad up      this help";
 

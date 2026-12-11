@@ -7,7 +7,7 @@ config_version=5
 
 config/name="Dead Iron"
 config/description="Find a dead truck, fix it by hand, drive it through mud. Stage 1: the Quest frame-rate test scene."
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "C#", "Mobile")
 config/icon="res://icon.svg"
 
