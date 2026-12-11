@@ -24,7 +24,9 @@ public partial class Player : Node3D
     float _yaw, _pitch;
     bool _fly;
     bool _snapReady = true;
-    const float WalkSpeed = 1.6f, FlySpeed = 25f, EyeHeight = 1.7f, SnapDeg = 30f;
+    const float WalkSpeed = 1.6f, FlySpeed = 25f, EyeHeight = 1.7f;
+    /// <summary>Degrees a flick of the right stick turns you (the start menu's Comfort setting).</summary>
+    public static float SnapDeg = 30f;
     // Desktop on foot, as the web game's CONFIG.desktop (numbers in data/stage1.json "desk..."):
     // walk, run (Shift, or the stick pushed right over), sprint (running straight on), crouch, lie, jump.
     float _deskWalk = 1.8f, _runMul = 2.4f, _sprintAfter = 1.2f, _sprintRamp = 0.8f, _sprintMul = 1.5f, _sprintFwd = 0.8f;

@@ -49,6 +49,7 @@ public partial class Main : Node3D
 
     public override void _Ready()
     {
+        MenuPrefs.ApplyGlobal();
         _s = Settings.Load("res://data/stage1.json");
         // The web game's keys and controller (scripts/Keys.cs, Pad.cs; F1 shows them).
         Keys.Register();
@@ -82,7 +83,8 @@ public partial class Main : Node3D
 
         bool xr = StartXr();
         // A whole place of the web game's (data/places/), else the stage 1 square.
-        string map = PlaceId ?? _s.S("map");
+        // (--place= wins, then the start menu's choice, then data/stage1.json "map".)
+        string map = PlaceId ?? GameStart.MapId ?? _s.S("map");
         bool whole = map != null && map != "chunk" && Place.Exists(map);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _c = whole ? Chunk.FromPlace(Place.Load(map)) : Chunk.Load(_s.S("place"));
@@ -123,7 +125,8 @@ public partial class Main : Node3D
         if (!(_hud.Refresh > 0)) _hud.Refresh = 60;
         AddChild(_hud);
         _hud.Setup(_player, GetViewport());
-        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive" : "click: take the mouse · WASD walk · Shift run · C crouch · Space jump · E or click: use · F: get in · F1: all the controls · F3: readout · B: 60 s bench drive";
+        _hud.Visible = _s.B("readout", true);
+        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive · hold left menu: start menu" : "click: take the mouse · WASD walk · Shift run · C crouch · Space jump · E or click: use · F: get in · F1: all the controls · F3: readout · B: 60 s bench drive · hold Esc: start menu";
         if (!xr)
         {
             var help = new Help { Name = "Help" };
@@ -146,6 +149,7 @@ public partial class Main : Node3D
         _drive.Side = _side;
         _drive.WheelView = _wheelView;
         _drive.Via = bogs;
+        AddChild(new MenuReturn { Name = "MenuReturn", Player = _player });
         _drive.BayView = _bayView;
         if (_open != null) _drive.OpenAtStart(_open);
         _bench = new Bench { Name = "Bench" };

@@ -13,8 +13,10 @@ public sealed class Settings
     public static Settings Load(string path)
     {
         var text = FileAccess.GetFileAsString(path);
-        var v = Json.ParseString(text);
-        return new Settings(v.AsGodotDictionary());
+        var d = Json.ParseString(text).AsGodotDictionary();
+        // What you chose in the start menu's settings is laid over the file's numbers (scripts/menu/MenuPrefs.cs).
+        foreach (var kv in MenuPrefs.Overrides) d[kv.Key] = kv.Value;
+        return new Settings(d);
     }
 
     public float F(string key, float fallback = 0) => _d.ContainsKey(key) ? (float)_d[key].AsDouble() : fallback;
