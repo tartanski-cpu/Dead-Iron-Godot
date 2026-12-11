@@ -11,6 +11,8 @@ namespace DeadIron.Sound;
 public struct EngineFrame
 {
     public double rpm, fuel, turbo, rough, phase, speed, torque, temp;
+    /// <summary>Her wheel (-1 lock .. +1 lock) and the model's time (for how fast the wheel is turning).</summary>
+    public double steer, time;
     public long firing;
     public bool running, cranking, hit;
     /// <summary>Where her sound comes from (her place, 1 m up), world metres.</summary>
@@ -18,14 +20,14 @@ public struct EngineFrame
     /// <summary>Her gear lever went home this frame: how hard (the web's `gear` event: 0.4 into neutral, else 1); 0 none.</summary>
     public double gearClunk;
 
-    public static EngineFrame Of(TruckState t, double gearClunk = 0)
+    public static EngineFrame Of(TruckState t, double time, double gearClunk = 0)
     {
         var e = t.engine;
         return new EngineFrame
         {
             rpm = e.rpm, fuel = e.fuel, turbo = e.turbo, rough = e.rough, phase = e.phase, firing = e.firing,
             running = e.running, cranking = e.cranking, hit = e.hit, speed = t.speed, torque = e.torque, temp = t.systems.temp,
-            x = t.pos[0], y = t.pos[1] + 1, z = t.pos[2], gearClunk = gearClunk,
+            x = t.pos[0], y = t.pos[1] + 1, z = t.pos[2], gearClunk = gearClunk, steer = t.steer, time = time,
         };
     }
 }
@@ -83,6 +85,8 @@ public sealed class EngineSound
 
     public readonly Panner panner;
     public readonly Listener listener;
+    /// <summary>Her steering turned (sound/SteeringSound.cs: new in the port), through her panner with the rest; null for none.</summary>
+    public SteeringSound steering;
 
     // Scratch.
     readonly float[] mix = new float[WebAudio.Block], toBass = new float[WebAudio.Block], buf = new float[WebAudio.Block];
@@ -201,6 +205,7 @@ public sealed class EngineSound
         double beat = Math.Abs(Math.Sin((e.firing + e.phase) * Math.PI));
         To(rattleGain, e.running && rpm < 900 ? L.rattle * (0.3 + 0.7 * e.rough + 0.4 * e.fuel) * beat * (1 - rpm / 900) : 0, 0.012);
         if (e.gearClunk > 0 && Mode != "none") Gear(e.gearClunk);
+        steering?.Update(e.steer, e.speed, e.time);
     }
 
     void VoiceUpdate(in EngineFrame e, double share, double roar, bool piped)
@@ -329,6 +334,7 @@ public sealed class EngineSound
             for (int i = 0; i < n; i++) mix[i] += (float)(buf[i] * whineGain.Next());
         }
         else { whineHz.NextBlock(); whineGain.NextBlock(); }
+        steering?.Render(mix, n);
         // Her panner, the engine bus and the master level.
         var (gl, gr) = panner.Gains(listener);
         double bus = C.engineBus * C.master;

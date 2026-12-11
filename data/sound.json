@@ -1,0 +1,14 @@
+{
+  "_about": "The port's own sound numbers (the web game's are in data/sim/config.json, audio). steering: sound/SteeringSound.cs.",
+  "steering": {
+    "gain": 2.0,
+    "full": 1.2,
+    "from": 0.05,
+    "rolling": 2,
+    "moving": 0.35,
+    "rateSlow": 0.9,
+    "rateFast": 1.1,
+    "grain": 0.24,
+    "pieces": [[0.15, 1.7], [1.94, 2.41], [3.07, 4.2], [4.3, 4.75]]
+  }
+}

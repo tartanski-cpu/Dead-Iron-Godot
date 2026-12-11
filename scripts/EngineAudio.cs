@@ -43,6 +43,7 @@ public partial class EngineAudio : Node
         var r = new Dictionary<string, Recording>();
         foreach (var (name, _) in EngineSound.LOOPS) r[name] = Load(name);
         foreach (var name in EngineSound.SHOTS) r[name] = Load(name);
+        r["steering"] = Load("steering");
         return _recs = r;
         static Recording Load(string name) => Recording.FromPcm16(Godot.FileAccess.GetFileAsBytes($"res://data/audio/{name}.pcm16"), 48000);
     }
@@ -53,6 +54,7 @@ public partial class EngineAudio : Node
         double rate = AudioServer.GetMixRate();
         var config = SoundConfig.FromConfigJson(Godot.FileAccess.GetFileAsString("res://data/sim/config.json"));
         _sound = new EngineSound(config, T, kind, Recordings(), rate, _ears);
+        _sound.steering = new SteeringSound(SteeringSound.FromJson(Godot.FileAccess.GetFileAsString("res://data/sound.json")), Recordings()["steering"], rate);
         var gen = new AudioStreamGenerator { MixRate = (float)rate, BufferLength = (float)Math.Max(0.05, config.latency + 0.04) };
         _player = new AudioStreamPlayer { Stream = gen, Name = "EngineSound" };
         AddChild(_player);
@@ -65,14 +67,14 @@ public partial class EngineAudio : Node
     }
 
     /// <summary>Each frame: her state and your ears (a camera: its place, looking down its -Z, up its Y).</summary>
-    public void Post(TruckState t, Transform3D ears, double gearClunk = 0)
+    public void Post(TruckState t, double time, Transform3D ears, double gearClunk = 0)
     {
         if (_sound == null) return;
         var f = -ears.Basis.Z;
         var u = ears.Basis.Y;
         _posts.Enqueue(new Post_
         {
-            e = EngineFrame.Of(t, gearClunk),
+            e = EngineFrame.Of(t, time, gearClunk),
             lx = ears.Origin.X, ly = ears.Origin.Y, lz = ears.Origin.Z, fx = f.X, fy = f.Y, fz = f.Z, ux = u.X, uy = u.Y, uz = u.Z,
         });
         // (Never more than a few waiting: if the sound's thread has fallen behind, the oldest go.)
