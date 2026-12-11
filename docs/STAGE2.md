@@ -61,30 +61,61 @@ between its last two steps.
 The ground she drives on is the place's near square on its 1 m grid, with its softness and
 surfaces, and every grown tree solid.
 
-Desktop: walk to her driver's door (her left), F to get in. In the seat: I master switch, E
-starter (hold), Space handbrake, Shift / C gear up / down, W accelerator, S brake, A / D steer,
-R high / low range, T four-wheel drive, K diff lock, O stop knob, V view from behind, F out.
+### Her cab's controls, by hand (`scripts/Controls.cs`, `scripts/CabHands.cs`)
 
-Headset: Y (left controller) in and out. In the seat: X starter (hold; the master switch comes
-on with it), A / B gear up / down, right trigger accelerator, left trigger brake, left stick
-steers, left grip handbrake, right stick click low range with four-wheel drive, left stick click
-diff lock. The headset is centred on her driver's eyes as you get in.
+The web game's controls (its `src/controls`): the steering wheel, the gear stick in its H-gate,
+the range, front axle, diff lock, handbrake, hand throttle and winch levers, the master and lamp
+switches, the starter button and the stop knob. Their grab maths is ported unchanged (the wheel
+hand over hand, one or two hands, with a bump at the lock and a tick every 30 degrees; the
+gate's rules; notches with a click; a sprung winch lever). Each control's moving part comes out
+of the exported model on its own (`tools/export/truck.cjs` names them `ctl<i>_<k>` and writes
+`data/ranger.controls.json`: where each stands and how it works), merged into one mesh with its
+own material that glows while a hand is on it. What stands still (a switch's plate, the labels)
+stays in her merged body. The interaction numbers (`grabRadius`, `touchRadius`, `rayLength`...)
+are in `data/stage1.json`.
+
+Headset, as the web game: Y (or X) in by her door and out. The grip takes the wheel, the stick
+or a lever within 13 cm of its handle; the trigger (or grip) presses a switch within 9 cm; a
+switch further off is pressed by pointing at it with the trigger let go (a pale blue beam shows;
+off while she moves faster than a crawl), so a trigger already on a pedal stays a pedal. Right
+trigger accelerator, left trigger brake (not while that hand is on a switch); the right stick
+steers while no hand is on the wheel; A the handbrake. The left stick pushed aside turns you a
+step in the seat about your head, its click puts you back on her driver's eyes. A hand is where the
+controller's grip pose is (the box in each hand is drawn there).
+
+Desktop: walk to her driver's door (her left), F to get in. In the seat the middle of the screen
+picks a control (a ring there; what it is on lights up and the readout names it): a click
+presses a switch (held, the starter cranks), or puts your hand on a lever or the wheel, and the
+mouse then works it (right button held looks round instead) until another click or Q. The keys
+still drive: I master switch, E starter (hold), Space handbrake, Shift / C gear up / down, W
+accelerator, S brake, A / D steer, R high / low range, T four-wheel drive, K diff lock, O stop
+knob, V view from behind, F out.
 
 The readout's extra line says her engine, gear, speed and the model's time a tick.
 
 `--autodrive` (with `--chase` for the view from behind and `--shot-at=s`) drives her up the
-trail by herself, for pictures.
+trail by herself, for pictures. `--handcheck` works her controls with made-up headset hands
+(master on, starter held, handbrake pushed off, first gear, a quarter turn of the wheel) and
+logs what she did; `--deskcheck` does the same with made-up mouse clicks and drags;
+`--seatlook=yawDeg,pitchDeg` points the desktop's look from the seat, for pictures.
 
 ## Cost
 
 The model: 0.3 ms a tick on the desktop (software rendering's machine); one truck.
 
 Drawing her: her body is the merged truck (as the parked ones), and her wheels add up to 8 draw
-calls (each wheel is two pieces with their own materials, about 5k triangles a wheel). Measured on the desktop's software renderer only.
+calls (each wheel is two pieces with their own materials, about 5k triangles a wheel). Her
+twelve cab controls are 12 more draw calls (one mesh each). Measured on the desktop's software
+renderer only.
+
+The export took the web game's cel-look ink twins and its own merged copies as well as her
+parts until 11 Dec 2026: every truck was drawn about twice over (a second steering wheel stood
+still behind the one that turns). Without them the model file is 6.4 MB (was 13.1) and the
+stage 1 scene from her seat draws 769k triangles (was 1035k).
 
 ## Not yet
 
-- Her dials, controls, doors and steering wheel don't move (her cab is the merged model). Her
-  axles and springs stay where they are at rest while her wheels move.
+- Her dials and doors don't move yet (her controls do). Her axles and springs stay where they
+  are at rest while her wheels move.
 - No sound (stage 3), no ruts drawn (the model makes them; stage 3), no mud on her.
-- Hands on controls in the headset: the buttons stand in for them for now.
+- No hands drawn on the controls (the controllers' boxes only), and nothing bonnet-side yet.
