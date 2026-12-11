@@ -63,6 +63,13 @@ ruts written into the ground's colour).
   160), one for the dust (up to 90 see-through puffs: the one cost that grows with overdraw). The ground under the patch is still drawn (dropped out of sight), as before.
 - Uploads: the mud picture (193 x 193, 150 KB) at most 20 times a second, only while mud moves;
   the survey and colour pictures only when the patch moves on (every 3 m).
+- On the processor (11 Dec 2026, after the Quest dropped to 61-65 fps while driving build 22): the
+  patch's move took 70 ms on the desktop's frame (the ground's colour was averaged over 5 m for every
+  one of its 37k points); it is now made from the colour at the ground's own 1 m points, on a worker
+  thread (about 9 ms there, none on the frame), and the patch moves when it is ready. The mud picture
+  took 5.4 ms 20 times a second (every point made again); now only the points under soil tiles changed
+  since the last (`SoilMap.Changed`), and on a move the rest is moved across and only the new edge made:
+  about 0.5 to 2 ms. `DI_MUDCHECK=1` compares every redraw against a whole one (none differed in 487).
 - The model: about 0.45 ms a tick on the desktop with the soil map (0.2 with the dig map),
   most of it pressing four tyres four times a tick.
 

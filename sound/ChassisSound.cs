@@ -210,18 +210,37 @@ public sealed class ChassisSound
             var rec = load(id);
             var ps = entry.GetProperty("pieces");
             int m = ps.GetArrayLength();
-            var data = new float[rec.Data.Length + 2];
-            Array.Copy(rec.Data, data, rec.Data.Length);
+            // (At the sound's own rate, as the browser decodes a recording at its context's: the Quest runs at
+            // 44.1 kHz, and pieces read sample by sample at 48 kHz there were lower and longer.)
+            float[] src = rec.Rate == rate ? rec.Data : Resample(rec.Data, rec.Rate, rate);
+            var data = new float[src.Length + 2];
+            Array.Copy(src, data, src.Length);
             var set = new GroundProcessor.PieceSet { data = data, at = new int[m], n = new int[m], e = new float[m] };
             int i = 0;
             foreach (var q in ps.EnumerateArray())
             {
                 set.at[i] = Math.Max(0, (int)Math.Floor(q.GetProperty("at").GetDouble() * rate + 0.5));
-                set.n[i] = Math.Min(rec.Data.Length - set.at[i], (int)Math.Floor(q.GetProperty("len").GetDouble() * rate + 0.5));
+                set.n[i] = Math.Min(src.Length - set.at[i], (int)Math.Floor(q.GetProperty("len").GetDouble() * rate + 0.5));
                 set.e[i] = (float)q.GetProperty("e").GetDouble();
                 i++;
             }
             o[use] = set;
+        }
+        return o;
+    }
+
+    /// <summary>A recording at another rate (linear between its samples).</summary>
+    static float[] Resample(float[] d, double from, double to)
+    {
+        int n = (int)Math.Floor(d.Length * to / from);
+        var o = new float[n];
+        double step = from / to;
+        for (int i = 0; i < n; i++)
+        {
+            double p = i * step;
+            int k = (int)p;
+            float u = (float)(p - k);
+            o[i] = k + 1 < d.Length ? d[k] + (d[k + 1] - d[k]) * u : d[Math.Min(k, d.Length - 1)];
         }
         return o;
     }

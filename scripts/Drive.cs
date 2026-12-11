@@ -694,7 +694,7 @@ public partial class Drive : Node3D
     {
         string wheels = $" · sunk {_t.wheels[0].sink * 100:0}/{_t.wheels[1].sink * 100:0}/{_t.wheels[2].sink * 100:0}/{_t.wheels[3].sink * 100:0} cm";
         if (_sim.dig is not SoilMap s) return $" · dig map{wheels}";
-        return $" · soil: {s.Moved:0.00} m³ moved, {s.Flung:0.00} flung, {s.Size} tiles, picture {_patch.UploadMs:0.0} ms{wheels}";
+        return $" · soil: {s.Moved:0.00} m³ moved, {s.Flung:0.00} flung, {s.Size} tiles, picture {_patch.UploadMs:0.0} ms, move {_patch.PlaceMs:0.0} ms{wheels}";
     }
 
     void Readout()

@@ -73,6 +73,8 @@ public sealed class SoilMap : IDig
         public byte[] surf;
         public double touched;
         public bool settled;
+        /// <summary>The map's edit count when this tile was last changed (for the drawing's redraw of only what changed).</summary>
+        public long edited;
     }
 
     const int KEY = 32768;
@@ -89,6 +91,11 @@ public sealed class SoilMap : IDig
 
     /// <summary>Goes up whenever the surface changes: the drawing redraws when it has moved.</summary>
     public long Version;
+    long edits;
+    /// <summary>Counts changes to tiles (each tile keeps the count at its last change): see <see cref="Changed"/>.</summary>
+    public long Edits => edits;
+    /// <summary>Goes up when tiles are forgotten or all cleared: the drawing must then redraw the whole of its patch.</summary>
+    public long Rebuilt;
     /// <summary>Mud flung by spinning tyres since the drawing last looked: x, z, landing x, landing z, volume (m³), five numbers each.</summary>
     public readonly List<double> Thrown = new();
     /// <summary>Totals, for the tests and the readout: m³ moved, compacted, flung; the volume the surface stands above the survey (should not change but by compaction).</summary>
@@ -123,6 +130,7 @@ public sealed class SoilMap : IDig
         if (t.settled || time - t.touched > C.activeSeconds) { if (!active.Contains(key)) active.Add(key); }
         t.touched = time;
         t.settled = false;
+        t.edited = ++edits;
     }
 
     Tile New(int ti, int tj, long key)
@@ -151,6 +159,7 @@ public sealed class SoilMap : IDig
         lastKey = long.MinValue;
         lastTile = null;
         Version++;
+        Rebuilt++;
     }
 
     double Bilinear(double x, double z, bool churn)
@@ -327,6 +336,7 @@ public sealed class SoilMap : IDig
                 if (!tiles.TryGetValue(key, out var t) || t.settled || time - t.touched > C.activeSeconds) { active.RemoveAt(a); continue; }
                 int ti = (int)(key / 65536) - KEY, tj = (int)(key % 65536) - KEY;
                 double moved = Relax(t, ti, tj, step);
+                edits++;
                 if (moved < C.settled) t.settled = true;
                 else Version++;
             }
@@ -371,6 +381,7 @@ public sealed class SoilMap : IDig
                     }
                     t.h[k] -= (float)m;
                     o.h[ok] += (float)m;
+                    t.edited = o.edited = edits + 1;
                     if (m > 0) o.churn[ok] = Math.Max(o.churn[ok], 0.5f);
                     else t.churn[k] = Math.Max(t.churn[k], 0.5f);
                     total += Math.Abs(m);
@@ -382,14 +393,17 @@ public sealed class SoilMap : IDig
     // ---- for the drawing and the tests ----
 
     /// <summary>The surface's height above the survey (m) and how worked the mud is (0..1) at n by n points `step` m apart from (x0, z0), row by row.</summary>
-    public void Fill(double x0, double z0, int n, double step, float[] h, float[] churn, float[] dir = null)
+    public void Fill(double x0, double z0, int n, double step, float[] h, float[] churn, float[] dir = null) => Fill(x0, z0, n, step, h, churn, dir, 0, 0, n, n);
+
+    /// <summary>As <see cref="Fill(double, double, int, double, float[], float[], float[])"/>, only the points of columns c0..c1-1 and rows r0..r1-1.</summary>
+    public void Fill(double x0, double z0, int n, double step, float[] h, float[] churn, float[] dir, int c0, int r0, int c1, int r1)
     {
-        for (int r = 0; r < n; r++)
+        for (int r = r0; r < r1; r++)
         {
             double fz = (z0 + r * step) / C.cell - 0.5;
             int j = (int)Math.Floor(fz);
             float v = (float)(fz - j);
-            for (int c = 0; c < n; c++)
+            for (int c = c0; c < c1; c++)
             {
                 double fx = (x0 + c * step) / C.cell - 0.5;
                 int i = (int)Math.Floor(fx);
@@ -428,5 +442,26 @@ public sealed class SoilMap : IDig
         Thrown.Clear();
         Moved = Compacted = Flung = 0;
         Version++;
+        Rebuilt++;
     }
+
+    /// <summary>
+    /// The grid cells (i0..i1, j0..j1, whole tiles) of every tile changed since the edit count `since`
+    /// (<see cref="Edits"/> as last read); false if none was.
+    /// </summary>
+    public bool Changed(long since, out int i0, out int j0, out int i1, out int j1)
+    {
+        i0 = j0 = int.MaxValue; i1 = j1 = int.MinValue;
+        foreach (var kv in tiles)
+        {
+            if (kv.Value.edited <= since) continue;
+            int ti = (int)(kv.Key / 65536) - KEY, tj = (int)(kv.Key % 65536) - KEY;
+            i0 = Math.Min(i0, ti * N); j0 = Math.Min(j0, tj * N);
+            i1 = Math.Max(i1, ti * N + N - 1); j1 = Math.Max(j1, tj * N + N - 1);
+        }
+        return i1 >= i0;
+    }
+
+    /// <summary>The grid's cell size (m).</summary>
+    public double Cell => C.cell;
 }
