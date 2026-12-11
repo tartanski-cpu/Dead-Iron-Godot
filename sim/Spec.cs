@@ -20,7 +20,9 @@ public sealed class VehiclePack
     public List<double[]> damageSkin;
 }
 
-public sealed class Works { public WorksEngine engine; }
+public sealed class Works { public WorksEngine engine; public WorksWheel wheel; }
+/// <summary>Her wheel as drawn: the rim's radius (m).</summary>
+public sealed class WorksWheel { public double rim; }
 public sealed class WorksEngine { public double[] intake; }
 public sealed class Place { public string id; public double mass; public bool addon; public double[] eye; }
 public sealed class SlotDef { public string id; public string family; public List<string> tags; }
