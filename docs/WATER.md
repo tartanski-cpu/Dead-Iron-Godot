@@ -44,7 +44,8 @@ ford.
 |---|---|---|---|
 | Surface: rivers, lakes, pools | one mesh, `shaders/water.gdshader`: ripples carried with the current (two sizes, two phases), the sky reflected by Fresnel, the sun's glint, white water broken into moving foam where a river falls steeply | 1 | about 3,000 |
 | Drops | one MultiMesh of a quad, `shaders/splash_drops.gdshader`: lit streaks along their motion; a drop falling onto water leaves a ring | 1, only while any fly | 2 a drop, at most 500 |
-| Foam and rings | one MultiMesh of a flat quad, `shaders/splash_foam.gdshader`: patches that spread, drift with the current and break into lace; her wake down her sides and behind her; rings where she stands and laps | 1, only while any float | 2 a patch, at most 400 |
+| Foam and rings | one MultiMesh of a flat quad, `shaders/splash_foam.gdshader`: soft patches where drops fall and wheels churn, drifting with the current; rings where she stands and laps | 1, only while any float | 2 a patch, at most 400 |
+| Wake | one mesh a truck, remade each frame, `shaders/wake.gdshader`: three ribbons along where her tail has been (a mark every 0.4 m, living 7 s), the two arms off her rear corners spreading in a V at the Kelvin angle and the churn in her track; streaked along their length; white by her speed through the water when laid: none below 0.7 m/s, full at 3 m/s | 1 a truck in water | up to about 540 |
 | Bow wave | one mesh a truck, 33 x 10 points remade each frame, `shaders/bow_wave.gdshader`: heaped against her leading end as high as the model's own bow height, a crest breaking white running down her sides at the Kelvin angle | 1 a truck in water (at most 2) | 576 |
 
 All of them are drawn unshaded, the light worked out in the shader by the web game's own rule
@@ -54,6 +55,14 @@ is drawn and nothing is worked out for the spray while no truck is in water.
 Lighter than the PC's spray, for the Quest: 1.2 times the light tier's drops where the PC throws 2.2,
 no mist puffs (the PC's billows need sorting each frame), two bow waves at once instead of four,
 400 foam patches instead of 700.
+
+## Changed after David's first look (11 Dec 2026)
+
+- The bow wave read as "a square hole cut in the water, all frothy": the web game whitens the water
+  hard against her at any speed. Now only a breaking crest is white (from 0.2 m high, so above
+  about 8 km/h), the wave stands further off her and rounds her corners.
+- The foam behind her read as "spiders' webs" (the web game's foam is the walls between bubbles):
+  her wake is now long streaks (above), and the foam patches are soft clumps.
 
 ## Not yet
 

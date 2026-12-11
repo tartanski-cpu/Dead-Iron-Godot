@@ -37,7 +37,8 @@ public partial class WaterSpray : Node3D
     double rate, life, plungeSpeed, plungeDrops;
     double dSize0, dSize1, more, ringShare;
     double fLife, fSize0, fSize1, ringLife, ringSize, perDrop;
-    double wakeSide, wakeStern, wakeLap;
+    double wakeLap, wakeFrom, wakeFull, wakeLife, wakeStep;
+    int wakeMost;
     double bowMost, bowEase, bowBack, bowSpread, bowFoamFrom;
     int bowNu, bowNr, bowWaves;
 
@@ -97,7 +98,7 @@ public partial class WaterSpray : Node3D
         ringSize = F.GetProperty("ringSize").GetDouble();
         perDrop = F.GetProperty("perDrop").GetDouble();
         var Wk = S.GetProperty("wake");
-        wakeSide = Wk.GetProperty("side").GetDouble(); wakeStern = Wk.GetProperty("stern").GetDouble(); wakeLap = Wk.GetProperty("lap").GetDouble();
+        wakeLap = Wk.GetProperty("lap").GetDouble(); wakeFrom = Wk.GetProperty("from").GetDouble(); wakeFull = Wk.GetProperty("full").GetDouble(); wakeLife = Wk.GetProperty("life").GetDouble(); wakeStep = Wk.GetProperty("step").GetDouble(); wakeMost = Wk.GetProperty("most").GetInt32();
         var B = S.GetProperty("bow");
         bowMost = B.GetProperty("most").GetDouble(); bowEase = B.GetProperty("ease").GetDouble(); bowBack = B.GetProperty("back").GetDouble();
         bowSpread = B.GetProperty("spread").GetDouble(); bowFoamFrom = B.GetProperty("foamFrom").GetDouble();
@@ -119,6 +120,8 @@ public partial class WaterSpray : Node3D
         _foam = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = new QuadMesh { Size = Vector2.One, Orientation = PlaneMesh.OrientationEnum.Y }, InstanceCount = nF, VisibleInstanceCount = 0 };
         AddChild(new MultiMeshInstance3D { Name = "Foam", Multimesh = _foam, MaterialOverride = foamMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(-Vector3.One * 1e5f, Vector3.One * 2e5f) });
 
+        _wakeMat = Water.Material("res://shaders/wake.gdshader", sunDir);
+        _wakeMat.RenderPriority = 1;
         _waveMat = Water.Material("res://shaders/bow_wave.gdshader", sunDir);
         _waveMat.RenderPriority = 2;
         var idx = new List<int>();
@@ -268,31 +271,8 @@ public partial class WaterSpray : Node3D
         }
         double? surfN = wetMid ? midSurf : wetEnd ? endSurf : null;
         if (surfN == null) return;
-        // Foam down her sides as she goes, pushed out a little: the wake.
-        for (int side = -1; side <= 1; side += 2)
-        {
-            double n = wakeSide * v * dt;
-            while (n > 0)
-            {
-                if (n < 1 && U() > n) break;
-                n -= 1;
-                double u = U();
-                var at = rear.Lerp(front, (float)(lead > 0 ? 1 - u * 0.9 : u * 0.9)) + right * (float)(side * (half + 0.08 + U() * 0.15));
-                Foam(at.X, at.Z, right.X * side * 0.25 * v * bowSpread, right.Z * side * 0.25 * v * bowSpread, false, 0.5 + 0.4 * Math.Min(1, v / 2));
-            }
-        }
-        // Churned water behind her: foam in her track.
-        {
-            double n = wakeStern * v * dt;
-            var tail = lead > 0 ? rear : front;
-            while (n > 0)
-            {
-                if (n < 1 && U() > n) break;
-                n -= 1;
-                var at = tail + fwd * (float)(-lead * (0.2 + U() * 0.6)) + right * (float)(R() * half * 0.9);
-                Foam(at.X, at.Z, R() * 0.2, R() * 0.2, false, 0.45 + 0.4 * Math.Min(1, v / 2), 1.2);
-            }
-        }
+        // Her wake (David, 11 Dec 2026): long streaks trailing behind her, spreading as a V, none at a crawl.
+        Trail(id, front, rear, fwd * lead, right, half, v, (double)surfN, dt);
         // Standing in it (or creeping): the water laps at her, little rings off her sides.
         if (v < 0.8 && U() < wakeLap * dt * (1 - v / 0.8) * 2)
         {
@@ -352,9 +332,9 @@ public partial class WaterSpray : Node3D
         var right = new Vector3(-outv.Z, 0, outv.X);
         double H = w.h;
         // The water piled against a flat end stands off it a little, rounded at her corners.
-        double bulge = 0.12 + 0.25 * H;
+        double bulge = 0.3 + 0.6 * H;
         double back = bowBack * length;
-        double arc = Math.PI / 2 * (half + bulge) * 0.5;
+        double arc = Math.PI / 2 * (half + bulge) * 0.7;
         double total = back + arc;
         double t = _clock;
         for (int i = 0; i < bowNu; i++)
@@ -368,7 +348,7 @@ public partial class WaterSpray : Node3D
             {
                 double phi = p / arc * (Math.PI / 2);
                 at = end + outv * (float)(bulge * Math.Cos(phi)) + right * (float)(s * half * Math.Sin(phi));
-                n = (outv * (float)(Math.Cos(phi) / bulge) + right * (float)(s * Math.Sin(phi) / half)).Normalized();
+                n = (outv * (float)Math.Cos(phi) + right * (float)(s * Math.Sin(phi))).Normalized();
             }
             else
             {
@@ -394,7 +374,7 @@ public partial class WaterSpray : Node3D
                 double heap = Math.Exp(-Math.Pow(d / (crest + 0.3 * width), 2));
                 double hump = Math.Exp(-Math.Pow((d - crest) / width, 2));
                 double trough = Math.Exp(-Math.Pow((d - crest - 1.6 * width) / (0.7 * width), 2));
-                double y = H * fade * wob * (0.55 * heap + 0.6 * hump - 0.14 * trough);
+                double y = H * fade * wob * (0.35 * heap + 0.6 * hump - 0.14 * trough);
                 int k = i * bowNr + j;
                 // (Its inner edge a little inside her, so no gap shows at her side.)
                 float x = at.X + n.X * (float)(d - 0.04), z = at.Z + n.Z * (float)(d - 0.04);
@@ -402,7 +382,8 @@ public partial class WaterSpray : Node3D
                 // (Where it breaks: a narrow white line along the crest, broken into streaks, and the
                 // water churned white hard against her; little on its smooth outer flank.)
                 double crestLine = Math.Exp(-Math.Pow((d - crest) / (0.45 * width), 2));
-                double foam = breaking * (0.95 * crestLine * streak + 0.9 * Math.Pow(heap, 4)) + 0.3 * Math.Min(1, v / 2) * Math.Pow(heap, 3) * fade;
+                // (David, 11 Dec 2026: white hard against her read as a square hole cut in the water. Only a breaking crest is white now.)
+                double foam = breaking * 0.95 * crestLine * streak;
                 double edge = Math.Min(1, (1 - r) / 0.35) * Math.Min(1, (1 - Math.Abs(u)) / 0.2);
                 // (None over dry ground: past the bank.)
                 double g = _c.HeightAt(x, z);
@@ -436,6 +417,112 @@ public partial class WaterSpray : Node3D
         w.mesh.Visible = true;
     }
 
+    // ---- the wake ----
+
+    /// <summary>One truck's wake: where her tail has been (newest last), each mark with its time, her speed through the water then, and the water's level.</summary>
+    sealed class WakeTrail
+    {
+        public string id;
+        public readonly List<(Vector3 mid, Vector3 right, double half, double t, double v, double y)> marks = new();
+        public Vector3 lastMid, lastRight;
+        public double lastHalf, lastV, lastY;
+        public bool live;
+        public MeshInstance3D mesh;
+        public ArrayMesh am;
+    }
+    readonly List<WakeTrail> _trails = new();
+    ShaderMaterial _wakeMat;
+    readonly List<Vector3> _tv = new();
+    readonly List<Color> _tc = new();
+    readonly List<int> _ti = new();
+
+    /// <summary>Her tail in the water this frame: a mark laid each `step` m she goes.</summary>
+    void Trail(string id, Vector3 front, Vector3 rear, Vector3 ahead, Vector3 right, double half, double v, double surface, double dt)
+    {
+        var w = _trails.Find(x => x.id == id);
+        if (w == null)
+        {
+            w = new WakeTrail { id = id, am = new ArrayMesh() };
+            w.mesh = new MeshInstance3D { Name = "Wake", Mesh = w.am, MaterialOverride = _wakeMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            AddChild(w.mesh);
+            _trails.Add(w);
+        }
+        // (Her trailing end: her tail going forward, her front backing.)
+        var tail = ahead.Dot(front - rear) > 0 ? rear : front;
+        var mid = new Vector3(tail.X, (float)surface, tail.Z);
+        w.lastMid = mid; w.lastRight = right; w.lastHalf = half; w.lastV = v; w.lastY = surface; w.live = true;
+        if (w.marks.Count == 0 || (w.marks[^1].mid - mid).Length() >= wakeStep)
+        {
+            w.marks.Add((mid, right, half, _clock, v, surface));
+            if (w.marks.Count > wakeMost) w.marks.RemoveAt(0);
+        }
+    }
+
+    /// <summary>
+    /// The wake drawn: three ribbons along her marks, the two arms off her rear corners spreading
+    /// out at the Kelvin angle as they age (each mark moves out by `spread` of how far she has gone
+    /// past it) and the churned water in her track between them, fading with age. How white each
+    /// mark is goes by her speed through the water when she laid it: nothing below `from` m/s, full
+    /// at `full`. Streaked along its length in the shader (shaders/wake.gdshader).
+    /// </summary>
+    void DrawTrail(WakeTrail w)
+    {
+        while (w.marks.Count > 0 && _clock - w.marks[0].t > wakeLife) w.marks.RemoveAt(0);
+        _tv.Clear(); _tc.Clear(); _ti.Clear();
+        int n = w.marks.Count + (w.live ? 1 : 0);
+        if (n >= 2)
+        {
+            for (int side = -1; side <= 1; side++)
+            {
+                int base0 = _tv.Count;
+                double along = 0;
+                Vector3 prev = default;
+                for (int k = 0; k < n; k++)
+                {
+                    (Vector3 mid, Vector3 right, double half, double t, double v, double y) m = k < w.marks.Count ? w.marks[k] : (w.lastMid, w.lastRight, w.lastHalf, _clock, w.lastV, w.lastY);
+                    double age = _clock - m.t;
+                    double u = age / (side == 0 ? wakeLife * 0.5 : wakeLife);
+                    double strength = Math.Clamp((m.v - wakeFrom) / (wakeFull - wakeFrom), 0, 1) * Math.Max(0, 1 - u) * Math.Max(0, 1 - u);
+                    // (The arms spread out from her corners; the churn behind her widens slowly.)
+                    double outward = side == 0 ? 0 : m.half * 0.85 + age * m.v * bowSpread * 0.6;
+                    double width = side == 0 ? m.half * 1.2 + age * 0.35 : 0.35 + age * 0.25;
+                    var c = m.mid + m.right * (float)(side * outward);
+                    if (k > 0) along += (c - prev).Length();
+                    prev = c;
+                    // (The newest end fades in, so the ribbon starts under her, not with an edge.)
+                    if (k == n - 1) strength *= 0.3;
+                    if (!WaterAt(c.X, c.Z, out _, out var depth, out _, out _) || depth < 0.03) strength = 0;
+                    for (int e = 0; e < 2; e++)
+                    {
+                        var p = c + m.right * (float)((e - 0.5) * width);
+                        _tv.Add(new Vector3(p.X, (float)m.y + 0.015f + 0.004f * (side + 1), p.Z));
+                        _tc.Add(new Color(e, (float)along, (float)(strength * (side == 0 ? 0.6 : 1)), side + 1));
+                    }
+                    if (k > 0)
+                    {
+                        int q = base0 + (k - 1) * 2;
+                        _ti.Add(q); _ti.Add(q + 1); _ti.Add(q + 2);
+                        _ti.Add(q + 1); _ti.Add(q + 3); _ti.Add(q + 2);
+                    }
+                }
+            }
+        }
+        w.live = false;
+        w.am.ClearSurfaces();
+        if (_ti.Count == 0) { w.mesh.Visible = false; return; }
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = _tv.ToArray();
+        var cust = new float[_tc.Count * 4];
+        for (int i = 0; i < _tc.Count; i++) { cust[i * 4] = _tc[i].R; cust[i * 4 + 1] = _tc[i].G; cust[i * 4 + 2] = _tc[i].B; cust[i * 4 + 3] = _tc[i].A; }
+        arrays[(int)Mesh.ArrayType.Custom0] = cust;
+        arrays[(int)Mesh.ArrayType.Index] = _ti.ToArray();
+        w.am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null,
+            (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift));
+        w.am.CustomAabb = new Aabb(w.lastMid - Vector3.One * 80, Vector3.One * 160);
+        w.mesh.Visible = true;
+    }
+
     // ---- each frame ----
 
     /// <summary>Each frame, after every truck's `Truck`: moves and draws it all.</summary>
@@ -453,6 +540,7 @@ public partial class WaterSpray : Node3D
         }
         StepDrops(dt);
         StepFoam(dt);
+        foreach (var w in _trails) DrawTrail(w);
     }
 
     void StepDrops(double dt)

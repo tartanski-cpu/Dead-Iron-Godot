@@ -37,7 +37,8 @@ void fragment() {
 		// Foam: thick when new, breaking up into lace and thinning as it ages.
 		float lace = texture(lace_map, lace_at).b;
 		float clump = texture(lace_map, lace_at * 0.29 + 0.17).a;
-		float n = lace * 0.5 + clump * 0.7;
+		// (Mostly the soft clumps: the bubbles' walls alone looked like spiders' webs.)
+		float n = lace * 0.15 + clump * 0.95;
 		float amount = (1.0 - r * r) * (1.0 - age) * (0.5 + 0.7 * look.y);
 		float th = 1.25 - amount * 1.5;
 		a = smoothstep(th, th + 0.4, n) * min(0.85, look.y * 1.4) * (1.0 - age * age);
