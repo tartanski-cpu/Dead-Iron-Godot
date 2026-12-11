@@ -101,6 +101,7 @@ public sealed class CabHands
             double bestScore = 1;
             foreach (var c in _controls)
             {
+                if (!c.Enabled) continue;
                 if (c.Kind == Control.Kinds.Grab && c.Held && !c.MultiGrab) continue;
                 double s = c.DistanceTo(f.Grip) / (c.Kind == Control.Kinds.Grab ? _grabRadius : _touchRadius);
                 if (c.Kind == Control.Kinds.Press) s = Math.Min(s, c.DistanceTo(f.RayOrigin) / _touchRadius);
@@ -113,7 +114,7 @@ public sealed class CabHands
                 double first = _rayLength;
                 foreach (var c in _controls)
                 {
-                    if (c.Kind != Control.Kinds.Press) continue;
+                    if (c.Kind != Control.Kinds.Press || !c.Enabled) continue;
                     double d = c.RayDistance(f.RayOrigin, f.RayDir, out double along);
                     if (d < _switchShape && along < first) { first = along; best = c; rayHit = f.RayOrigin + f.RayDir * (float)along; }
                 }
@@ -201,6 +202,7 @@ public sealed class CabHands
         double first = _deskReach;
         foreach (var c in _controls)
         {
+            if (!c.Enabled) continue;
             double d = c.RayDistance(origin, dir, out double along);
             if (d < (c.Kind == Control.Kinds.Grab ? _deskGrab : _deskPress) && along < first) { first = along; best = c; }
         }
@@ -235,6 +237,13 @@ public sealed class CabHands
         if (_deskPressing == null) return;
         _deskPressing.PressEnd();
         _deskPressing = null;
+    }
+
+    /// <summary>Desktop, each frame: a control the mouse's hand is on that works by itself (a lever pumped) is worked; one that was shut away is let go.</summary>
+    public void DeskTick(double dt)
+    {
+        if (_deskHeld != null && !_deskHeld.Enabled) { DeskLetGo(); return; }
+        _deskHeld?.DeskWork(dt);
     }
 
     /// <summary>The mouse works the control the hand is on.</summary>

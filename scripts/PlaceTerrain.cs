@@ -55,7 +55,8 @@ public partial class PlaceTerrain : Terrain
     double _sc;
     // (While a near tile is made: each point's share of photo track (x) and of the photo verge (y), from Colour.)
     List<Vector2> _uv;
-    Vector2 _lastUv;
+    /// <summary>The last Colour()'s photo-layer shares; per thread, as the fine patch asks for colours on a worker.</summary>
+    [ThreadStatic] static Vector2 _lastUv;
     float _edgeFrom, _edgeTo;
     float _rockFrom, _rockFull, _mudFrom, _mudFull, _hillFrom, _hillFull;
     // Footpaths by 64 m square (segments: x0, z0, x1, z1 in the scene's frame).

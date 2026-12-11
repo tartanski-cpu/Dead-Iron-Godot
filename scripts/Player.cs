@@ -19,6 +19,8 @@ public partial class Player : Node3D
 
     Chunk _c;
     XROrigin3D _origin;
+    /// <summary>The hands' frame (XR): the origin's, but in a seat the RIGID seat's, so your hands stay on her while your eyes are steadied.</summary>
+    Node3D _handFrame;
     float _yaw, _pitch;
     bool _fly;
     bool _snapReady = true;
@@ -29,13 +31,50 @@ public partial class Player : Node3D
 
     /// <summary>In a seat: the head goes where the cab's eye is, the mouse (or your head) looks round from there.</summary>
     public bool Seated { get; private set; }
-    Transform3D _seat, _xrSeat;
+    Transform3D _seat, _xrSeat, _rigid;
     float _sYaw, _sPitch;
 
-    /// <summary>Sit with your eyes at `eye` (world; -z forward), this frame. The first call recentres the headset on it.</summary>
-    public void SitAt(Transform3D eye)
+    /// <summary>Your body and neck steadying your head in the seat (the web game's rideComfort).</summary>
+    public readonly RideComfort Ride = new();
+    public float RideVrCoupling, RideDesktopCoupling, RideDesktopRigidTime = 0.4f;
+    float _deskRigid;
+
+    /// <summary>The ride's numbers (data/stage1.json `ride...`).</summary>
+    public void ConfigureRide(Settings s)
     {
-        _seat = eye;
+        RideVrCoupling = s.F("rideVrCoupling", 0);
+        RideDesktopCoupling = s.F("rideDesktopCoupling", 0);
+        RideDesktopRigidTime = s.F("rideDesktopRigidTime", 0.4f);
+        Ride.LeanDeg = s.F("rideLeanDeg", 3);
+        Ride.HeaveM = s.F("rideHeaveM", 0.03f);
+        Ride.Tau = s.F("rideTau", 0.12f);
+        Ride.JumpM = s.F("rideJumpM", 1);
+        Ride.HeaveReference = s.F("rideHeaveReference", 4);
+    }
+
+    /// <summary>
+    /// Sit with your eyes at `eye` (world; -z forward), this frame. The first call recentres the
+    /// headset on it. `steady`: in her cab, where your body steadies your head (`Ride`); not for a
+    /// camera outside her.
+    /// </summary>
+    public void SitAt(Transform3D eye, bool steady = false)
+    {
+        _rigid = eye;
+        if (!Seated) Ride.Reset();
+        if (steady)
+        {
+            float dt = (float)GetProcessDeltaTime();
+            // Desktop: rigid while the pointer holds a control, so it holds still under it.
+            _deskRigid = Math.Clamp(_deskRigid + (MouseOnControl ? 1 : -1) * dt / RideDesktopRigidTime, 0, 1);
+            float coupling = Xr ? RideVrCoupling : RideDesktopCoupling + (1 - RideDesktopCoupling) * _deskRigid;
+            var b = Ride.Update(dt, coupling, eye.Basis.Orthonormalized(), eye.Origin.Y, out double up);
+            _seat = new Transform3D(b, eye.Origin + Vector3.Up * (float)up);
+        }
+        else
+        {
+            Ride.Reset();
+            _seat = eye;
+        }
         if (!Seated)
         {
             Seated = true;
@@ -92,7 +131,11 @@ public partial class Player : Node3D
 
     void ApplySeat()
     {
-        if (Xr) _origin.GlobalTransform = _seat * _xrSeat;
+        if (Xr)
+        {
+            _origin.GlobalTransform = _seat * _xrSeat;
+            _handFrame.GlobalTransform = _rigid * _xrSeat;
+        }
         else Eye.GlobalTransform = new Transform3D(_seat.Basis * Basis.FromEuler(new Vector3(_sPitch, _sYaw, 0)), _seat.Origin);
     }
 
@@ -110,10 +153,15 @@ public partial class Player : Node3D
             Right = new XRController3D { Tracker = "right_hand", Name = "Right" };
             LeftGrip = new XRController3D { Tracker = "left_hand", Pose = "grip", Name = "LeftGrip" };
             RightGrip = new XRController3D { Tracker = "right_hand", Pose = "grip", Name = "RightGrip" };
-            _origin.AddChild(Left);
-            _origin.AddChild(Right);
-            _origin.AddChild(LeftGrip);
-            _origin.AddChild(RightGrip);
+            // (The hands hang in a frame of their own that goes with the origin, except in a seat,
+            // where it stays on the rigid seat while the origin, and so your eyes, are steadied.
+            // A controller just takes its tracked pose as its place in its parent.)
+            _handFrame = new Node3D { Name = "Hands" };
+            AddChild(_handFrame);
+            _handFrame.AddChild(Left);
+            _handFrame.AddChild(Right);
+            _handFrame.AddChild(LeftGrip);
+            _handFrame.AddChild(RightGrip);
             // A box in each hand: at the grip pose where the runtime gives one (where a hand takes hold), else at the aim pose.
             foreach (var h in new[] { Left, Right, LeftGrip, RightGrip })
                 h.AddChild(new MeshInstance3D { Name = "Box", Mesh = new BoxMesh { Size = new Vector3(0.04f, 0.04f, 0.1f) } });
@@ -134,6 +182,7 @@ public partial class Player : Node3D
         {
             _origin.GlobalPosition = at;
             _origin.Rotation = new Vector3(0, yaw, 0);
+            HandsWithOrigin();
         }
         else
         {
@@ -161,6 +210,7 @@ public partial class Player : Node3D
         {
             _origin.GlobalPosition = at + Vector3.Up * (eyeHeight - 1.2f);
             _origin.Rotation = new Vector3(0, yaw, 0);
+            HandsWithOrigin();
         }
         else
         {
@@ -229,6 +279,8 @@ public partial class Player : Node3D
         Eye.GlobalPosition = p;
     }
 
+    void HandsWithOrigin() => _handFrame.GlobalTransform = _origin.GlobalTransform;
+
     void XrMove(float dt)
     {
         var stick = Left.GetVector2("primary");
@@ -240,6 +292,7 @@ public partial class Player : Node3D
             var p = _origin.GlobalPosition + (fwd * stick.Y + right * stick.X) * WalkSpeed * 1.5f * dt;
             p.Y = _c.HeightAt(p.X, p.Z);
             _origin.GlobalPosition = p;
+            HandsWithOrigin();
         }
         float turn = Right.GetVector2("primary").X;
         if (Mathf.Abs(turn) < 0.3f) _snapReady = true;
@@ -253,6 +306,7 @@ public partial class Player : Node3D
             t.Basis = rot * t.Basis;
             t.Origin = head + rot * (t.Origin - head);
             _origin.GlobalTransform = t;
+            HandsWithOrigin();
         }
     }
 }
