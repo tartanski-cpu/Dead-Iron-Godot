@@ -1,0 +1,45 @@
+{
+ "note": "A tracked kind's running gear (tools/export/tracks.cjs; the web game's view/truck/tracks.ts), read by scripts/TrackGear.cs. Design frame (x right, y up from the ground, -z forward). run: the idler, sprocket (z, y, r), the top run's height, a plate's size, the plates' spacing.",
+ "kind": "brock",
+ "run": {
+  "idler": {
+   "z": -2.02,
+   "y": 0.55,
+   "r": 0.27
+  },
+  "sprocket": {
+   "z": 2,
+   "y": 0.48,
+   "r": 0.25
+  },
+  "top": 0.8,
+  "plate": {
+   "long": 0.1,
+   "thick": 0.035,
+   "bar": 0.025
+  },
+  "pitch": 0.11
+ },
+ "halfTrack": 0.86,
+ "width": 0.432,
+ "stations": [
+  -1.4,
+  -0.7,
+  0,
+  0.7,
+  1.4
+ ],
+ "wheelRadius": 0.3,
+ "plateColour": [
+  0.04373502925049377,
+  0.04518620437910499,
+  0.04231141061442144
+ ],
+ "mudColour": [
+  0.07036009568874305,
+  0.04970656597728775,
+  0.02732089163382382
+ ],
+ "plates": 89,
+ "wheelTris": 296
+}

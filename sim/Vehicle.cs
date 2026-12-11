@@ -100,6 +100,8 @@ public static class Vehicle
     }
 
     /// <summary>The velocity of a point fixed to the chassis (world).</summary>
+    static readonly V3 spadeV = new(), spadeBack = new();
+    static readonly double[] spadeAt = new double[3];
     static V3 PointVelocity(V3 at, V3 o) => o.subVectors(at, pos).cross(angVel).negate().add(vel);
 
     /// <summary>The road wheels' angles for a steering position (-1..1): the inner wheel turns more (Ackermann).</summary>
@@ -192,6 +194,60 @@ public static class Vehicle
         double cargo = t.cargo ?? 0;
         // Another truck's winch cable on her: its pull, where it is hooked.
         if (t.pulled != null) Push(tmp.set(t.pulled.f[0], t.pulled.f[1], t.pulled.f[2]), hp.set(t.pulled.at[0], t.pulled.at[1], t.pulled.at[2]));
+        // HER SPADE ANCHOR (sim/Spade.cs): wound down by its button, its blade bites the ground at her
+        // tail. Pulled back (her own winch hauling a casualty in pulls her tail-first), it is a stiff
+        // spring and damper from where it bit, up to what the ground holds; past that it ploughs back,
+        // setting deeper. Driven forward, it rides out of its bite and drags.
+        if (T.spade != null)
+        {
+            var SP = T.spade;
+            var sp = Spade.Of(t);
+            Spade.Wind(SP, sp, dt);
+            sp.load = 0;
+            if (sp.down >= 0.98)
+            {
+                Spade.Tip(SP, sp.down, spadeAt);
+                hp.set(spadeAt[0], spadeAt[1], spadeAt[2]).sub(COM).applyQuaternion(quat).add(pos);
+                // (Her tail's way, level.)
+                spadeBack.set(-fwd.x, 0, -fwd.z);
+                double bl = spadeBack.length();
+                if (hp.y > ground.Height(hp.x, hp.z) + 0.15 || bl < 0.3) sp.at = null;
+                else
+                {
+                    spadeBack.multiplyScalar(1 / bl);
+                    sp.at ??= new[] { hp.x, hp.z };
+                    PointVelocity(hp, spadeV);
+                    double e = (hp.x - sp.at[0]) * spadeBack.x + (hp.z - sp.at[1]) * spadeBack.z;
+                    double vb = spadeV.x * spadeBack.x + spadeV.z * spadeBack.z;
+                    if (e >= 0)
+                    {
+                        double hold = Spade.Hold(SP, sp, ground, hp.x, hp.z);
+                        double f = SP.stiffness * e + SP.damping * vb;
+                        if (SP.stiffness * e > hold)
+                        {
+                            // Over what the ground holds: it ploughs back to where it holds just that, setting deeper.
+                            double moved = e - hold / SP.stiffness;
+                            sp.at[0] += spadeBack.x * moved;
+                            sp.at[1] += spadeBack.z * moved;
+                            sp.sink = Math.Min(1, sp.sink + moved / SP.setLength);
+                            f = hold;
+                        }
+                        f = clamp(f, 0, hold);
+                        if (f > 0) Push(tmp.copy(spadeBack).multiplyScalar(-f), hp);
+                        sp.load = f;
+                    }
+                    else
+                    {
+                        // Going forward: out of its bite, dragged along.
+                        sp.at[0] += spadeBack.x * e;
+                        sp.at[1] += spadeBack.z * e;
+                        sp.sink = 0;
+                        double drag = SP.plough * clamp(-vb / 0.2, 0, 1);
+                        if (drag > 0) Push(tmp.copy(spadeBack).multiplyScalar(drag), hp);
+                    }
+                }
+            }
+        }
         double laden = own + cargo;
 
         // The road wheels follow the steering wheel at their own pace.

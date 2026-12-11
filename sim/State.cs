@@ -41,6 +41,17 @@ public sealed class WinchState
     public bool slipping;
 }
 
+/// <summary>Her spade anchor's state (sim/Spade.cs; the web game's SpadeState).</summary>
+public sealed class SpadeState
+{
+    /// <summary>Where it is wound to: 0 folded up against her tail, 1 down; and where it is going (her tail button flips it).</summary>
+    public double down, want;
+    /// <summary>Where its blade bit the ground (world x, z), or null while it is not biting.</summary>
+    public double[] at;
+    /// <summary>How deep it has set (0 just let down .. 1 dug in), and what it held this tick (N).</summary>
+    public double sink, load;
+}
+
 public sealed class JibState { public double slew, luff, turn, raise, brace, ext, tele; public double[] legs = new double[2]; }
 
 /// <summary>A part in one of her slots that is not simply her own as she came (sim/catalogue.ts FittedPart).</summary>
@@ -85,6 +96,8 @@ public sealed class TruckState
     public bool[] bonnet = new bool[2];
     public List<WheelState> wheels = new();
     public WinchState winch;
+    /// <summary>Her spade anchor at her tail, wound down or up (sim/Spade.cs). Made on first use.</summary>
+    public SpadeState spade;
     public JibState jib;
     public Pull pulled;
     /// <summary>Where each of her body's touching points gripped the ground (x, z), by point; null where it touches nothing.</summary>

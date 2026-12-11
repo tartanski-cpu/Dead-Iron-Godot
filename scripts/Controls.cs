@@ -123,6 +123,7 @@ public abstract class Control
         "Wheel" => new SteeringWheel(d, body, mesh),
         "GearStick" => new GearStick(d, body, mesh),
         "NotchLever" => new NotchLever(d, body, mesh),
+        "SteerLever" => new SteerLever(d, body, mesh),
         "Toggle" => new Toggle(d, body, mesh),
         "Button" => new PushButton(d, body, mesh),
         "PullKnob" => new PullKnob(d, body, mesh),
@@ -649,6 +650,8 @@ public sealed class PushButton : Control
     public override void Sync(TruckState t)
     {
         if (Id == "starter") Lit(t.engine.cranking);
+        // (Her spade anchor's button is lit while it is wound down, or going down.)
+        if (Id == "spade") Lit(t.spade != null && t.spade.want > 0.5);
     }
 }
 

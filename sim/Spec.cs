@@ -58,7 +58,9 @@ public sealed class VehicleSpec
     public Snorkel snorkel;
     public Dictionary<string, double[]> towPoints;
     public Dictionary<string, string> slots;
-    public object trailer, deck, spade, ctis;
+    public object trailer, deck, ctis;
+    /// <summary>Her spade anchor at her tail (sim/Spade.cs), or null.</summary>
+    public SpadeSpec spade;
     public bool noWinch;
     /// <summary>Her driver's eyes (design frame).</summary>
     public double[] driverEye;
@@ -150,6 +152,8 @@ public sealed class AxleEnd { public double inboard, tube; }
 public sealed class Body { public Rub rub; public double[][] points; public double[] posts; public double postRadius, stiffness, damping, mu, grip; public AxleEnd axleEnd; }
 public sealed class WaterSpec { public double @float, bottom, top, drag, bow, bowDepth; }
 public sealed class WinchSpec { public double[] fairlead, hookRest; public double maxCable, minCable, speed, speedRpm, pull, stiffness, damping, hookReach, efficiency; }
+/// <summary>A spade anchor (sim/Spade.cs): the arms' pivot and the blade's edge from it (design frame, folded), how far it swings down (rad), seconds to wind, what it holds (N) set from `setFrom` of that to all of it over `setLength` m ploughed, its spring, its drag going forward, its hold by softness [soft, share] and by surface.</summary>
+public sealed class SpadeSpec { public double[] pivot, tip, surface; public double down, wind, rated, setFrom, setLength, stiffness, damping, plough; public double[][] soil; }
 public sealed class Snorkel { public double[] head; }
 public sealed class Extend { public double most, rate; }
 public sealed class Legs { public double[] at; public double reach, drop, rate, set, stiffness, damping, mu; }

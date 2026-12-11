@@ -141,6 +141,8 @@ public sealed class Simulation
         var T = Data.SpecOf(t);
         if (t.driver != null || t.passenger != null || t.pulled != null) return false;
         if (t.jib != null && (t.jib.turn != 0 || t.jib.raise != 0 || t.jib.brace != 0 || t.jib.tele != 0 || t.winchLever != 0)) return false;
+        // (Her spade anchor winding, or holding against a pull: sim/Spade.cs.)
+        if (Spade.Busy(t)) return false;
         if (t.winch.hook != "home" || e.running || e.cranking || e.through != null && e.through != 0 || Math.Abs(e.rpm) >= 1 || t.starter) return false;
         if (y.bleedOpen || y.boost || t.parts.drain || ((y.sumpOpen || y.filterOff) && y.oilLevel > 0) || (y.ether ?? 0) != 0) return false;
         if (y.coolant > 0 && Parts.FaultIn(t, "radiator", "leak") > 0) return false;
@@ -222,6 +224,19 @@ public sealed class Simulation
             case "starter": t.starter = on; break;
             case "stop": t.stop = on; break;
             case "winch": t.winchLever = M.sign(M.round(v)); break;
+            case "hoistIn":
+            case "hoistOut":
+                // (The winch box outside her: held, it winds in or pays out, as her winch lever does.)
+                t.winchLever = on ? (i.control == "hoistIn" ? 1 : -1) : 0;
+                break;
+            case "spade": // her spade anchor's button at her tail: wind it down, or up again (sim/Spade.cs)
+                if (!on || T.spade == null) break;
+                {
+                    var sp = Spade.Of(t);
+                    sp.want = sp.want > 0.5 ? 0 : 1;
+                }
+                Emit("lever");
+                break;
             case "hookTake": TakeHook(t, i.playerId, i.args); break;
             case "hookAt":
                 if (t.winch.hook == "held" && t.winch.holder == i.playerId && i.args != null) CarryHook(t, new[] { i.args[0], i.args[1], i.args[2] });

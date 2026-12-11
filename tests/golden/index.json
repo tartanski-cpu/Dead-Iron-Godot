@@ -103,5 +103,20 @@
   "id": "wade-scout",
   "about": "The smaller Scout through the same pool: her intake is lower, so she may drown.",
   "kind": "scout"
+ },
+ {
+  "id": "brock-pivot",
+  "about": "The Brock turned on the spot in neutral (the steering levers drive her tracks against each other), then driven round on one lever in second.",
+  "kind": "brock"
+ },
+ {
+  "id": "brock-winch-free",
+  "about": "The Brock's rear winch hooked to post-7 behind her, wound in with her spade up: she is drawn back to it.",
+  "kind": "brock"
+ },
+ {
+  "id": "brock-spade-winch",
+  "about": "The same with her spade anchor wound down first: it bites and holds her against her own winch.",
+  "kind": "brock"
  }
 ]

@@ -25,8 +25,20 @@ A new kind of vehicle is a new file in `data/sim/vehicles/`: no code (goal 7, ad
 
 **Not ported yet**: the soft body (the web game's is off on the Quest: the light tier's model is
 what is ported), towing another truck, snatch blocks, ropes, planks, ramps, logs, rocks, bridges,
-decks and trailers, the jack, the spade anchor, track throwing, tyre inflation, the parts and
-tools. They come with the stages that need them.
+decks and trailers, the jack, track throwing, tyre inflation, the parts and tools. They come with
+the stages that need them.
+
+**Tracked kinds (the Morvern Brock, 11 Dec 2026).** Her driving was in the model from the first
+port (`straight-brock`); added: her SPADE ANCHOR (`sim/Spade.cs`, the web's `spade.ts`; the force in
+`Vehicle.Step` where the web's is), the winch box's `hoistIn` / `hoistOut`, and three traces of hers
+(`brock-pivot`: turned on the spot in neutral and round on one lever; `brock-winch-free`: her rear
+winch draws her back to a post; `brock-spade-winch`: the spade holds her against it). Drawn: her
+road wheels and track plates as two instanced draw calls (`scripts/TrackGear.cs`, the web's
+`view/truck/tracks.ts` line for line, from `data/<kind>.tracks.json` and `.tracks.glb`, made by
+`tools/export/tracks.cjs <kind>`); her two steering levers (`scripts/SteerLever.cs`); her spade
+turned down as it winds (`scripts/Movers.cs`, from the exporter's `movers`). Drive her with
+`--truck=brock` (or `"truck": "brock"` in `data/stage1.json`). Any other tracked kind needs only
+her exports: no code.
 
 ## The golden traces: `tests/golden/`, `tests/Golden/`
 
