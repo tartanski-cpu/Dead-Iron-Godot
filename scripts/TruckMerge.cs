@@ -21,11 +21,12 @@ public static class TruckMerge
         public readonly List<int> I = new();
     }
 
-    public static MeshInstance3D Merge(Node root)
+    /// <summary>`keep`: which meshes go in, by node (all if null): her body without her wheels, or one wheel.</summary>
+    public static MeshInstance3D Merge(Node root, System.Func<Node, bool> keep = null)
     {
         var plain = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.75f };
         var parts = new Dictionary<Material, Part>();
-        Walk(root, root, parts, plain);
+        Walk(root, root, parts, plain, keep);
         var mesh = new ArrayMesh();
         foreach (var p in parts.Values)
         {
@@ -50,9 +51,9 @@ public static class TruckMerge
         return t;
     }
 
-    static void Walk(Node n, Node root, Dictionary<Material, Part> parts, StandardMaterial3D plain)
+    static void Walk(Node n, Node root, Dictionary<Material, Part> parts, StandardMaterial3D plain, System.Func<Node, bool> keep)
     {
-        if (n is MeshInstance3D mi && mi.Visible && mi.Mesh != null)
+        if (n is MeshInstance3D mi && mi.Visible && mi.Mesh != null && (keep == null || keep(mi)))
         {
             var xf = LocalTo(mi, root);
             var nb = xf.Basis.Inverse().Transposed();
@@ -86,6 +87,6 @@ public static class TruckMerge
                 else for (int i = 0; i < v.Length; i++) p.I.Add(b + i);
             }
         }
-        foreach (var ch in n.GetChildren()) Walk(ch, root, parts, plain);
+        foreach (var ch in n.GetChildren()) Walk(ch, root, parts, plain, keep);
     }
 }

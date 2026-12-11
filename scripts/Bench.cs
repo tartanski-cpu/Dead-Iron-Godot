@@ -51,7 +51,7 @@ public partial class Bench : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is InputEventKey k && k.Pressed && !k.Echo && k.Keycode == Key.B) Start();
+        if (e is InputEventKey k && k.Pressed && !k.Echo && k.Keycode == Key.B && !_p.Seated) Start();
     }
 
     bool _triggerWas;
@@ -61,7 +61,7 @@ public partial class Bench : Node
         if (_p.Xr && _p.Right != null)
         {
             bool down = _p.Right.IsButtonPressed("trigger_click") || _p.Right.IsButtonPressed("ax_button");
-            if (down && !_triggerWas) Start();
+            if (down && !_triggerWas && !_p.Seated) Start();
             _triggerWas = down;
         }
         if (!_running) return;

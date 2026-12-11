@@ -1,0 +1,308 @@
+using System;
+using System.Collections.Generic;
+
+namespace DeadIron.Sim;
+
+/// <summary>A player's wish for a truck (the web game's core/intents.ts): a control and its value.</summary>
+public sealed class Intent
+{
+    public string playerId, targetId, control, @ref;
+    public double value;
+    public double[] args;
+}
+
+/// <summary>
+/// The world stepped (the web game's sim/simulation.ts, the parts of it that drive a truck): players
+/// send intents; this is the only thing that changes the state. A fixed tick (1/60 s), each truck
+/// moved in `substeps` smaller steps inside it. A truck standing dead with nobody at her sleeps.
+/// Not ported yet: the tools, kit, parts, shop, weather and the rest of the game's systems.
+/// </summary>
+public sealed class Simulation
+{
+    public readonly Ground ground;
+    public readonly Dictionary<string, TruckState> trucks = new();
+    public readonly DigMap dig;
+    public double time;
+    public long tick;
+    /// <summary>What the model said happened (a stall, a gear, the winch slipping), for sound; cleared by whoever reads it.</summary>
+    public readonly List<(string kind, string truck)> events = new();
+    readonly Dictionary<string, double> still = new();
+    string about;
+    readonly List<Obstacle> others = new();
+    const double CRANE_HANG = 0.8;
+
+    public Simulation(Ground ground)
+    {
+        this.ground = ground;
+        dig = new DigMap();
+    }
+
+    public TruckState Add(string id, double x, double z, double yaw, string condition = "healthy", string kind = "ranger")
+    {
+        var t = Vehicle.NewTruck(ground, id, x, z, yaw, condition, kind);
+        trucks[id] = t;
+        return t;
+    }
+
+    void Emit(string kind) => events.Add((kind, about));
+
+    public void Step(IReadOnlyList<Intent> intents, double dt)
+    {
+        foreach (var i in intents)
+        {
+            Apply(i);
+            still.Remove(i.targetId);
+        }
+        int n = Data.Config.tick.substeps;
+        foreach (var t in trucks.Values)
+        {
+            about = t.id;
+            bool idle = Idle(t);
+            double stillFor = idle ? (still.TryGetValue(t.id, out var s0) ? s0 : 0) + dt : 0;
+            still[t.id] = stillFor;
+            if (stillFor > Data.Config.tick.sleepAfter)
+            {
+                t.vel[0] = t.vel[1] = t.vel[2] = 0;
+                t.angVel[0] = t.angVel[1] = t.angVel[2] = 0;
+                continue;
+            }
+            // The other trucks are solid to this one: three posts along each one's length.
+            others.Clear();
+            foreach (var o in trucks.Values) if (o != t) AsPosts(o, others);
+            Vehicle.StepJib(t, dt);
+            for (int k = 0; k < n; k++) Vehicle.Step(t, dt / n, ground, Emit, others.Count > 0 ? others : null, dig);
+        }
+        about = null;
+        StepOil(dt);
+        time += dt;
+        tick++;
+    }
+
+    static void AsPosts(TruckState t, List<Obstacle> into)
+    {
+        var B = Data.SpecOf(t).body;
+        foreach (var z in B.posts)
+        {
+            var p = Vehicle.DesignToWorld(t, new[] { 0, 1, z });
+            into.Add(new Obstacle { x = p[0], z = p[2], r = B.postRadius });
+        }
+    }
+
+    /// <summary>Her oil and filter worn by running, more as she revs (sim/oilChange.ts).</summary>
+    void StepOil(double dt)
+    {
+        var O = Data.Config.oilChange.age;
+        foreach (var t in trucks.Values)
+        {
+            var sy = t.systems;
+            double rpm = Math.Abs(t.engine.rpm);
+            if (t.engine.running && rpm > 40)
+            {
+                double wear = O.perHour * (rpm / Data.SpecOf(t).engine.idleRpm) / 3600 * dt;
+                sy.oilAge = Math.Min(1, (sy.oilAge ?? 0) + wear);
+                sy.filterAge = Math.Min(1, (sy.filterAge ?? 0) + wear);
+            }
+        }
+    }
+
+    bool Idle(TruckState t)
+    {
+        var e = t.engine;
+        var y = t.systems;
+        var T = Data.SpecOf(t);
+        if (t.driver != null || t.passenger != null || t.pulled != null) return false;
+        if (t.jib != null && (t.jib.turn != 0 || t.jib.raise != 0 || t.jib.brace != 0 || t.jib.tele != 0 || t.winchLever != 0)) return false;
+        if (t.winch.hook != "home" || e.running || e.cranking || e.through != null && e.through != 0 || Math.Abs(e.rpm) >= 1 || t.starter) return false;
+        if (y.bleedOpen || y.boost || t.parts.drain || ((y.sumpOpen || y.filterOff) && y.oilLevel > 0) || (y.ether ?? 0) != 0) return false;
+        if (y.coolant > 0 && Parts.FaultIn(t, "radiator", "leak") > 0) return false;
+        if (y.oilLevel > 0 && Parts.FaultIn(t, "engine", "leak") > 0) return false;
+        for (int k = 0; k < t.wheels.Count; k++)
+            if (t.wheels[k].pressure > 0 && (Parts.FaultIn(t, "wheel" + k, "perished") > 0 || Parts.FaultIn(t, "wheel" + k, "punctured") > 0)) return false;
+        return y.temp < T.cooling.ambient + 3 && M.len3(t.vel[0], t.vel[1], t.vel[2]) < 0.05 && M.len3(t.angVel[0], t.angVel[1], t.angVel[2]) < 0.05;
+    }
+
+    /// <summary>May this player work her pedals or (`hands`) her wheel and hand throttle: her driver, or anyone with nobody at her wheel.</summary>
+    static bool AtWheel(TruckState t, string id, bool hands) => t.driver == id || (hands && t.passenger == id) || t.driver == null;
+
+    public void Apply(Intent i)
+    {
+        if (i.targetId == null || !trucks.TryGetValue(i.targetId, out var t)) return;
+        var T = Data.SpecOf(t);
+        double v = i.value;
+        bool on = v > 0.5;
+        about = t.id;
+        switch (i.control)
+        {
+            case "board": if (t.driver == null) t.driver = i.playerId; break;
+            case "leave":
+                if (t.passenger == i.playerId) t.passenger = null;
+                if (t.driver == i.playerId) { t.driver = null; t.throttle = 0; t.brake = 0; t.starter = false; }
+                break;
+            case "steer":
+                if (!AtWheel(t, i.playerId, true)) break;
+                t.steer = M.clamp(v, -1, 1);
+                if (T.track != null) t.levers = new[] { Math.Max(0, -t.steer), Math.Max(0, t.steer) };
+                break;
+            case "leverL":
+            case "leverR":
+            {
+                if (T.track == null || !AtWheel(t, i.playerId, true)) break;
+                var l = t.levers != null ? (double[])t.levers.Clone() : new double[2];
+                l[i.control == "leverL" ? 0 : 1] = M.clamp(v, 0, 1);
+                t.levers = l;
+                t.steer = l[1] - l[0];
+                break;
+            }
+            case "throttle": if (AtWheel(t, i.playerId, false)) t.throttle = M.clamp(v, 0, 1); break;
+            case "brake": if (AtWheel(t, i.playerId, false)) t.brake = M.clamp(v, 0, 1); break;
+            case "handThrottle": if (AtWheel(t, i.playerId, true)) t.handThrottle = M.clamp(v, 0, 1); break;
+            case "handbrake":
+            {
+                double pull = M.clamp(v, 0, 1);
+                if (t.handbrake != pull > 0) Emit("lever");
+                t.handbrake = pull > 0;
+                t.handPull = pull > 0 && pull < 1 ? pull : null;
+                break;
+            }
+            case "gear":
+            {
+                int g = (int)M.clamp(M.round(v), -1, T.gearbox.gears.Length - 2);
+                if (g != t.gear)
+                {
+                    t.gear = g;
+                    if (t.engine.running) { t.engine.clutch = 0; t.engine.locked = false; }
+                    Emit("gear");
+                }
+                break;
+            }
+            case "range":
+            {
+                int r = on ? 1 : 0;
+                if (r != t.range && (t.gear == 0 || Math.Abs(t.speed) < 0.6))
+                {
+                    t.range = r;
+                    if (t.engine.running && t.gear != 0) { t.engine.clutch = 0; t.engine.locked = false; }
+                    Emit("lever");
+                }
+                break;
+            }
+            case "fourWD": if (t.fourWD != on) Emit("lever"); t.fourWD = on; break;
+            case "diffLock": if (t.diffLock != on) Emit("lever"); t.diffLock = on; break;
+            case "master": t.master = on; break;
+            case "lights": t.lights = on; break;
+            case "starter": t.starter = on; break;
+            case "stop": t.stop = on; break;
+            case "winch": t.winchLever = M.sign(M.round(v)); break;
+            case "hookTake": TakeHook(t, i.playerId, i.args); break;
+            case "hookAt":
+                if (t.winch.hook == "held" && t.winch.holder == i.playerId && i.args != null) CarryHook(t, new[] { i.args[0], i.args[1], i.args[2] });
+                break;
+            case "hookAttach": AttachHook(t, i.playerId, i.@ref); break;
+            case "hookDrop": DropHook(t, i.playerId); break;
+        }
+        about = null;
+    }
+
+    double[] Fairlead(TruckState t) => Vehicle.DesignToWorld(t, t.jib != null ? Vehicle.JibHead(t) : Data.SpecOf(t).winch.fairlead);
+
+    double[] HookHome(TruckState t)
+    {
+        var T = Data.SpecOf(t);
+        if (t.jib == null) return Vehicle.DesignToWorld(t, T.winch.hookRest);
+        var h = Vehicle.JibHead(t);
+        return Vehicle.DesignToWorld(t, new[] { h[0], h[1] - Math.Max(T.crane.hookDrop, t.winch.cable), h[2] });
+    }
+
+    double Run(TruckState t, double[] p)
+    {
+        var f = Fairlead(t);
+        return M.len3(p[0] - f[0], p[1] - f[1], p[2] - f[2]);
+    }
+
+    void TakeHook(TruckState t, string playerId, double[] at)
+    {
+        var w = t.winch;
+        if (w.hook == "held" || Data.SpecOf(t).noWinch) return;
+        if (w.hook == "anchored") Emit("hookOff");
+        w.hook = "held";
+        w.holder = playerId;
+        w.anchor = null;
+        w.tension = 0;
+        if (at != null) w.hookPos = new[] { at[0], at[1], at[2] };
+        else if (w.hookPos == null) w.hookPos = HookHome(t);
+    }
+
+    void CarryHook(TruckState t, double[] at)
+    {
+        var W = Data.SpecOf(t).winch;
+        var f = Fairlead(t);
+        double d = Run(t, at);
+        if (d > W.maxCable + 0.5)
+        {
+            // Out of cable: it is pulled from your hand and drops at the cable's end.
+            double k = W.maxCable / M.len3(at[0] - f[0], at[1] - f[1], at[2] - f[2]);
+            double x = f[0] + (at[0] - f[0]) * k, z = f[2] + (at[2] - f[2]) * k;
+            t.winch.hook = "ground";
+            t.winch.holder = null;
+            t.winch.hookPos = new[] { x, ground.Height(x, z) + 0.06, z };
+            t.winch.cable = W.maxCable;
+            Emit("hookOff");
+            return;
+        }
+        t.winch.hookPos = at;
+    }
+
+    void AttachHook(TruckState t, string playerId, string anchorId)
+    {
+        var w = t.winch;
+        var W = Data.SpecOf(t).winch;
+        if (w.hook != "held" || w.holder != playerId || w.hookPos == null) return;
+        var anchor = ground.AnchorById(anchorId);
+        if (anchor == null) return;
+        var p = ground.AnchorPoint(anchor);
+        if (M.len3(p[0] - w.hookPos[0], p[1] - w.hookPos[1], p[2] - w.hookPos[2]) > W.hookReach + 0.6) return;
+        double d = Run(t, p);
+        if (d > W.maxCable) return;
+        w.hook = "anchored";
+        w.anchor = anchorId;
+        w.holder = null;
+        w.hookPos = p;
+        // The cable lies as it was carried: just long enough, with a little slack.
+        w.cable = Math.Min(W.maxCable, d + 0.15);
+        Emit("hookOn");
+    }
+
+    void DropHook(TruckState t, string playerId)
+    {
+        var w = t.winch;
+        var W = Data.SpecOf(t).winch;
+        if (w.hook != "held" || w.holder != playerId || w.hookPos == null) return;
+        w.holder = null;
+        // A wrecker's, let go in the air under her jib's head: it hangs there on its cable.
+        if (t.jib != null)
+        {
+            var head = Fairlead(t);
+            double below = head[1] - w.hookPos[1];
+            if (M.len2(head[0] - w.hookPos[0], head[2] - w.hookPos[2]) < CRANE_HANG && below > 0 && w.hookPos[1] > ground.Height(w.hookPos[0], w.hookPos[2]) + 0.3)
+            {
+                w.hook = "home";
+                w.hookPos = null;
+                w.cable = Math.Max(Data.SpecOf(t).crane.hookDrop, below);
+                Emit("hookOn");
+                return;
+            }
+        }
+        var home = HookHome(t);
+        if (t.jib == null && M.len3(home[0] - w.hookPos[0], home[1] - w.hookPos[1], home[2] - w.hookPos[2]) < W.hookReach)
+        {
+            // Back on its rest on the bumper.
+            w.hook = "home";
+            w.hookPos = null;
+            w.cable = W.minCable;
+            Emit("hookOn");
+            return;
+        }
+        w.hook = "ground";
+        w.hookPos = new[] { w.hookPos[0], ground.Height(w.hookPos[0], w.hookPos[2]) + 0.06, w.hookPos[2] };
+    }
+}

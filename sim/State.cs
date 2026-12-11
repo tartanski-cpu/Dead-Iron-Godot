@@ -1,0 +1,83 @@
+using System.Collections.Generic;
+
+namespace DeadIron.Sim;
+
+// THE WORLD'S STATE, as plain data (the web game's sim/world.ts): what is saved, sent and drawn.
+// Nothing here does anything; the model (Vehicle, Engine, Systems...) changes it, and only
+// Simulation.Apply and Simulation.Step call the model. Arrays of doubles where the TypeScript has
+// tuples (pos [x, y, z], quat [x, y, z, w]).
+
+public sealed class WheelState
+{
+    public double pressure = 1, seized, omega, length, load, slip, sink, dug, soft, steer, bx, by;
+    public bool contact = true;
+    public WheelState Clone() => (WheelState)MemberwiseClone();
+}
+
+public sealed class EngineState
+{
+    public double rpm, catching, fuel, clutch = 1, torque, warm, phase, rough, solenoidWait, turbo;
+    public long firing;
+    public bool running, cranking, locked = true, injecting, hit = true, seized, engaged;
+    /// <summary>How far her engine has warmed through (null: never yet stepped), what her burning and her soot have caught up with.</summary>
+    public double? through, settled, sooted;
+}
+
+public sealed class SystemsState
+{
+    public double charge = 1, health = 1, volts, tank, primed = 1, bleedFlow, stopLever, stopFree, oilLevel = 0.9, oilPressure, coolant = 1, temp;
+    public int bleedStrokes;
+    public double? fuelSender, oilAge, filterAge, ether;
+    public bool boost, bleedOpen, stopSeized, stopOiled, cracked, sumpOpen, filterOff;
+}
+
+public sealed class WinchState
+{
+    public double cable, tension;
+    /// <summary>"home", "held", "ground" or "anchored".</summary>
+    public string hook = "home";
+    public double[] hookPos;
+    public string holder, anchor;
+    public bool slipping;
+}
+
+public sealed class JibState { public double slew, luff, turn, raise, brace, ext, tele; public double[] legs = new double[2]; }
+
+/// <summary>A part in one of her slots that is not simply her own as she came (sim/catalogue.ts FittedPart).</summary>
+public sealed class FittedPart
+{
+    public string part;
+    public double wear;
+    public Dictionary<string, double> faults = new();
+}
+
+public sealed class PartsOpen { public bool locker, fuelCap, radCap, oilCap, tarp, drain; }
+
+/// <summary>A pull on her from outside (another truck's cable): where (world) and how hard (N).</summary>
+public sealed class Pull { public double[] at, f; }
+
+public sealed class TruckState
+{
+    public string spec, id;
+    public double[] pos = new double[3], quat = { 0, 0, 0, 1 }, vel = new double[3], angVel = new double[3];
+    public string driver, passenger;
+    public double steer, steerActual, throttle, brake, handThrottle, winchLever, ctis, speed;
+    public double? handPull, wading, cargo;
+    public bool handbrake = true, fourWD, diffLock, master, lights, starter, stop;
+    public int gear, range = 1;
+    public double[] levers;
+    public List<string> gone = new();
+    public Dictionary<string, int> unbolted = new();
+    public Dictionary<string, FittedPart> fit;
+    public EngineState engine;
+    public SystemsState systems;
+    public PartsOpen parts = new();
+    public List<WheelState> wheels = new();
+    public WinchState winch;
+    public JibState jib;
+    public Pull pulled;
+    /// <summary>Where each of her body's touching points gripped the ground (x, z), by point; null where it touches nothing.</summary>
+    public List<double[]> scrape;
+    /// <summary>A tracked vehicle's sprockets' own speeds while a track is off.</summary>
+    public double[] sprockets;
+}

@@ -1,0 +1,107 @@
+[
+ {
+  "id": "engine-start",
+  "about": "A healthy Ranger started, idled, revved in neutral and let back: starter, firing, governor, flywheel, oil pressure, volts.",
+  "kind": "ranger"
+ },
+ {
+  "id": "engine-flat-batteries",
+  "about": "Flat batteries: the starter turns her too slowly to fire.",
+  "kind": "ranger"
+ },
+ {
+  "id": "engine-air-in-fuel",
+  "about": "Air in the fuel line: she cranks and does not catch.",
+  "kind": "ranger"
+ },
+ {
+  "id": "straight-ranger",
+  "about": "The ranger from standing up the hard straight: driveline, gearbox, tyres on concrete, braking.",
+  "kind": "ranger"
+ },
+ {
+  "id": "straight-surveyor",
+  "about": "The surveyor from standing up the hard straight: driveline, gearbox, tyres on concrete, braking.",
+  "kind": "surveyor"
+ },
+ {
+  "id": "straight-carrier",
+  "about": "The carrier from standing up the hard straight: driveline, gearbox, tyres on concrete, braking.",
+  "kind": "carrier"
+ },
+ {
+  "id": "straight-drover",
+  "about": "The drover from standing up the hard straight: driveline, gearbox, tyres on concrete, braking.",
+  "kind": "drover"
+ },
+ {
+  "id": "straight-scout",
+  "about": "The scout from standing up the hard straight: driveline, gearbox, tyres on concrete, braking.",
+  "kind": "scout"
+ },
+ {
+  "id": "straight-laird",
+  "about": "The laird from standing up the hard straight: driveline, gearbox, tyres on concrete, braking.",
+  "kind": "laird"
+ },
+ {
+  "id": "straight-colossus",
+  "about": "The colossus from standing up the hard straight: driveline, gearbox, tyres on concrete, braking.",
+  "kind": "colossus"
+ },
+ {
+  "id": "straight-thane",
+  "about": "The thane from standing up the hard straight: driveline, gearbox, tyres on concrete, braking.",
+  "kind": "thane"
+ },
+ {
+  "id": "straight-brock",
+  "about": "The brock from standing up the hard straight: driveline, gearbox, tyres on concrete, braking.",
+  "kind": "brock"
+ },
+ {
+  "id": "turn-ranger",
+  "about": "The Ranger in second on the straight, the wheel put half over: steering, side slip of the tyres, roll.",
+  "kind": "ranger"
+ },
+ {
+  "id": "mud-rear-drive",
+  "about": "Rear-wheel drive, second gear, into the soft section of lane A: she bogs, a wheel spins and digs.",
+  "kind": "ranger"
+ },
+ {
+  "id": "mud-four-low",
+  "about": "Four-wheel drive, low range, second, across the soft section: she keeps going, leaving ruts.",
+  "kind": "ranger"
+ },
+ {
+  "id": "mud-let-down",
+  "about": "The same as mud-rear-drive with her tyres let down to 0.4: a longer footprint sinks less.",
+  "kind": "ranger"
+ },
+ {
+  "id": "split-diff-lock",
+  "about": "Lane C, mud under the right-hand wheels only: the open differential spins one side, then the lock is put in.",
+  "kind": "ranger"
+ },
+ {
+  "id": "hill-low-range",
+  "about": "Lane B's climb (1 in 6, then 1 in 3.5) in low range, four-wheel drive, first gear.",
+  "kind": "ranger"
+ },
+ {
+  "id": "winch-out-of-split",
+  "about": "Bogged on lane C's split strip, the hook taken to post-6 beyond and wound in with the diff locked.",
+  "kind": "ranger"
+ },
+ {
+  "id": "wade-ranger",
+  "about": "The Ranger driven slowly into the wading pool and through its middle (1.2 m): buoyancy, drag, the bow wave, wading.",
+  "kind": "ranger"
+ },
+ {
+  "id": "wade-scout",
+  "about": "The smaller Scout through the same pool: her intake is lower, so she may drown.",
+  "kind": "scout"
+ }
+]

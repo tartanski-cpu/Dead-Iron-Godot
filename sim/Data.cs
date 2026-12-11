@@ -1,0 +1,39 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+
+namespace DeadIron.Sim;
+
+/// <summary>
+/// The data the model runs on: the world's numbers (config.json) and every vehicle pack
+/// (vehicles/*.json). Loaded once from a folder (data/sim). A new kind of vehicle is a new file
+/// in that folder: no code.
+/// </summary>
+public static class Data
+{
+    public static SimConfig Config { get; private set; }
+    static readonly Dictionary<string, VehiclePack> packs = new();
+
+    static readonly JsonSerializerOptions Options = new() { IncludeFields = true, ReadCommentHandling = JsonCommentHandling.Skip };
+
+    /// <summary>Reads config.json and vehicles/*.json from `folder`. `read` lets Godot hand over its own files (res://); by default the disk.</summary>
+    public static void Load(string folder, Func<string, string> read = null, IEnumerable<string> kinds = null)
+    {
+        read ??= File.ReadAllText;
+        Config = JsonSerializer.Deserialize<SimConfig>(read(folder + "/config.json"), Options);
+        packs.Clear();
+        kinds ??= KindsIn(folder);
+        foreach (var k in kinds) packs[k] = JsonSerializer.Deserialize<VehiclePack>(read(folder + "/vehicles/" + k + ".json"), Options);
+    }
+
+    static IEnumerable<string> KindsIn(string folder)
+    {
+        foreach (var f in Directory.GetFiles(Path.Combine(folder, "vehicles"), "*.json")) yield return Path.GetFileNameWithoutExtension(f);
+    }
+
+    public static VehiclePack Pack(string kind) => packs.TryGetValue(kind, out var p) ? p : throw new ArgumentException($"no vehicle pack '{kind}'");
+    /// <summary>Her description (the web's `specOf`; no fitted engine of another design, no accessories laid over yet).</summary>
+    public static VehicleSpec SpecOf(TruckState t) => Pack(t.spec).spec;
+    public static IEnumerable<string> Kinds => packs.Keys;
+}

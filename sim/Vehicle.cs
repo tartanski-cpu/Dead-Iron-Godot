@@ -1,0 +1,763 @@
+using System;
+using System.Collections.Generic;
+using static DeadIron.Sim.M;
+
+namespace DeadIron.Sim;
+
+/// <summary>
+/// The truck as a vehicle (the web game's sim/vehicle.ts): one rigid chassis on ray-cast wheels,
+/// with the engine and driveline turning them and the ground (hard, soft or bog) pushing back. No
+/// physics engine: everything she does is worked out here, in small fixed steps.
+///
+/// Each step:
+///   1. Suspension. From each wheel's mounting a ray goes down (her own down) to the ground; the
+///      spring and damper there give the wheel's load. A wheel sunk into mud meets the ground lower.
+///   2. Driveline. Engine, clutch, gearbox, transfer box, differentials, brakes and the tyres' grip
+///      solved together (Driveline), giving each wheel's spin and each tyre's drive or braking force.
+///   3. Tyres sideways, and the mud's drag, from how each contact patch is moving.
+///   4. All those forces, the winch cable's and gravity move the chassis (Euler's equations).
+///   5. Wheels in soft ground settle, spinning ones dig in, rolling ones climb out; the ground keeps the mark.
+///
+/// Ported line for line. Not in this stage (the world has none of them yet): planks and ramps, logs,
+/// boulders, bridges, a lorry's deck, drawbars, ropes, hand winches, the barn crane, jacks, the spade
+/// anchor, the soft-bodied shell, another truck's hook on her.
+/// </summary>
+public static class Vehicle
+{
+    const double G = Kit.G;
+
+    public static double HandPullOf(TruckState t) => t.handbrake ? (t.handPull ?? 1) : 0;
+    public static double HandBite(double pull, double[] bite) => clamp((pull - bite[0]) / (bite[1] - bite[0]), 0, 1);
+
+    /// <summary>A truck standing at (x, z) on the ground, facing `yaw` (rad about +y; 0 faces -z).</summary>
+    public static TruckState NewTruck(Ground ground, string id, double x, double z, double yaw, string condition = "healthy", string kind = "ranger")
+    {
+        var pack = Data.Pack(kind);
+        var T = pack.spec;
+        var K = Kit.Of(T);
+        var systems = Systems.New(T, condition);
+        bool jumped = condition == "jumped";
+        var engine = Engine.New(condition == "healthy" || jumped ? 1 : 0);
+        if (jumped) { engine.running = true; engine.rpm = T.engine.idleRpm; }
+        var q = new Q().setFromAxisAngle(new V3(0, 1, 0), yaw);
+        var t = new TruckState
+        {
+            spec = kind,
+            id = id,
+            pos = new[] { x, ground.SurveyHeight(x, z) + K.COM.y, z },
+            quat = new[] { q.x, q.y, q.z, q.w },
+            master = jumped,
+            stop = condition != "healthy" && !jumped,
+            gone = Parts.GoneAtStart(kind),
+            engine = engine,
+            systems = systems,
+            winch = new WinchState { cable = T.winch.minCable },
+            jib = T.crane != null ? new JibState { slew = T.crane.stowDeg * Math.PI / 180, luff = T.crane.startDeg * Math.PI / 180 } : null,
+        };
+        for (int i = 0; i < K.MOUNTS.Count; i++)
+        {
+            var m = K.MOUNTS[i];
+            double length = T.track != null ? m.p.y + K.COM.y - T.wheel.radius : Kit.RestLength(T, m.front);
+            t.wheels.Add(new WheelState { length = length, load = K.QUARTER });
+        }
+        Faults.AtStart(t, condition);
+        if (!t.engine.running) t.systems.volts = Systems.RestVolts(T, t.systems);
+        return t;
+    }
+
+    /// <summary>What the step works out for a wheel on the ground.</summary>
+    sealed class Contact
+    {
+        public bool on;
+        public V3 point = new(), n = new(), f = new(), s = new();
+        public double vx, vy, load, mu, slipPeak, anglePeak, slide = 1, side = 1, rut, plough, pit, soft;
+        public Tread tread = Parts.OwnTread;
+        public Coupling tyre;
+    }
+    static readonly Contact[] contacts = MakeContacts();
+    static Contact[] MakeContacts() { var c = new Contact[16]; for (int i = 0; i < 16; i++) c[i] = new Contact(); return c; }
+
+    // Scratch values (the step makes no garbage of its own).
+    static readonly V3 pos = new(), vel = new(), angVel = new(), right = new(), up = new(), fwd = new(), force = new(), torque = new(),
+        hp = new(), arm = new(), vPoint = new(), tmp = new(), tmp2 = new(), winchForce = new(), hookForce = new();
+    static readonly Q quat = new(), qInv = new(), dq = new();
+    static readonly double[] nrm = { 0, 1, 0 };
+    static readonly List<Obstacle> NEAR = new();
+    static readonly string[] WHEEL_SLOT = MakeSlots();
+    static string[] MakeSlots() { var s = new string[16]; for (int i = 0; i < 16; i++) s[i] = "wheel" + i; return s; }
+    /// <summary>How much of a track's share of ground a bare road wheel bears on.</summary>
+    const double BARE_WHEEL = 0.25;
+
+    static void Push(V3 f, V3 at)
+    {
+        force.add(f);
+        torque.add(arm.subVectors(at, pos).cross(f));
+    }
+
+    /// <summary>The velocity of a point fixed to the chassis (world).</summary>
+    static V3 PointVelocity(V3 at, V3 o) => o.subVectors(at, pos).cross(angVel).negate().add(vel);
+
+    /// <summary>The road wheels' angles for a steering position (-1..1): the inner wheel turns more (Ackermann).</summary>
+    static (double, double) SteerAngles(VehicleSpec T, double WHEELBASE, double steer)
+    {
+        double max = T.steering.maxDeg * Math.PI / 180;
+        double inner = Math.Abs(steer) * max;
+        if (inner < 1e-4) return (0, 0);
+        double half = T.axles.front.halfTrack;
+        double radius = WHEELBASE / Math.Tan(inner);
+        double outer = Math.Atan(WHEELBASE / (radius + 2 * half));
+        return steer > 0 ? (outer, inner) : (-inner, -outer);
+    }
+
+    /// <summary>A hard hit crushing the tyre onto its rim may pinch a hole in it (change set 378): decided by a hash of the place, no random stream.</summary>
+    static void Pinch(Ground ground, TruckState t, int i, string slot, WheelState w, Contact c, double closing, Puncture P)
+    {
+        double g = P.stony[ground.Surface(c.point.x, c.point.z)] * (1 - w.soft);
+        double at = P.hit * (c.tread.cut ?? 1) * (P.soft + (1 - P.soft) * w.pressure);
+        double over = (closing * g - at) / P.span;
+        if (over <= 0) return;
+        double h = Math.Sin(c.point.x * 12.9898 + c.point.z * 78.233 + i * 37.719) * 43758.5453;
+        if (over < 1 && h - Math.Floor(h) > over) return;
+        double hole = lerp(P.hole[0], P.hole[1], clamp(over, 0, 1));
+        if (hole > Parts.FaultIn(t, slot, "punctured")) Parts.SetFault(t, slot, "punctured", hole);
+    }
+
+    /// <summary>A tyre run on its rim tears its walls: its hole grows, and at 1 it is off the rim.</summary>
+    static void Chew(TruckState t, int i, double grow)
+    {
+        string slot = WHEEL_SLOT[i];
+        if (t.fit == null || !t.fit.TryGetValue(slot, out var f) || !f.faults.ContainsKey("punctured")) { Parts.SetFault(t, slot, "punctured", grow); return; }
+        f.faults["punctured"] = Math.Min(1, f.faults["punctured"] + grow);
+        if (f.faults["punctured"] >= 1 && !(Parts.FaultIn(t, slot, "noTyre") > 0.5)) Parts.SetFault(t, slot, "noTyre", 1);
+    }
+
+    /// <summary>A tracked kind's tracks thrown by scrubbing while slack, and walked back on (run 4, H2).</summary>
+    static void StepTracks(TruckState t, TrackSpec TR, double[] sprocket, double R, double dt, Action<string> emit)
+    {
+        // (Her tensioners' slack is not in this stage of the port: a track never comes off.)
+    }
+
+    /// <summary>
+    /// One small step of the truck (`dt` s: a quarter of the simulation's tick). `emit` reports the
+    /// engine starting, stalling and stopping, the winch slipping. `others`: the other trucks as posts.
+    /// </summary>
+    public static void Step(TruckState t, double dt, Ground ground, Action<string> emit, List<Obstacle> others = null, DigMap dig = null)
+    {
+        var T = Data.SpecOf(t);
+        var kit = Kit.Of(T);
+        double R = kit.R, WHEELBASE = kit.WHEELBASE, QUARTER = kit.QUARTER, BEARING = kit.BEARING, HULL_LIFT = kit.HULL_LIFT, HULL_SLAB = kit.HULL_SLAB;
+        var COM = kit.COM;
+        var MOUNTS = kit.MOUNTS;
+        var BODY_POINTS = kit.BODY_POINTS;
+        var BUMPER_POINTS = kit.BUMPER_POINTS;
+        var DG = Data.Config.dig;
+        var S = T.suspension;
+        var TY = T.tyre;
+        double PATCH = T.wheel.patch ?? 1;
+        var PU = T.running.puncture;
+        var M_ = Data.Config.truck.mud;
+        var SURFACES = Data.Config.truck.surfaces;
+        pos.set(t.pos[0], t.pos[1], t.pos[2]);
+        vel.set(t.vel[0], t.vel[1], t.vel[2]);
+        angVel.set(t.angVel[0], t.angVel[1], t.angVel[2]);
+        quat.set(t.quat[0], t.quat[1], t.quat[2], t.quat[3]);
+        right.set(1, 0, 0).applyQuaternion(quat);
+        up.set(0, 1, 0).applyQuaternion(quat);
+        fwd.set(0, 0, -1).applyQuaternion(quat);
+        double own = T.mass - Parts.GoneMass(t);
+        force.set(0, -own * G, 0);
+        torque.set(0, 0, 0);
+        double cargo = t.cargo ?? 0;
+        // Another truck's winch cable on her: its pull, where it is hooked.
+        if (t.pulled != null) Push(tmp.set(t.pulled.f[0], t.pulled.f[1], t.pulled.f[2]), hp.set(t.pulled.at[0], t.pulled.at[1], t.pulled.at[2]));
+        double laden = own + cargo;
+
+        // The road wheels follow the steering wheel at their own pace.
+        double steerStep = T.steering.rate * dt;
+        t.steerActual += clamp(t.steer - t.steerActual, -steerStep, steerStep);
+        // (A front tyre down on pressure pulls her toward its side: change set 299.)
+        double pulled = t.steerActual;
+        if (T.track == null && t.wheels.Count > 1)
+        {
+            var PP = T.running.puncture;
+            double a0 = 1 - t.wheels[1].pressure, a1 = 1 - t.wheels[0].pressure;
+            double pull = PP.pull * (a0 * a0 - a1 * a1);
+            if (pull != 0) pulled = clamp(pulled + pull * clamp(Math.Abs(t.speed) / PP.pullFull, 0, 1), -1, 1);
+        }
+        var (steerL, steerR) = SteerAngles(T, WHEELBASE, pulled);
+
+        int N = t.wheels.Count;
+        var TR = T.track;
+        bool off0 = false, off1 = false; // (a track thrown or broken: not in this stage)
+        bool TrackOff(int s) => s == 0 ? off0 : off1;
+
+        // ---- 1. suspension: each wheel's ray, spring and load ----
+        var RG = T.running;
+        for (int i = 0; i < N; i++)
+        {
+            var w = t.wheels[i];
+            var m = MOUNTS[i];
+            var c = contacts[i];
+            string slot = WHEEL_SLOT[i];
+            bool off = t.gone.Contains(slot);
+            if (!off)
+            {
+                double perished = Parts.FaultIn(t, slot, "perished");
+                if (perished > 0) w.pressure = Math.Max(0, w.pressure - perished * RG.perishedLeak * dt);
+                double holed = Parts.FaultIn(t, slot, "punctured");
+                if (holed > 0) w.pressure = Math.Max(0, w.pressure - holed * RG.puncture.leak * dt);
+                if (Parts.FaultIn(t, slot, "noTyre") > 0.5 || Parts.FaultIn(t, slot, "broken") > 0.5) w.pressure = 0;
+            }
+            c.on = false;
+            c.tyre = null;
+            FittedPart fp = null;
+            if (!off) t.fit?.TryGetValue(slot, out fp);
+            c.tread = off ? Parts.OwnTread : Parts.TreadOf(fp?.part);
+            w.steer = m.front ? (i == 0 ? steerL : steerR) : 0;
+            hp.copy(m.p).applyQuaternion(quat).add(pos);
+            double down = -up.y;
+            double len = double.PositiveInfinity;
+            if (down < -T.suspension.sideways)
+            {
+                // Where the ray meets the ground (lowered by how far this wheel has sunk): two rounds.
+                double ray = (hp.y - (ground.Height(hp.x, hp.z) - w.sink)) / -down;
+                for (int k = 0; k < 2; k++)
+                {
+                    c.point.copy(hp).addScaledVector(up, -ray);
+                    ray += (c.point.y - (ground.Height(c.point.x, c.point.z) - w.sink)) / -down;
+                }
+                c.point.copy(hp).addScaledVector(up, -ray);
+                double rWheel = off ? R * RG.drum : R - TY.flatDrop * (1 - w.pressure);
+                len = ray - rWheel;
+            }
+            if (len >= S.maxLength)
+            {
+                w.length = S.maxLength;
+                w.contact = false;
+                w.load = 0;
+                if (dig != null && len < double.PositiveInfinity) w.dug = dig.DepthAt(c.point.x, c.point.z);
+                else if (double.IsPositiveInfinity(len)) w.dug = 0;
+                continue;
+            }
+            double was = w.length;
+            w.length = Math.Max(S.minLength, len);
+            double closing = -PointVelocity(hp, vPoint).dot(up);
+            double rimAt = S.minLength + RG.puncture.give * (1 - w.pressure);
+            if (len < rimAt && was > rimAt + 1e-4 && closing > 0 && TR == null && !off) Pinch(ground, t, i, slot, w, c, closing, RG.puncture);
+            Parts.CornerSprings(t, T, i, out var csk, out var csdrop, out var csc);
+            double load = Math.Max(0, m.stiffness * csk * (S.maxLength - csdrop - w.length)) + m.damping * csc * closing;
+            if (len < S.minLength) load += S.bumpStiffness * (S.minLength - len) + S.bumpDamping * Math.Max(0, closing);
+            load = Math.Max(0, load);
+            w.contact = load > 0;
+            w.load = load;
+            if (!w.contact) continue;
+
+            ground.Normal(c.point.x, c.point.z, nrm);
+            c.n.set(nrm[0], nrm[1], nrm[2]);
+            c.f.copy(fwd).multiplyScalar(Math.Cos(w.steer)).addScaledVector(right, Math.Sin(w.steer));
+            c.f.addScaledVector(c.n, -c.f.dot(c.n)).normalize();
+            c.s.crossVectors(c.f, c.n);
+            PointVelocity(c.point, vPoint);
+            c.vx = vPoint.dot(c.f);
+            c.vy = vPoint.dot(c.s);
+            c.load = load;
+            c.on = true;
+            w.soft = ground.Softness(c.point.x, c.point.z);
+            c.rut = 0;
+            if (dig != null)
+            {
+                if (Math.Abs(c.vx) > 0.05)
+                {
+                    double a = sign(c.vx) * DG.ahead;
+                    double ax = c.point.x + c.f.x * a, az = c.point.z + c.f.z * a;
+                    double b = DG.tread * 0.7;
+                    w.dug = Math.Max(dig.DepthAt(ax, az), Math.Max(dig.DepthAt(ax + c.s.x * b, az + c.s.z * b), dig.DepthAt(ax - c.s.x * b, az - c.s.z * b)));
+                }
+                const double e = 0.25;
+                c.rut = (dig.DepthAt(c.point.x + c.s.x * e, c.point.z + c.s.z * e) - dig.DepthAt(c.point.x - c.s.x * e, c.point.z - c.s.z * e)) / (2 * e);
+            }
+            else w.dug = 0;
+            double kept = 1 - clamp((w.soft - DG.churnFrom) / (DG.churnFull - DG.churnFrom), 0, 1);
+            c.plough = Math.Max(0, w.sink - w.dug * kept);
+            c.soft = w.soft * (1 - DG.compact * kept * clamp(w.dug / DG.compactDepth, 0, 1));
+            double spread = TR != null ? (TrackOff(i & 1) ? 1 : TR.spread) : PATCH * (1 + TY.footprint * (1 - Math.Max(w.pressure, TY.rim)));
+            double onRim = 1 - TY.flatGripLoss * clamp((TY.rim - w.pressure) / TY.rim, 0, 1);
+            int surf = ground.Surface(c.point.x, c.point.z);
+            var SF = surf < SURFACES.Length ? SURFACES[surf] : SURFACES[0];
+            double treadGrip = surf < c.tread.grip.Length ? c.tread.grip[surf] : 1;
+            c.mu = off ? RG.drumGrip : Math.Max(0.05, TY.mu * SF.grip * treadGrip - M_.muLoss * Parts.SoftLoss(c.tread, M_.loose) * c.soft / spread) * onRim;
+            c.slipPeak = lerp(TY.slipPeak, M_.slipPeakSoft, c.soft);
+            c.anglePeak = lerp(TY.anglePeak * SF.angle, M_.anglePeakSoft, c.soft);
+            c.slide = SF.slide;
+            c.side = SF.side;
+            c.pit = 0;
+            if (TR == null && surf == 0)
+            {
+                double digs = clamp((c.soft - M_.digFrom) / (1 - M_.digFrom), 0, 1);
+                double @base = Math.Max(Math.Max(w.dug * kept, M_.turf.tear), Math.Max(M_.maxSink * digs / Math.Sqrt(spread), M_.staticSink * w.soft * 1.5));
+                c.pit = Math.Max(0, Math.Min(R * 0.98, w.sink - @base));
+            }
+            // The ground holds the wheel up.
+            Push(tmp.copy(c.n).multiplyScalar(load), c.point);
+        }
+
+        // ---- 2. the driveline: engine, clutch, gears, differentials, brakes and the tyres' drive ----
+        var en = t.engine;
+        double engineOmega = Engine.RadPerSec(en.rpm);
+        double ratio = Parts.FaultIn(t, "gearbox", "stripped") > 0 || t.gone.Contains("engine") || t.gone.Contains("gearbox") ? 0 : Engine.OverallRatio(T, t.gear, t.range);
+        var torques = Engine.Step(t, dt, Winch.EngineDrag(t), emit);
+        var rearWheels = new List<int>();
+        for (int i = 2; i < N; i++) rearWheels.Add(i);
+        var driven = new List<int>();
+        if (TR != null) for (int i = 0; i < N; i++) driven.Add(i);
+        else { if (t.fourWD) { driven.Add(0); driven.Add(1); } driven.AddRange(rearWheels); }
+        double shaft = 0;
+        foreach (var i in driven) shaft += t.wheels[i].omega / driven.Count;
+        double clutchCapacity = Engine.StepClutch(t, en.rpm - Engine.ToRpm(shaft * ratio), dt);
+
+        int Spin(int i) => TR != null ? (TrackOff(i & 1) ? 3 + (i & 1) : 1 + (i & 1)) : i + 1;
+        int NS = TR != null ? 5 : N + 1;
+        double[] Row() => new double[NS];
+        double loose = TR != null ? T.wheel.inertia * N / 2 : 0;
+        double[] inertia, omega;
+        if (TR != null)
+        {
+            inertia = new[] { T.engine.inertia, TR.inertia, TR.inertia, loose, loose };
+            omega = new[] { engineOmega, off0 ? (t.sprockets?[0] ?? 0) : t.wheels[0].omega, off1 ? (t.sprockets?[1] ?? 0) : t.wheels[1].omega, t.wheels[0].omega, t.wheels[1].omega };
+        }
+        else
+        {
+            inertia = new double[N + 1];
+            omega = new double[N + 1];
+            inertia[0] = T.engine.inertia;
+            omega[0] = engineOmega;
+            for (int i = 0; i < N; i++) { inertia[i + 1] = T.wheel.inertia; omega[i + 1] = t.wheels[i].omega; }
+        }
+        var steady = Row();
+        steady[0] = torques.drive;
+        var couplings = new List<Coupling>();
+        var crank = Row();
+        crank[0] = 1;
+        couplings.Add(new Coupling(crank, 0, 5000, torques.drag));
+        Coupling clutch = null;
+        if (ratio != 0 && clutchCapacity > 0)
+        {
+            var a = Row();
+            a[0] = 1;
+            if (TR != null) a[1] = a[2] = -ratio / 2;
+            else foreach (var i in driven) a[Spin(i)] -= ratio / driven.Count;
+            clutch = new Coupling(a, 0, 5000, clutchCapacity);
+            couplings.Add(clutch);
+        }
+        if (TR != null)
+        {
+            // THE STEERING LEVERS: in gear a lever slows its own track against the other; in neutral the steering gear turns the tracks against each other from the engine.
+            double s = t.steerActual;
+            var a = Row();
+            if (ratio == 0) { a[1] = 1; a[2] = -1; a[0] = -s / TR.steerRatio; }
+            else
+            {
+                int inner = s >= 0 ? 2 : 1;
+                a[inner] = 1;
+                a[3 - inner] = -(1 - Math.Pow(Math.Min(1, Math.Abs(s)), TR.leverCurve));
+            }
+            couplings.Add(new Coupling(a, 0, 400000, TR.steerTorque));
+            for (int sd = 0; sd < 2; sd++)
+            {
+                double seized = TrackOff(sd) ? 0 : Parts.FaultIn(t, sd == 1 ? "trackR" : "trackL", "seized");
+                if (seized > 0) { var one = Row(); one[1 + sd] = 1; couplings.Add(new Coupling(one, 0, 1e8, seized * TR.wheelSeized)); }
+            }
+            var both = Row();
+            both[1] = both[2] = 0.5;
+            couplings.Add(new Coupling(both, 0, TR.trainDrag / 0.05, TR.trainDrag));
+            for (int k = 1; k <= 2; k++)
+            {
+                var one = Row();
+                one[k] = 1;
+                double lev = t.levers != null ? Math.Min(t.levers[0], t.levers[1]) : 0;
+                double brk = Math.Max(t.brake, lev) * TR.brake + (t.handbrake ? TR.hand : 0);
+                if (brk > 0) couplings.Add(new Coupling(one, 0, 1e8, brk));
+            }
+        }
+        if (TR == null && t.fourWD)
+        {
+            var a = Row();
+            a[1] = a[2] = 0.5;
+            foreach (var i in rearWheels) a[i + 1] = -1.0 / rearWheels.Count;
+            couplings.Add(new Coupling(a, 0, 400000, double.PositiveInfinity));
+        }
+        if (TR == null && N == 6) couplings.Add(new Coupling(new double[] { 0, 0, 0, 0.5, 0.5, -0.5, -0.5 }, 0, 400000, double.PositiveInfinity));
+        if (TR == null && t.diffLock)
+        {
+            for (int i = T.diffLock.front ? 0 : 2; i < N; i += 2)
+            {
+                var a = Row();
+                a[i + 1] = 1;
+                a[i + 2] = -1;
+                couplings.Add(new Coupling(a, 0, 400000, double.PositiveInfinity));
+            }
+        }
+        double handHold = t.handbrake ? (1 - Parts.FaultIn(t, "axleRear", "slack")) * HandBite(HandPullOf(t), T.brakes.bite) : 0;
+        for (int i = 0; i < N; i++)
+        {
+            var w = t.wheels[i];
+            var c = contacts[i];
+            var one = Row();
+            one[Spin(i)] = 1;
+            if (w.seized > 0) w.seized = Math.Max(0, w.seized - Math.Abs(w.omega) * R * dt / T.brakes.freeAfter);
+            double brake = t.gone.Contains(WHEEL_SLOT[i]) ? 1e7 : t.brake * (i < 2 ? T.brakes.front : T.brakes.rear) + (t.handbrake && i >= 2 ? T.brakes.hand * handHold : 0) + w.seized * T.brakes.seized;
+            if (brake > 0 && TR == null) couplings.Add(new Coupling(one, 0, 1e8, brake));
+            if (!c.on) continue;
+            double lighter = TR != null ? 1 / Math.Sqrt(TR.spread) : 1;
+            double churn = c.load * R * (TY.rolling * c.tread.rolling * (TR != null && TrackOff(i & 1) ? TR.offRolling : 1) * (1 + TY.flatDrag * (1 - w.pressure) * (1 - w.pressure)) + M_.churnSoft * c.soft * lighter + M_.churnSink * c.plough / M_.maxSink);
+            couplings.Add(new Coupling(one, 0, churn / 0.3, churn));
+            double grip = c.mu * c.load;
+            double k2 = grip / (c.slipPeak * Math.Max(Math.Abs(c.vx), TY.lowSpeed));
+            double brush = TY.bristleStiffness * c.load / QUARTER;
+            var a = Row();
+            a[Spin(i)] = R;
+            c.tyre = new Coupling(a, -c.vx + brush * w.bx / k2, k2, grip);
+            couplings.Add(c.tyre);
+        }
+        var next = Driveline.Solve(inertia, omega, steady, couplings, dt);
+        en.rpm = Engine.ToRpm(next[0]);
+        en.torque = clutch != null ? clutch.@out : 0;
+        for (int i = 0; i < N; i++) t.wheels[i].omega = next[Spin(i)];
+        if (TR != null)
+        {
+            if (off0 || off1) t.sprockets = new[] { next[1], next[2] };
+            else t.sprockets = null;
+            StepTracks(t, TR, new[] { next[1], next[2] }, R, dt, emit);
+        }
+
+        // ---- 3. the tyres' forces on the chassis, and the mud's drag ----
+        for (int i = 0; i < N; i++)
+        {
+            var w = t.wheels[i];
+            var c = contacts[i];
+            if (!c.on || c.tyre == null)
+            {
+                w.slip = 0;
+                w.bx = w.by = 0;
+                continue;
+            }
+            double grip = c.mu * c.load;
+            double brush = TY.bristleStiffness * c.load / QUARTER;
+            double tread = w.omega * R;
+            w.slip = tread - c.vx;
+            double fx = c.tyre.@out;
+            double sideGrip = Math.Sqrt(Math.Max(grip * grip - fx * fx, (TY.minSide * grip) * (TY.minSide * grip))) * (TR != null ? TR.sideMu : 1) * c.side;
+            double limp = TR != null ? 0 : 1 - w.pressure;
+            double anglePeak = c.anglePeak * (1 + PU.angle * limp);
+            if (limp > 0)
+            {
+                double speed0 = Math.Abs(c.vx);
+                sideGrip *= 1 - PU.side * limp * limp * clamp((speed0 - PU.fast[0]) / (PU.fast[1] - PU.fast[0]), 0, 1);
+                if (w.pressure < TY.rim && speed0 > PU.chew.from) Chew(t, i, PU.chew.rate * speed0 * speed0 * dt / PU.chew.from);
+            }
+            double ky = grip * c.side / (anglePeak * Math.Max(Math.Abs(c.vx), TY.lowSpeed));
+            var TW = Data.Config.truck;
+            double over = clamp((Math.Abs(c.vy) / (anglePeak * Math.Max(Math.Abs(c.vx), TY.lowSpeed)) - 1) / (TW.slideFrom - 1), 0, 1);
+            if (over > 0)
+            {
+                double gnd = len2(c.vx, c.vy);
+                double fast = clamp((gnd - TW.slideSpeed[0]) / (TW.slideSpeed[1] - TW.slideSpeed[0]), 0, 1);
+                sideGrip *= 1 - (1 - c.slide) * over * (2 - over) * fast;
+            }
+            double fy = clamp(-ky * c.vy + brush * w.by, -sideGrip, sideGrip);
+            // The brush: stepped for its value at the END of the step (change set 259: steady at any speed).
+            double roll = (Math.Abs(c.vx) + Math.Abs(tread)) / TY.bristleRelax;
+            double ease = 1 / (1 + roll * dt);
+            w.bx = (w.bx + w.slip * dt) * ease;
+            w.by = (w.by - c.vy * dt) * ease;
+            double maxStretch = grip / Math.Max(1, brush);
+            w.bx = clamp(w.bx, -maxStretch, maxStretch);
+            w.by = clamp(w.by, -maxStretch, maxStretch);
+            tmp.copy(c.f).multiplyScalar(fx).addScaledVector(c.s, fy);
+            double drag = c.load * (M_.dragSoft * c.soft / (TR != null ? Math.Sqrt(TR.spread) : 1) + M_.dragSink * c.plough / M_.maxSink) * (1 + M_.dragSpeed * Math.Abs(c.vx));
+            if (c.pit > 0)
+            {
+                var SO = M_.turf.soil;
+                double h = c.pit;
+                drag += c.load * Math.Min(SO.wallMost, SO.wall * Math.Sqrt(h * (2 * R - h)) / Math.Max(0.02 * R, R - h));
+            }
+            if (drag > 0)
+            {
+                double kd = drag / 0.05;
+                tmp.addScaledVector(c.f, -clamp(kd * c.vx, -drag, drag));
+                tmp.addScaledVector(c.s, -clamp(kd * c.vy, -drag * 0.5, drag * 0.5));
+            }
+            if (c.rut != 0) tmp.addScaledVector(c.s, c.load * clamp(DG.hold * c.rut, -DG.holdMax, DG.holdMax));
+            Push(tmp, c.point);
+        }
+
+        // The chassis itself on the ground: each touching point grips where it landed, and slides past `mu`.
+        var scrape = t.scrape ??= new List<double[]>();
+        double gripK = T.mass * T.body.grip;
+        int faces = T.track != null || up.y > T.suspension.sideways ? 0 : t.wheels.Count;
+        var AE = T.body.axleEnd;
+        int axles = T.track != null || faces != 0 || AE == null ? 0 : t.wheels.Count;
+        int wheelsN = t.wheels.Count;
+        int nb = BODY_POINTS.Count;
+        int total = nb + wheelsN + axles;
+        while (scrape.Count < Math.Max(total, nb + 2 * wheelsN)) scrape.Add(null);
+        for (int i = nb + faces; i < scrape.Count; i++) if (axles == 0 || i < nb + wheelsN || i >= nb + 2 * wheelsN) scrape[i] = null;
+        for (int i = 0; i < total; i++)
+        {
+            if (i >= nb + faces && i < nb + wheelsN) continue;
+            if (i < nb) hp.copy(BODY_POINTS[i]).applyQuaternion(quat).add(pos);
+            else if (i >= nb + wheelsN)
+            {
+                int j = i - nb - wheelsN;
+                var m = MOUNTS[j];
+                double @out = sign(m.p.x + COM.x); if (@out == 0) @out = 1;
+                hp.copy(m.p).applyQuaternion(quat).add(pos).addScaledVector(up, -t.wheels[j].length - AE.tube).addScaledVector(right, -@out * (T.wheel.width * 0.5 + AE.inboard));
+            }
+            else
+            {
+                int j = i - nb;
+                var wl = t.wheels[j];
+                var m = MOUNTS[j];
+                double @out = sign(m.p.x + COM.x); if (@out == 0) @out = 1;
+                hp.copy(m.p).applyQuaternion(quat).add(pos).addScaledVector(up, -wl.length).addScaledVector(right, @out * (T.wheel.width * 0.5));
+                tmp2.set(0, -1, 0).addScaledVector(right, right.y);
+                double l = tmp2.length();
+                if (l > 1e-3) hp.addScaledVector(tmp2, T.wheel.radius * Math.Min(1, l * 3) / l);
+            }
+            double depth = ground.Height(hp.x, hp.z) + (dig != null ? dig.HeightAt(hp.x, hp.z) : 0) - hp.y;
+            if (depth <= 0) { scrape[i] = null; continue; }
+            PointVelocity(hp, vPoint);
+            double push_ = Math.Max(0, T.body.stiffness * depth - T.body.damping * vPoint.y);
+            tmp.set(0, push_, 0);
+            var spot = scrape[i] ??= new[] { hp.x, hp.z };
+            double ex = hp.x - spot[0], ez = hp.z - spot[1];
+            double fx = -gripK * ex - 20000 * vPoint.x;
+            double fz = -gripK * ez - 20000 * vPoint.z;
+            double most = T.body.mu * push_;
+            double f = len2(fx, fz);
+            if (f > most)
+            {
+                fx *= most / f;
+                fz *= most / f;
+                double e = len2(ex, ez);
+                double hold = most / gripK;
+                if (e > hold) { spot[0] = hp.x - ex / e * hold; spot[1] = hp.z - ez / e * hold; }
+            }
+            tmp.x += fx;
+            tmp.z += fz;
+            Push(tmp, hp);
+        }
+        // (The scrape list as long as the web's: points past its last are left off.)
+        if (scrape.Count > total) scrape.RemoveRange(total, scrape.Count - total);
+
+        // A wrecker's stabiliser legs: each foot a stiff spring on the ground, gripping.
+        var LG = T.crane?.legs;
+        if (t.jib != null && LG != null)
+        {
+            for (int sd = 0; sd < 2; sd++)
+            {
+                var foot = LegFoot(t, sd);
+                hp.set(foot[0], foot[1], foot[2]).sub(COM).applyQuaternion(quat).add(pos);
+                double depth = ground.Height(hp.x, hp.z) + (dig != null ? dig.HeightAt(hp.x, hp.z) : 0) - hp.y;
+                double load = 0;
+                if (depth > 0)
+                {
+                    PointVelocity(hp, vPoint);
+                    load = Math.Max(0, LG.stiffness * depth - LG.damping * vPoint.y);
+                    tmp.set(0, load, 0);
+                    tmp2.set(vPoint.x, 0, vPoint.z);
+                    double slide = tmp2.length();
+                    if (slide > 1e-3) tmp.addScaledVector(tmp2, -Math.Min(LG.mu * load, slide * 200000) / slide);
+                    Push(tmp, hp);
+                }
+                if (t.engine.running && t.jib.brace != 0)
+                {
+                    double most = LG.reach + LG.drop, ext = t.jib.legs[sd];
+                    if (t.jib.brace < 0) t.jib.legs[sd] = Math.Max(0, ext - LG.rate * dt);
+                    else if (load < LG.set) t.jib.legs[sd] = Math.Min(most, ext + LG.rate * dt);
+                }
+            }
+        }
+
+        // Posts and trees: solid. Her bumpers and sides are pushed back out of them.
+        var near = ground.ObstaclesNear(pos.x, pos.z, 6, NEAR);
+        int no = others?.Count ?? 0;
+        for (int k = 0; k < near.Count + no; k++)
+        {
+            var o = k < near.Count ? near[k] : others[k - near.Count];
+            if (Math.Abs(o.x - pos.x) > 6 || Math.Abs(o.z - pos.z) > 6) continue;
+            foreach (var bp in BUMPER_POINTS)
+            {
+                hp.copy(bp).applyQuaternion(quat).add(pos);
+                double dx = hp.x - o.x, dz = hp.z - o.z;
+                double d = len2(dx, dz);
+                if (d >= o.r || d < 1e-6) continue;
+                if (o.top is double top && hp.y > top) continue;
+                PointVelocity(hp, vPoint);
+                double cl = -(vPoint.x * dx + vPoint.z * dz) / d;
+                double f = Math.Max(0, T.body.stiffness * 2 * (o.r - d) + T.body.damping * cl);
+                Push(tmp.set(dx / d * f, 0, dz / d * f), hp);
+            }
+        }
+
+        // IN WATER: each point of her body under the surface is buoyed by its share and dragged against the current; her intake under water (or her bow wave) is wading.
+        t.wading = 0;
+        {
+            var WA = T.water;
+            if (ground.WaterAt(pos.x, pos.z, out _, out _, out _, out _) || ground.WaterAt(pos.x + 4, pos.z, out _, out _, out _, out _) || ground.WaterAt(pos.x - 4, pos.z, out _, out _, out _, out _)
+                || ground.WaterAt(pos.x, pos.z + 4, out _, out _, out _, out _) || ground.WaterAt(pos.x, pos.z - 4, out _, out _, out _, out _))
+            {
+                double k = WA.drag / kit.HULL.Count;
+                foreach (var p in kit.HULL)
+                {
+                    hp.copy(p).applyQuaternion(quat).add(pos);
+                    if (!ground.WaterAt(hp.x, hp.z, out var surface, out _, out var cx, out var cz)) continue;
+                    double under = clamp((surface - hp.y) / HULL_SLAB + 0.5, 0, 1);
+                    if (under <= 0) continue;
+                    PointVelocity(hp, vPoint);
+                    tmp2.set(vPoint.x - cx, vPoint.y, vPoint.z - cz);
+                    double v = tmp2.length();
+                    tmp.set(0, HULL_LIFT * under, 0).addScaledVector(tmp2, -k * under * v);
+                    Push(tmp, hp);
+                }
+                hp.copy(kit.SNORKEL != null && !t.gone.Contains("snorkel") ? kit.SNORKEL : kit.INTAKE).applyQuaternion(quat).add(pos);
+                if (ground.WaterAt(hp.x, hp.z, out var surf2, out var depth2, out var cx2, out var cz2))
+                {
+                    double vx = vel.x - cx2, vz = vel.z - cz2;
+                    double bow = Math.Min(WA.bow * (vx * vx + vz * vz) * Math.Min(1, depth2 / 0.4), WA.bowDepth * depth2);
+                    t.wading = Math.Max(0, surf2 + bow - hp.y);
+                }
+            }
+        }
+
+        // Air drag (small at her speeds).
+        double speed = vel.length();
+        if (speed > 0.1) force.addScaledVector(vel, -T.drag * speed);
+
+        // The winch cable (a wrecker's leaves by the head of her jib).
+        if (t.jib != null) { var h = JibHead(t); hp.set(h[0], h[1], h[2]).sub(COM).applyQuaternion(quat).add(pos); }
+        else hp.copy(kit.FAIRLEAD).applyQuaternion(quat).add(pos);
+        bool wasSlipping = t.winch.slipping;
+        Winch.Step(t, dt, ground, hp, PointVelocity(hp, vPoint), winchForce, hookForce);
+        if (winchForce.lengthSq() > 0) Push(winchForce, hp);
+        if (t.winch.slipping && !wasSlipping) emit("winchSlip");
+
+        // ---- 4. move the chassis ----
+        vel.addScaledVector(force, dt / laden);
+        qInv.copy(quat).invert();
+        tmp.copy(torque).applyQuaternion(qInv).multiplyScalar(own / laden);
+        tmp2.copy(angVel).applyQuaternion(qInv);
+        var I = T.inertia;
+        double gx = (I.roll - I.yaw) * tmp2.y * tmp2.z;
+        double gy = (I.pitch - I.roll) * tmp2.z * tmp2.x;
+        double gz = (I.yaw - I.pitch) * tmp2.x * tmp2.y;
+        tmp2.x += (tmp.x - gx) / I.pitch * dt;
+        tmp2.y += (tmp.y - gy) / I.yaw * dt;
+        tmp2.z += (tmp.z - gz) / I.roll * dt;
+        angVel.copy(tmp2).applyQuaternion(quat);
+        pos.addScaledVector(vel, dt);
+        double turn = angVel.length();
+        if (turn > 1e-9)
+        {
+            dq.setFromAxisAngle(tmp.copy(angVel).multiplyScalar(1 / turn), turn * dt);
+            quat.premultiply(dq).normalize();
+        }
+
+        // ---- 5. sinking, digging in and climbing out ----
+        for (int i = 0; i < N; i++)
+        {
+            var w = t.wheels[i];
+            var c = contacts[i];
+            if (!c.on)
+            {
+                w.sink = Math.Max(Math.Max(Math.Min(w.sink, w.dug), w.sink - 0.5 * dt), 0);
+                continue;
+            }
+            double digs = clamp((c.soft - M_.digFrom) / (1 - M_.digFrom), 0, 1);
+            double spread = TR != null ? (TrackOff(i & 1) ? 1 : TR.spread) : PATCH * (1 + TY.footprint * (1 - Math.Max(w.pressure, TY.rim)));
+            double settled = M_.staticSink * w.soft * clamp(c.load / ((TR != null && TrackOff(i & 1) ? BEARING * BARE_WHEEL : BEARING) * (spread / PATCH)), 0, 1.5);
+            var TF = M_.turf;
+            bool grass = ground.Surface(c.point.x, c.point.z) == 0;
+            double deepest = Math.Max(Math.Max(settled, M_.maxSink * digs / Math.Sqrt(spread)), grass ? (TR != null ? TR.tear : TF.tear) : 0);
+            double tearing = Math.Abs(w.slip) / spread + (TR != null ? TR.scrub * Math.Abs(c.vy) : 0);
+            if (w.sink < deepest) w.sink = Math.Min(deepest, w.sink + (M_.digRate * digs + (grass ? TF.rate : 0)) * tearing * dt);
+            if (grass && TR == null)
+            {
+                var SO = TF.soil;
+                double tread = w.omega * R;
+                double spin = Math.Abs(tread) > Math.Abs(c.vx) ? Math.Min(SO.spinMost, Math.Abs(tread - c.vx)) : 0;
+                double wet = clamp(w.soft / SO.wet, 0, 1);
+                double soilDeep = lerp(SO.deep[0], SO.deep[1], wet) * R / Math.Sqrt(spread);
+                double grassy = 1 - clamp((w.soft - SO.mud[0]) / (SO.mud[1] - SO.mud[0]), 0, 1);
+                if (spin > SO.spinFrom && grassy > 0 && w.sink < soilDeep) w.sink = Math.Min(soilDeep, w.sink + lerp(SO.rate[0], SO.rate[1], wet) * grassy * spin * dt / spread);
+            }
+            double floor = Math.Max(settled, w.dug);
+            w.sink += (floor - w.sink) * Math.Min(1, Math.Abs(c.vx) * dt / M_.recoverLength);
+            if (w.sink < settled) w.sink += (settled - w.sink) * Math.Min(1, dt / 0.8);
+            double mark = Math.Max(w.sink, grass && c.load > 0 ? TF.press : 0);
+            if (dig != null && mark >= DG.from)
+            {
+                double churn = clamp((w.soft - DG.churnFrom) / (DG.churnFull - DG.churnFrom), 0, 1);
+                double deep = mark * (1 - DG.slump * churn);
+                if (TR != null)
+                {
+                    for (int k = 0; k < TR.press; k++)
+                    {
+                        double o = ((k + 0.5) / TR.press - 0.5) * (TR.width - DG.tread);
+                        dig.Press(c.point.x + c.s.x * o, c.point.z + c.s.z * o, deep);
+                    }
+                }
+                else dig.Press(c.point.x, c.point.z, deep);
+            }
+        }
+
+        t.pos[0] = pos.x; t.pos[1] = pos.y; t.pos[2] = pos.z;
+        t.vel[0] = vel.x; t.vel[1] = vel.y; t.vel[2] = vel.z;
+        t.angVel[0] = angVel.x; t.angVel[1] = angVel.y; t.angVel[2] = angVel.z;
+        t.quat[0] = quat.x; t.quat[1] = quat.y; t.quat[2] = quat.z; t.quat[3] = quat.w;
+        fwd.set(0, 0, -1).applyQuaternion(quat);
+        t.speed = vel.dot(fwd);
+    }
+
+    /// <summary>The head of a wrecker's jib (design frame).</summary>
+    public static double[] JibHead(TruckState t)
+    {
+        var C = Data.SpecOf(t).crane;
+        var j = t.jib;
+        double L = C.length + j.ext;
+        double o = Math.Cos(j.luff) * L;
+        return new[] { C.pivot[0] + Math.Sin(j.slew) * o, C.pivot[1] + Math.Sin(j.luff) * L, C.pivot[2] + Math.Cos(j.slew) * o };
+    }
+
+    /// <summary>Where a wrecker's stabiliser leg's foot is now (design frame): `side` 0 her left, 1 her right.</summary>
+    public static double[] LegFoot(TruckState t, int side)
+    {
+        var L = Data.SpecOf(t).crane.legs;
+        double ext = t.jib.legs[side];
+        double s = side == 0 ? -1 : 1;
+        return new[] { s * (L.at[0] + Math.Min(ext, L.reach)), L.at[1] - Math.Max(0, ext - L.reach), L.at[2] };
+    }
+
+    /// <summary>One tick of a wrecker's crane: the jib slews, luffs and runs out as it is worked, with the engine running.</summary>
+    public static void StepJib(TruckState t, double dt)
+    {
+        var j = t.jib;
+        var C = Data.SpecOf(t).crane;
+        if (j == null || C == null || (!t.engine.running && !C.hand)) return;
+        double rad = Math.PI / 180;
+        j.slew += j.turn * C.slewRate * rad * dt;
+        if (C.slewMaxDeg >= 180) j.slew = j.slew > Math.PI ? j.slew - 2 * Math.PI : j.slew <= -Math.PI ? j.slew + 2 * Math.PI : j.slew;
+        else j.slew = clamp(j.slew, -C.slewMaxDeg * rad, C.slewMaxDeg * rad);
+        j.luff = clamp(j.luff + j.raise * C.luffRate * rad * dt, C.luffDeg[0] * rad, C.luffDeg[1] * rad);
+        if (C.extend != null && j.tele != 0) j.ext = clamp(j.ext + j.tele * C.extend.rate * dt, 0, C.extend.most);
+    }
+
+    /// <summary>A point given in her design frame, in the world, as she is now.</summary>
+    public static double[] DesignToWorld(TruckState t, double[] p)
+    {
+        var COM = Kit.Of(Data.SpecOf(t)).COM;
+        var q = new Q(t.quat[0], t.quat[1], t.quat[2], t.quat[3]);
+        var d = new V3(p[0], p[1], p[2]).sub(COM).applyQuaternion(q);
+        return new[] { t.pos[0] + d.x, t.pos[1] + d.y, t.pos[2] + d.z };
+    }
+}

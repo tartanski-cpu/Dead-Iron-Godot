@@ -5,4 +5,8 @@
     <RootNamespace>DeadIron</RootNamespace>
     <Nullable>disable</Nullable>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The golden test runner is its own program (tests/Golden), built without Godot. -->
+    <Compile Remove="tests/**" />
+  </ItemGroup>
 </Project>

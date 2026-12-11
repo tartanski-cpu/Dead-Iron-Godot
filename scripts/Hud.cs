@@ -81,7 +81,7 @@ public partial class Hud : Node
         float secs = sum / 1000f;
         _frames.Clear();
         var sb = new StringBuilder();
-        sb.AppendLine($"Dead Iron · Godot · stage 1 · {(_l3 != null ? "headset" : "desktop")}");
+        sb.AppendLine($"Dead Iron · Godot · stage 2 · {(_l3 != null ? "headset" : "desktop")}");
         sb.AppendLine($"{Engine.GetFramesPerSecond():0} fps   frame {mean:0.0} ms (worst {worst:0.0})   late {late / secs:0.0}/s");
         sb.AppendLine($"cpu {LastCpu:0.0} ms   gpu {LastGpu:0.0} ms   budget {budget:0.0} ms");
         sb.AppendLine($"draws {LastDraws}   tris {LastPrims / 1000}k   objects {LastObjects}");

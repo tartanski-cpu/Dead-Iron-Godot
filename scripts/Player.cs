@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace DeadIron;
@@ -5,7 +6,8 @@ namespace DeadIron;
 /// <summary>
 /// You: in the headset an XR origin with a camera and two hands (left stick walks, right stick
 /// snap-turns); on a desktop a camera worked with the mouse and WASD (click to capture the
-/// mouse, Esc to let it go, Shift to run, F to fly). Both stand on the ground.
+/// mouse, Esc to let it go, Shift to run, J to fly). Both stand on the ground, or sit in a cab
+/// (`SitAt`, each frame while seated: the truck's driving is scripts/Drive.cs).
 /// </summary>
 public partial class Player : Node3D
 {
@@ -22,6 +24,46 @@ public partial class Player : Node3D
 
     /// <summary>While the bench drive runs, it moves you, not your sticks.</summary>
     public bool Driven;
+
+    /// <summary>In a seat: the head goes where the cab's eye is, the mouse (or your head) looks round from there.</summary>
+    public bool Seated { get; private set; }
+    Transform3D _seat, _xrSeat;
+    float _sYaw, _sPitch;
+
+    /// <summary>Sit with your eyes at `eye` (world; -z forward), this frame. The first call recentres the headset on it.</summary>
+    public void SitAt(Transform3D eye)
+    {
+        _seat = eye;
+        if (!Seated)
+        {
+            Seated = true;
+            _sYaw = 0;
+            _sPitch = -0.12f;
+            if (Xr)
+            {
+                // Your head (in the play space) put on the cab's eye, turned so you face her front.
+                var head = Eye.Transform;
+                var f = -head.Basis.Z;
+                float headYaw = MathF.Atan2(-f.X, -f.Z);
+                var turn = new Basis(Vector3.Up, -headYaw);
+                _xrSeat = new Transform3D(turn, turn * -head.Origin);
+            }
+        }
+        ApplySeat();
+    }
+
+    /// <summary>Out of the seat, standing at `at` facing `yaw`.</summary>
+    public void StandAt(Vector3 at, float yaw)
+    {
+        Seated = false;
+        Place(at, yaw);
+    }
+
+    void ApplySeat()
+    {
+        if (Xr) _origin.GlobalTransform = _seat * _xrSeat;
+        else Eye.GlobalTransform = new Transform3D(_seat.Basis * Basis.FromEuler(new Vector3(_sPitch, _sYaw, 0)), _seat.Origin);
+    }
 
     public void Setup(Chunk c, bool xr, Vector3 at, float yaw)
     {
@@ -101,7 +143,13 @@ public partial class Player : Node3D
         if (e is InputEventKey k && k.Pressed && !k.Echo)
         {
             if (k.Keycode == Key.Escape) Input.MouseMode = Input.MouseModeEnum.Visible;
-            if (k.Keycode == Key.F) _fly = !_fly;
+            if (k.Keycode == Key.J) _fly = !_fly;
+        }
+        if (e is InputEventMouseMotion sm && Input.MouseMode == Input.MouseModeEnum.Captured && Seated)
+        {
+            _sYaw = Mathf.Clamp(_sYaw - sm.Relative.X * 0.0025f, -2.4f, 2.4f);
+            _sPitch = Mathf.Clamp(_sPitch - sm.Relative.Y * 0.0025f, -1.3f, 1.2f);
+            return;
         }
         if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured && !Driven)
         {
@@ -113,7 +161,7 @@ public partial class Player : Node3D
 
     public override void _Process(double delta)
     {
-        if (Driven) return;
+        if (Driven || Seated) return;
         float dt = (float)delta;
         if (Xr) XrMove(dt);
         else DeskMove(dt);

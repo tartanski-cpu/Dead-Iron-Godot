@@ -28,9 +28,19 @@ const fs = require('fs');
     const mergedOut = new Set(rig.view.merge?.meshes ?? []);
     g.updateMatrixWorld(true);
     const inv = g.matrixWorld.clone().invert();
+    // Her wheels (stage 2): each tyre's meshes go out on their own, named wheel<n>, in the tyre's own
+    // frame, so the Godot side can hang, steer and turn them as the model says. All else is her body,
+    // in her group's frame (origin at her centre of mass, as the model's position).
+    const tyres = rig.view.tyres ?? [];
+    const wheelOf = (o) => { for (let p = o; p && p !== g; p = p.parent) { const k = tyres.indexOf(p); if (k >= 0) return k; } return -1; };
+    info.wheels = tyres.length;
+    const named = [];
     const seen = (o) => { for (let p = o; p; p = p.parent) { if (!p.visible) return false; if (p === g) return true; } return true; };
     g.traverse((o) => {
       if (!o.isMesh || o.isInstancedMesh || !seen(o) || mergedOut.has(o)) return;
+      // (Not the controls' unseen grab shapes: drawn with no colour, or not at all.)
+      const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!m0 || m0.visible === false || m0.colorWrite === false || (m0.transparent && m0.opacity === 0)) { info.unseen = (info.unseen ?? 0) + 1; return; }
       const geo = o.geometry.clone();
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) geo.deleteAttribute(k);
       geo.morphAttributes = {};
@@ -41,7 +51,8 @@ const fs = require('fs');
       }
       // Her place on the truck baked into the points; a mirrored piece (a left wheel) has its
       // triangles turned back round so they still face out.
-      const mm = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+      const wk = wheelOf(o);
+      const mm = new THREE.Matrix4().multiplyMatrices(wk >= 0 ? tyres[wk].matrixWorld.clone().invert() : inv, o.matrixWorld);
       geo.applyMatrix4(mm);
       if (mm.determinant() < 0) {
         if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
@@ -49,13 +60,16 @@ const fs = require('fs');
         for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
         geo.setIndex(new THREE.BufferAttribute(ix, 1));
       }
-      copy.add(new THREE.Mesh(geo, mats.get(src)));
+      const mesh = new THREE.Mesh(geo, mats.get(src));
+      // (Unique names, wheel<n>_<k>: an importer renames repeated ones its own way.)
+      mesh.name = wk >= 0 ? `wheel${wk}_${(named[wk] = (named[wk] ?? -1) + 1)}` : 'body';
+      copy.add(mesh);
     });
     info.exported = copy.children.length; info.hiddenLayer = 0; g.traverse((o) => { if (o.isMesh && seen(o) && !o.layers.test(new THREE.Layers())) info.hiddenLayer++; });
     const glb = await new GLTFExporter().parseAsync(copy, { binary: true, onlyVisible: true });
     return { info, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };
   });
-  fs.writeFileSync('/tmp/exp/out/ranger.glb', Buffer.from(out.b64, 'base64'));
+  fs.writeFileSync(process.env.OUT ?? '/tmp/exp/out/ranger.glb', Buffer.from(out.b64, 'base64'));
   console.log(JSON.stringify(out.info));
   await b.close();
 })();

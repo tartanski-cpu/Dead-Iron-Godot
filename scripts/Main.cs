@@ -4,14 +4,16 @@ using Godot;
 namespace DeadIron;
 
 /// <summary>
-/// Stage 1, "prove the Quest": a square of the Rubicon with its trees and a row of merged
-/// Rangers along the trail, drawn as the full game would draw them, with a frame readout and a
-/// bench drive. The scene is built from data (data/stage1.json and the exported place); nothing
+/// A square of the Rubicon with its trees and a row of merged Rangers along the trail (stage 1,
+/// "prove the Quest"), and at the start one Ranger to drive on the web game's own vehicle model
+/// (stage 2: scripts/Drive.cs), with a frame readout and a bench drive. The scene is built from data (data/stage1.json and the exported place); nothing
 /// in it is placed by hand in the editor.
 ///
 /// Command line (after --): --bench runs the drive at once and quits with its result;
 /// --shot=path.png saves a picture after a few frames and quits (for checks without a screen);
-/// --view=x,y,z,yaw,pitch puts the desktop camera there first (scripts/capture.sh).
+/// --view=x,y,z,yaw,pitch puts the desktop camera there first (scripts/capture.sh);
+/// --autodrive drives the truck along the trail by itself, --chase views her from behind,
+/// --shot-at=s takes the picture once her model has run s seconds.
 /// </summary>
 public partial class Main : Node3D
 {
@@ -21,10 +23,13 @@ public partial class Main : Node3D
     Player _player;
     Hud _hud;
     Bench _bench;
+    Drive _drive;
     string _shot;
     /// <summary>--view=x,y,z,yawDeg,pitchDeg: a desktop camera put there for a picture (y is above the ground).</summary>
     float[] _view;
-    bool _benchThenQuit;
+    bool _benchThenQuit, _autodrive, _chase;
+    /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
+    double _shotAt = -1;
     int _frame;
 
     public override void _Ready()
@@ -34,6 +39,9 @@ public partial class Main : Node3D
         {
             if (a == "--bench") _benchThenQuit = true;
             if (a.StartsWith("--shot=")) _shot = a.Substring(7);
+            if (a == "--autodrive") _autodrive = true;
+            if (a == "--chase") _chase = true;
+            if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a.Substring(10), System.Globalization.CultureInfo.InvariantCulture);
             if (a.StartsWith("--view=")) _view = Array.ConvertAll(a.Substring(7).Split(','), float.Parse);
         }
 
@@ -47,7 +55,9 @@ public partial class Main : Node3D
         var trees = new Node3D { Name = "Trees" };
         AddChild(trees);
         Trees.Build(trees, _c, _s);
-        PlaceTrucks();
+        Drive.LoadData();
+        var model = GD.Load<PackedScene>(_s.S("truckModel"));
+        var parked = PlaceTrucks(model);
 
         _player = new Player { Name = "Player" };
         AddChild(_player);
@@ -61,7 +71,12 @@ public partial class Main : Node3D
         if (!(_hud.Refresh > 0)) _hud.Refresh = 60;
         AddChild(_hud);
         _hud.Setup(_player, GetViewport());
-        _hud.Footer = xr ? "left stick walk · right stick turn · right trigger: 60 s bench drive" : "WASD walk · Shift run · F fly · click: mouse look · B: 60 s bench drive · H: hide";
+        _hud.Footer = xr ? "left stick walk · right stick turn · Y: get in the truck · right trigger: 60 s bench drive" : "WASD walk · Shift run · J fly · click: mouse look · F: get in the truck · B: 60 s bench drive · H: hide";
+        _drive = new Drive { Name = "Drive" };
+        AddChild(_drive);
+        _drive.Setup(_c, _player, _hud, model, parked);
+        _drive.Auto = _autodrive;
+        _drive.Chase = _chase;
         _bench = new Bench { Name = "Bench" };
         AddChild(_bench);
         _bench.Setup(_player, _hud, _c, _s);
@@ -124,11 +139,17 @@ public partial class Main : Node3D
         AddChild(sun);
     }
 
-    /// <summary>The merged Ranger, `trucks` of her, along the trail from the start, beside the track.</summary>
-    void PlaceTrucks()
+    /// <summary>
+    /// The merged Ranger standing along the trail beside the track, `trucks` less one of her (the
+    /// first, at the start, is the one you drive: scripts/Drive.cs). Returns where each stands
+    /// (her model's frame: her centre of mass), so the driven one finds them solid.
+    /// </summary>
+    System.Collections.Generic.List<Transform3D> PlaceTrucks(PackedScene scene)
     {
-        var scene = GD.Load<PackedScene>(_s.S("truckModel"));
+        var placed = new System.Collections.Generic.List<Transform3D>();
         var src = scene.Instantiate<Node3D>();
+        // (Her wheels come in her model on their own, for the driven truck: hung at rest for these.)
+        Drive.RestWheels(src, Sim.Data.Pack("ranger").spec);
         var merged = TruckMerge.Merge(src);
         src.Free();
         // Her model's origin is her body as the web game posed her; stand her lowest point (the
@@ -140,12 +161,10 @@ public partial class Main : Node3D
         AddChild(holder);
         float along = 0;
         int ri = 0;
-        for (int k = 0; k < n; k++)
+        for (int k = 1; k < n; k++)
         {
             Vector3 at;
             float yaw;
-            if (k == 0) { at = _c.Start; yaw = _c.StartYaw; }
-            else
             {
                 // Walk the trail `spacing` metres further and stand her 4 m to one side.
                 along += spacing;
@@ -163,15 +182,17 @@ public partial class Main : Node3D
             t.Rotation = new Vector3(0, yaw, 0);
             t.Name = $"Ranger{k}";
             holder.AddChild(t);
+            placed.Add(t.Transform);
         }
         merged.Free();
+        return placed;
     }
 
     public override void _Process(double delta)
     {
         _frame++;
         _terrain.Update(_player.Eye.GlobalPosition);
-        if (_shot != null && _frame == 30)
+        if (_shot != null && (_shotAt >= 0 ? _drive.Time >= _shotAt : _frame == 30))
         {
             var img = GetViewport().GetTexture().GetImage();
             img.SavePng(_shot);

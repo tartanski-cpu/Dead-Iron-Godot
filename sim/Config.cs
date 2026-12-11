@@ -1,0 +1,57 @@
+using System.Collections.Generic;
+#pragma warning disable CS0649
+
+namespace DeadIron.Sim;
+
+/// <summary>
+/// The tunable numbers the model reads that are the world's, not a vehicle's (the ground's mud,
+/// the dig map, the tick...): the web game's CONFIG, from data/sim/config.json. As with the
+/// vehicles, names are the JSON's own.
+/// </summary>
+public sealed class SimConfig
+{
+    public Tick tick;
+    public TruckWorld truck;
+    public DigConfig dig;
+    public OilChange oilChange;
+    public DecayConfig decay;
+    public PartsConfig parts;
+    public CatalogueConfig catalogue;
+    public TyresConfig tyres;
+    public SceneryConfig scenery;
+}
+
+public sealed class Tick { public double rate, sleepAfter; public int substeps; }
+public sealed class Surface { public double grip, side, angle, slide; }
+public sealed class Soil { public double[] rate, mud, deep; public double spinFrom, spinMost, wet, wall, wallMost; }
+public sealed class Turf { public double press, tear, rate; public Soil soil; }
+public sealed class Mud
+{
+    public double muLoss, slipPeakSoft, anglePeakSoft, staticSink, maxSink, digRate, digFrom, recoverLength, dragSoft, dragSink, dragSpeed, churnSoft, churnSink;
+    public string loose;
+    public Turf turf;
+}
+public sealed class Shake { public double settleTime; }
+public sealed class TruckWorld
+{
+    public double mass, slideFrom;
+    public double[] slideSpeed;
+    public WheelSpec wheel;
+    public TyreSpec tyre;
+    public Mud mud;
+    public Surface[] surfaces;
+    public Shake shake;
+    public FuelSystem fuelSystem;
+}
+public sealed class DigConfig { public double cell, unit, tread, from, ahead, churnFrom, churnFull, slump, compact, compactDepth, hold, holdMax, berm, bermWidth; public int tile, maxTiles; }
+public sealed class OilAge { public double perHour, sludge, clog; public Dictionary<string, double> start; }
+public sealed class OilChange { public OilAge age; }
+public sealed class DecayConfig { public double own; }
+public sealed class PartsConfig { public List<string> leftOff; }
+public sealed class StarterCat { public double worn; }
+public sealed class CatalogueConfig { public StarterCat starter; }
+public sealed class Tread { public string label; public double[] grip; public double mud, rolling; public double? cut, snow, sand; }
+public sealed class TyresConfig { public Dictionary<string, Tread> treads; }
+
+/// <summary>The trees as solid things: a trunk's radius by the tree's size, and the least size that is solid.</summary>
+public sealed class SceneryConfig { public double plantTrunk, plantAnchorSize; }

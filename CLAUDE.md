@@ -2,7 +2,7 @@
 
 Dead Iron in Godot 4 (C#), for a standalone Meta Quest 3 and PC. The port of the browser game
 in `tartanski-cpu/Dead-Iron` (its `docs/GODOT_PORT.md` is the plan). Read `docs/STAGE1.md`
-for where it stands.
+and `docs/STAGE2.md` for where it stands.
 
 - **The owner is a naval architect and doesn't write code.** Engineering terms are welcome;
   explain everything else in plain words. He tests in the headset and on desktop.
@@ -15,6 +15,10 @@ for where it stands.
   The readout and the bench drive (`Bench.cs`) are the measure; never claim a Quest frame rate
   that wasn't measured on the headset.
 - **Keep the desktop path working**: everything playable with mouse and keys.
+- **The vehicle model is `sim/`, a plain C# library ported line for line from the web game's
+  `src/sim`** (names kept). Any change to it must keep `cd tests/Golden && dotnet run` agreeing
+  with the web game's golden traces (`tests/golden/`); a new trace comes from the web repo's
+  `npm run golden`.
 - Verify before reporting: `dotnet build`, then `scripts/capture.sh` for pictures (Xvfb and
   Mesa's software Vulkan: `apt-get install mesa-vulkan-drivers`), and look at them.
 - Original designs only: no real maker's name or badge on any vehicle.

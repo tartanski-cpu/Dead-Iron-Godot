@@ -1,0 +1,157 @@
+using System.Collections.Generic;
+#pragma warning disable CS0649 // (filled in from JSON)
+
+namespace DeadIron.Sim;
+
+// A VEHICLE AS DATA. These classes are a vehicle pack's description (data/sim/vehicles/<kind>.json,
+// written by the web game's `npm run golden`: docs/port/ there), read as it is. Field names are
+// the JSON's own (camelCase), so the model reads `T.engine.idleRpm` exactly as the TypeScript does.
+// Only what the ported model reads is here; anything else in the file is ignored. No kind of
+// vehicle has code of her own: everything that differs is in her file (the owner's rule for add-on
+// vehicle packs).
+
+public sealed class VehiclePack
+{
+    public string kind;
+    public VehicleSpec spec;
+    public Works works;
+    public List<Place> places;
+    public List<SlotDef> slots;
+    public List<double[]> damageSkin;
+}
+
+public sealed class Works { public WorksEngine engine; }
+public sealed class WorksEngine { public double[] intake; }
+public sealed class Place { public string id; public double mass; public bool addon; public double[] eye; }
+public sealed class SlotDef { public string id; public string family; public List<string> tags; }
+
+public sealed class VehicleSpec
+{
+    public string id, name;
+    public double mass, drag;
+    public double[] com;
+    public Inertia inertia;
+    public Axles axles;
+    public TrackSpec track;
+    public WheelSpec wheel;
+    public Suspension suspension;
+    public Steering steering;
+    public EngineSpec engine;
+    public Electrics electrics;
+    public FuelSystem fuelSystem;
+    public CoolingSpec cooling;
+    public OilSpec oil;
+    public ClutchSpec clutch;
+    public Gearbox gearbox;
+    public DiffLockSpec diffLock;
+    public Brakes brakes;
+    public TyreSpec tyre;
+    public Running running;
+    public Body body;
+    public WaterSpec water;
+    public WinchSpec winch;
+    public Crane crane;
+    public Snorkel snorkel;
+    public Dictionary<string, double[]> towPoints;
+    public Dictionary<string, string> slots;
+    public object trailer, deck, spade, ctis;
+    public bool noWinch;
+    /// <summary>Her driver's eyes (design frame).</summary>
+    public double[] driverEye;
+    public double deckGrip;
+}
+
+public sealed class Inertia { public double pitch, yaw, roll; }
+public sealed class Axle { public double z, halfTrack; }
+public sealed class Axles { public Axle front, rear, rear2; }
+public sealed class TrackSpec
+{
+    public double[] stations;
+    public double halfTrack, width, inertia, steerRatio, leverCurve, steerTorque, trainDrag, offRolling, walkOn, walkSteer, walkSpeed,
+        throwScrub, throwTime, wheelSeized, spread, sideMu, scrub, tear, press, brake, hand;
+}
+public sealed class WheelSpec { public double radius, width, inertia; public double? design, patch; }
+public sealed class Spring { public double stiffness, damping; }
+public sealed class Suspension { public double sideways, maxLength, minLength, bumpStiffness, bumpDamping; public double? lift; public Spring front, rear; }
+public sealed class Steering { public double maxDeg, rate; }
+public sealed class Turbo { public double gain, spoolRpm, fullRpm, rise, fall; }
+public sealed class StarterSpec { public double torque, freeRpm, fireRpm, fireTime; }
+public sealed class FirstStart { public double warmTime, missCold, coolTime; }
+public sealed class Worn { public double dragLess, fireRise, power, missCold, oilUse, smoke; }
+public sealed class OldSmoke { public double clean, haze, puff, step, lag, early, sound, coldSound, petrol, clear, loadStep, held, coldHeld, coldPuff; }
+public sealed class Ether { public double fireRpm, fireLess, torque, use, evaporate, knockAbove, wear; }
+public sealed class Drown { public double ingest, lockAt, bendRpm, bend, expel; }
+public sealed class Spark { public double lowVolts, noVolts, fires; }
+public sealed class Choke { public double coldBelow, coldFire, richSmoke, richMiss, coldEven, coldThin; }
+public sealed class Carb { public double refill, gumFill, gumMiss, gumClears; }
+public sealed class IgnitionSpec { public Spark spark; public Choke choke; public Carb carb; }
+public sealed class EngineSpec
+{
+    public double[][] torqueCurve;
+    public double idleRpm, maxRpm, droopRpm, stallRpm, inertia, friction, frictionPerRpm, stoppedDrag, seizedDrag;
+    public int cylinders;
+    public string fuel;
+    public Turbo turbo;
+    public StarterSpec starter;
+    public FirstStart firstStart;
+    public Worn worn;
+    public OldSmoke oldSmoke;
+    public Ether ether;
+    public Drown drown;
+    public IgnitionSpec ignition;
+}
+public sealed class Flat { public double health; public double[] charge; }
+public sealed class Electrics { public double[] restVolts; public double @internal, internalPower, dropOutVolts, clickPeriod, crankDrain, chargeRate, chargeRpm, chargeVolts; public Flat flat; }
+public sealed class AirSpec { public double missBase, missLoad, spell; }
+public sealed class FuelWater { public double reach, drowned, missBase, missLoad, drain, drainFuel, drainAir; }
+public sealed class Burn { public double bsfc, idleBurn, density; }
+public sealed class FuelSystem
+{
+    public double capacity, start, abandonedTank, stuckSender, line, stroke, shutLimit, fireAt, solidAt, selfPurge, dryDraw, bsfc, idleBurn;
+    public double? density;
+    public AirSpec air;
+    public FuelWater water;
+    public Burn petrol;
+}
+public sealed class CoolDesign { public double ambient, temp, refKw; }
+public sealed class CoolAir { public double ramFull, power; }
+public sealed class Labour { public double power, most; }
+public sealed class CoolLeak { public double cold, hot; }
+public sealed class CoolingSpec
+{
+    public double ambient, capacity, speedUp, shaftToCoolant, frictionToCoolant, idleHeat, worn, wornShare, oilShare, oldOilFriction, clogged, stoppedUa,
+        levelPower, boilAt, boilOff, derateTo, seizeAt, restartBelow, start;
+    public double[] thermostat, derate;
+    public CoolDesign design;
+    public CoolAir air;
+    public Labour labour;
+    public CoolLeak leak;
+}
+public sealed class OilLeak { public double standing, running; }
+public sealed class OilSpec { public double reliefBar, barAtIdle, buildTime, hotThin, lowLevel, start, starveBelow, starveHeat, scuffRate, scuffFriction; public OilLeak leak; }
+public sealed class ClutchSpec { public double capacity, takeUpTime, biteRpm, biteBand, releaseAboveIdle, throttleOn, brakeOut; }
+public sealed class Gearbox { public double[] gears; public double lowRange, axle; }
+public sealed class DiffLockSpec { public bool front; }
+public sealed class Brakes { public double front, rear, hand, seized, freeAfter; public double[] bite; }
+public sealed class TyreSpec { public double mu, slipPeak, anglePeak, lowSpeed, minSide, bristleStiffness, bristleRelax, rolling, flatDrop, flatGripLoss, flatDrag, footprint, rim, tunedWidth; }
+public sealed class Chew { public double from, rate; }
+public sealed class Puncture { public double leak, hit, soft, span, give, pull, pullFull, angle, side; public double[] hole, stony, fast; public Chew chew; }
+public sealed class Broken { public double drop, stiffer; }
+public sealed class Coils { public double sag, wearSag, damperGone, leaking, damperWear; public Broken broken; }
+public sealed class Running { public double perishedLeak, drum, drumGrip; public Puncture puncture; public Coils coils; }
+public sealed class Rub { public double[] ends; public double half, sides, length, mid, y; }
+public sealed class AxleEnd { public double inboard, tube; }
+public sealed class Body { public Rub rub; public double[][] points; public double[] posts; public double postRadius, stiffness, damping, mu, grip; public AxleEnd axleEnd; }
+public sealed class WaterSpec { public double @float, bottom, top, drag, bow, bowDepth; }
+public sealed class WinchSpec { public double[] fairlead, hookRest; public double maxCable, minCable, speed, speedRpm, pull, stiffness, damping, hookReach, efficiency; }
+public sealed class Snorkel { public double[] head; }
+public sealed class Extend { public double most, rate; }
+public sealed class Legs { public double[] at; public double reach, drop, rate, set, stiffness, damping, mu; }
+public sealed class Crane
+{
+    public double[] pivot, luffDeg;
+    public double length, slewMaxDeg, startDeg, stowDeg, slewRate, luffRate, hookDrop, hookSpeed;
+    public bool hand;
+    public Extend extend;
+    public Legs legs;
+}

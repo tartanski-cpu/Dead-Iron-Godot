@@ -1,0 +1,1764 @@
+{
+ "kind": "thane",
+ "about": "Everything the simulation knows of this kind, as the game assembles it (sim/specs.ts SPECS). Design frame: x right, y up from the ground, forward -z, origin between her axles; metres, kilograms, seconds, radians.",
+ "spec": {
+  "id": "thane",
+  "name": "Torridon Thane",
+  "dash": {
+   "revMax": 2600,
+   "revGreen": [
+    1000,
+    1900
+   ],
+   "revAmber": 2100,
+   "revRed": 2250,
+   "tempWarn": 98,
+   "oilWarn": 1,
+   "lit": 0.85,
+   "panel": 16767000,
+   "luminous": 10351000,
+   "glow": 0.7,
+   "nightBelow": 0.55,
+   "tyreBar": 3.6,
+   "inclineEase": 2.5,
+   "inclineRed": {
+    "roll": 30,
+    "pitch": 35
+   }
+  },
+  "fanRatio": 1.25,
+  "foundUnderTarp": false,
+  "leanOut": {
+   "offset": [
+    -0.25,
+    0.1,
+    -0.2
+   ],
+   "time": 0.3
+  },
+  "doorOpenDeg": 68,
+  "slots": {
+   "engine": "engine diesel tank",
+   "starter": "starter tank",
+   "charging": "charging dynamo",
+   "battery": "battery heavy",
+   "radiator": "radiator heavy",
+   "fuelPump": "fuelPump diesel",
+   "fuelFilter": "fuelFilter diesel",
+   "injection": "injection diesel heavy",
+   "gearbox": "gearbox tank",
+   "axleFront": null,
+   "axleRear": null,
+   "axleRear2": null,
+   "wheel": null,
+   "spring": null,
+   "damper": null,
+   "trackL": "track tank",
+   "trackR": "track tank"
+  },
+  "mass": 55000,
+  "com": [
+   0,
+   1.2,
+   0.15
+  ],
+  "inertia": {
+   "pitch": 284000,
+   "yaw": 314000,
+   "roll": 82000
+  },
+  "axles": {
+   "front": {
+    "z": -2.4,
+    "halfTrack": 1.36
+   },
+   "rear": {
+    "z": 2.4,
+    "halfTrack": 1.36
+   },
+   "rear2": null
+  },
+  "track": {
+   "stations": [
+    -2.4,
+    -1.44,
+    -0.48,
+    0.48,
+    1.44,
+    2.4
+   ],
+   "halfTrack": 1.36,
+   "width": 0.61,
+   "inertia": 420,
+   "steerRatio": 40,
+   "leverCurve": 2,
+   "steerTorque": 110000,
+   "trainDrag": 3000,
+   "offRolling": 4,
+   "walkOn": 3,
+   "walkSteer": 0.2,
+   "walkSpeed": 1.2,
+   "throwScrub": 0.45,
+   "throwTime": 1.5,
+   "wheelSeized": 9000,
+   "oilFrees": 0.34,
+   "spread": 2.4,
+   "sideMu": 0.62,
+   "scrub": 1.5,
+   "tear": 0.16,
+   "press": 3,
+   "brake": 60000,
+   "hand": 70000
+  },
+  "noWinch": true,
+  "spade": null,
+  "trailer": null,
+  "base": null,
+  "soft": null,
+  "kitStow": {
+   "plank": [
+    -1.72,
+    1.52,
+    1.2
+   ],
+   "shovel": [
+    1.72,
+    1.5,
+    -0.6
+   ],
+   "strap": [
+    1.74,
+    1.42,
+    1.9
+   ],
+   "rope": [
+    1.74,
+    1.42,
+    1
+   ],
+   "bag": [
+    -0.5,
+    1.62,
+    3.6
+   ],
+   "ramp": [
+    0.75,
+    1.47,
+    2.5
+   ]
+  },
+  "loadFloor": null,
+  "stores": {
+   "x": 0.85,
+   "z": [
+    1.75,
+    3.3
+   ],
+   "y": 1.475
+  },
+  "gateOpenDeg": 100,
+  "lairdTail": {
+   "doorDeg": 90,
+   "windowDeg": 80
+  },
+  "lockers": [],
+  "crane": null,
+  "deckGrip": 0.85,
+  "deckEdge": 0.3,
+  "deckFlare": 0.8,
+  "deckKerb": {
+   "kerb": 0.15,
+   "rate": 6
+  },
+  "deck": null,
+  "wheel": {
+   "radius": 0.4,
+   "width": 0.34,
+   "inertia": 12
+  },
+  "suspension": {
+   "sideways": 0.25,
+   "maxLength": 0.34,
+   "minLength": 0.08,
+   "front": {
+    "stiffness": 400000,
+    "damping": 26000
+   },
+   "rear": {
+    "stiffness": 400000,
+    "damping": 26000
+   },
+   "bumpStiffness": 4000000,
+   "bumpDamping": 100000
+  },
+  "steering": {
+   "maxDeg": 0,
+   "rate": 2.5,
+   "turns": 0.3
+  },
+  "engine": {
+   "torqueCurve": [
+    [
+     0,
+     0
+    ],
+    [
+     200,
+     600
+    ],
+    [
+     500,
+     1500
+    ],
+    [
+     900,
+     2300
+    ],
+    [
+     1400,
+     2650
+    ],
+    [
+     1800,
+     2620
+    ],
+    [
+     2100,
+     2540
+    ],
+    [
+     2300,
+     2100
+    ],
+    [
+     2500,
+     1100
+    ]
+   ],
+   "idleRpm": 600,
+   "maxRpm": 2200,
+   "droopRpm": 130,
+   "stallRpm": 90,
+   "inertia": 7,
+   "friction": 150,
+   "frictionPerRpm": 0.077,
+   "turbo": {
+    "gain": 0,
+    "spoolRpm": 900,
+    "fullRpm": 1400,
+    "rise": 0.7,
+    "fall": 1.5
+   },
+   "stoppedDrag": 320,
+   "starter": {
+    "torque": 1500,
+    "freeRpm": 240,
+    "fireRpm": 110,
+    "fireTime": 0.8
+   },
+   "cylinders": 6,
+   "firstStart": {
+    "warmTime": 6,
+    "missCold": 0.42,
+    "coolTime": 600
+   },
+   "worn": {
+    "dragLess": 0.5,
+    "fireRise": 1.6,
+    "power": 0.4,
+    "missCold": 0.5,
+    "oilUse": 0.00006,
+    "smoke": 0.45,
+    "dealt": [
+     0.55,
+     0.8
+    ]
+   },
+   "oldSmoke": {
+    "clean": 0.15,
+    "haze": 0.14,
+    "puff": 0.85,
+    "step": 0.3,
+    "lag": 0.5,
+    "early": 0.2,
+    "sound": 0.3,
+    "coldSound": 0.3,
+    "petrol": 0.25,
+    "size": [
+     0.5,
+     1.7
+    ],
+    "clear": 0.8,
+    "loadStep": 0.35,
+    "held": 0.1,
+    "coldHeld": 0.4,
+    "coldPuff": 0.5
+   },
+   "seizedDrag": 400000,
+   "ether": {
+    "fireRpm": 50,
+    "fireLess": 0.6,
+    "torque": 0.35,
+    "use": 0.06,
+    "evaporate": 0.25,
+    "knockAbove": 2.5,
+    "wear": 0.002,
+    "can": 40
+   },
+   "drown": {
+    "ingest": 0.5,
+    "lockAt": 0.12,
+    "bendRpm": 1100,
+    "bend": 0.3,
+    "expel": 0.06
+   },
+   "compressionBar": {
+    "sound": 30,
+    "fullAt": 150
+   },
+   "fuel": "diesel",
+   "ignition": {
+    "spark": {
+     "lowVolts": 20,
+     "noVolts": 15,
+     "fires": 0.35
+    },
+    "choke": {
+     "coldBelow": 0.5,
+     "coldFire": 2.4,
+     "richSmoke": 0.5,
+     "richMiss": 0.25,
+     "coldEven": 0.3,
+     "coldThin": 1.5
+    },
+    "carb": {
+     "refill": 0.3,
+     "gumFill": 0.25,
+     "gumMiss": 0.75,
+     "gumClears": 1800
+    },
+    "points": {
+     "clean": 0.3
+    },
+    "dealt": {
+     "points": [
+      0.85,
+      1
+     ],
+     "cap": [
+      0.55,
+      0.85
+     ],
+     "fouled": [
+      1,
+      1
+     ],
+     "gummed": [
+      0.7,
+      1
+     ]
+    }
+   }
+  },
+  "electrics": {
+   "restVolts": [
+    21,
+    25.4
+   ],
+   "internal": 0.15,
+   "internalPower": 1.5,
+   "dropOutVolts": 9,
+   "clickPeriod": 0.42,
+   "crankDrain": 0.004,
+   "chargeRate": 0.004,
+   "chargeRpm": 650,
+   "chargeVolts": 27.6,
+   "flat": {
+    "health": 0.22,
+    "charge": [
+     0.06,
+     0.3
+    ]
+   }
+  },
+  "fuelSystem": {
+   "capacity": 950,
+   "start": 60,
+   "abandonedTank": 22,
+   "stuckSender": 0.3,
+   "line": 0.4,
+   "stroke": 0.03,
+   "shutLimit": 0.4,
+   "fireAt": 0.5,
+   "solidAt": 0.95,
+   "selfPurge": 0.02,
+   "air": {
+    "missBase": 0.8,
+    "missLoad": 3.5,
+    "spell": 40
+   },
+   "dryDraw": 0.08,
+   "bsfc": 0.25,
+   "idleBurn": 1.2,
+   "density": 0.84,
+   "petrol": {
+    "bsfc": 0.32,
+    "idleBurn": 1.6,
+    "density": 0.74
+   },
+   "stopWork": {
+    "oiled": 0.13,
+    "dry": 0.004
+   },
+   "water": {
+    "reach": 0.45,
+    "drowned": 0.85,
+    "missBase": 1.2,
+    "missLoad": 4,
+    "drain": 0.12,
+    "drainFuel": 0.03,
+    "drainAir": 0.012,
+    "dealt": [
+     0.72,
+     1
+    ]
+   }
+  },
+  "cooling": {
+   "ambient": 12,
+   "capacity": 380000,
+   "speedUp": 4,
+   "shaftToCoolant": 0.77,
+   "frictionToCoolant": 0.33,
+   "idleHeat": 2500,
+   "design": {
+    "ambient": 30,
+    "temp": 100,
+    "refKw": 110
+   },
+   "air": {
+    "ramFull": 14,
+    "power": 0.7
+   },
+   "labour": {
+    "power": 0.6,
+    "most": 2
+   },
+   "worn": 0.35,
+   "wornShare": 0.15,
+   "oilShare": 0.15,
+   "oldOilFriction": 0.25,
+   "clogged": 0.22,
+   "stoppedUa": 60,
+   "thermostat": [
+    78,
+    88
+   ],
+   "levelPower": 1.5,
+   "boilAt": 106,
+   "boilOff": 0.004,
+   "derate": [
+    108,
+    122
+   ],
+   "derateTo": 0.4,
+   "seizeAt": 122,
+   "restartBelow": 100,
+   "start": 0.45,
+   "leak": {
+    "cold": 0.0005,
+    "hot": 0.0025,
+    "dealt": [
+     0.5,
+     1
+    ]
+   }
+  },
+  "oil": {
+   "reliefBar": 4.5,
+   "barAtIdle": 2.2,
+   "buildTime": 1.8,
+   "hotThin": 0.3,
+   "lowLevel": 0.3,
+   "start": 0.55,
+   "starveBelow": 0.35,
+   "starveHeat": 70000,
+   "scuffRate": 0.011,
+   "scuffFriction": 1.5,
+   "leak": {
+    "standing": 0.0003,
+    "running": 0.004
+   }
+  },
+  "clutch": {
+   "capacity": 4200,
+   "takeUpTime": 0.8,
+   "biteRpm": 420,
+   "biteBand": 260,
+   "releaseAboveIdle": 130,
+   "throttleOn": 0.05,
+   "brakeOut": 0.25
+  },
+  "gearbox": {
+   "gears": [
+    -8,
+    0,
+    8.64,
+    5.61,
+    3.64,
+    2.37,
+    1.54,
+    1
+   ],
+   "lowRange": 1,
+   "axle": 6.6
+  },
+  "bonnetFold": true,
+  "bonnetFoldAngle": 1.75,
+  "diffLock": {
+   "front": false
+  },
+  "brakes": {
+   "front": 60000,
+   "rear": 60000,
+   "hand": 70000,
+   "seized": 30000,
+   "freeAfter": 14,
+   "slack": [
+    0.85,
+    1
+   ],
+   "adjust": 0.25,
+   "bite": [
+    0.2,
+    0.7
+   ]
+  },
+  "surfaces": [
+   {
+    "grip": 1,
+    "side": 0.85,
+    "angle": 1,
+    "slide": 0.72
+   },
+   {
+    "grip": 1,
+    "side": 0.78,
+    "angle": 1.35,
+    "slide": 0.72
+   },
+   {
+    "grip": 1.1,
+    "side": 1,
+    "angle": 1,
+    "slide": 0.86
+   },
+   {
+    "grip": 1,
+    "side": 0.9,
+    "angle": 1.2,
+    "slide": 0.78
+   }
+  ],
+  "slideFrom": 2.5,
+  "slideSpeed": [
+   3,
+   6
+  ],
+  "tyre": {
+   "mu": 0.75,
+   "slipPeak": 0.12,
+   "anglePeak": 0.14,
+   "lowSpeed": 1,
+   "minSide": 0.3,
+   "bristleStiffness": 6000000,
+   "bristleRelax": 0.06,
+   "rolling": 0.03,
+   "flatDrop": 0.15,
+   "flatGripLoss": 0.4,
+   "flatDrag": 6,
+   "footprint": 1.1,
+   "rim": 0.2,
+   "tunedWidth": 0.36
+  },
+  "running": {
+   "perishedLeak": 0.006,
+   "puncture": {
+    "leak": 0.035,
+    "hit": 3.2,
+    "soft": 0.3,
+    "span": 1.6,
+    "hole": [
+     0.15,
+     1
+    ],
+    "stony": [
+     0.2,
+     1,
+     0.5,
+     0.75
+    ],
+    "give": 0.1,
+    "pull": 0.025,
+    "pullFull": 4,
+    "angle": 1.2,
+    "side": 0.55,
+    "fast": [
+     6,
+     16
+    ],
+    "chew": {
+     "from": 4,
+     "rate": 0.0012
+    }
+   },
+   "drum": 0.42,
+   "drumGrip": 0.5,
+   "jam": {
+    "oiled": 0.22,
+    "dry": 0.02
+   },
+   "jack": {
+    "lift": 0.08,
+    "lower": 0.12,
+    "most": 0.32,
+    "under": 0.2,
+    "stiffness": 120,
+    "damping": 12,
+    "foot": 0.06,
+    "perMetre": 0.6,
+    "pullOut": 0.25,
+    "pumpFrom": 0.06,
+    "gripWithin": 0.2
+   },
+   "dealt": {
+    "perished": [
+     0.6,
+     1
+    ]
+   },
+   "coils": {
+    "sag": 0.06,
+    "wearSag": 0.01,
+    "broken": {
+     "drop": 0.08,
+     "stiffer": 1.3
+    },
+    "damperGone": 0.12,
+    "leaking": 0.85,
+    "damperWear": 0.2,
+    "dealt": {
+     "sagged": [
+      0.6,
+      1
+     ],
+     "leaking": [
+      0.7,
+      1
+     ]
+    }
+   }
+  },
+  "mud": {
+   "muLoss": 0.52,
+   "loose": "",
+   "slipPeakSoft": 0.45,
+   "anglePeakSoft": 0.35,
+   "staticSink": 0.15,
+   "maxSink": 0.42,
+   "digRate": 0.03,
+   "digFrom": 0.15,
+   "recoverLength": 1.6,
+   "dragSoft": 0.1,
+   "dragSink": 0.45,
+   "dragSpeed": 0.15,
+   "churnSoft": 0.1,
+   "churnSink": 0.15,
+   "turf": {
+    "press": 0.012,
+    "tear": 0.07,
+    "rate": 0.012,
+    "soil": {
+     "rate": [
+      0.006,
+      0.022
+     ],
+     "spinFrom": 0.15,
+     "spinMost": 3,
+     "wet": 0.5,
+     "mud": [
+      0.5,
+      0.65
+     ],
+     "deep": [
+      0.88,
+      1
+     ],
+     "wall": 0.5,
+     "wallMost": 2.5
+    }
+   }
+  },
+  "body": {
+   "rub": {
+    "ends": [
+     -3.75,
+     3.7
+    ],
+    "half": 1.6,
+    "sides": 1.76,
+    "length": 3.3,
+    "mid": 0,
+    "y": 1
+   },
+   "posts": [
+    -2.6,
+    -0.9,
+    0.9,
+    2.6
+   ],
+   "postRadius": 1.75,
+   "footVR": [
+    -1.5,
+    0.3,
+    2.2
+   ],
+   "footEngine": {
+    "z": [
+     1.6,
+     2.4,
+     3.1
+    ],
+    "r": 0.6
+   },
+   "footRadius": 1.7,
+   "points": [
+    [
+     -1.6,
+     0.9,
+     -3.75
+    ],
+    [
+     1.6,
+     0.9,
+     -3.75
+    ],
+    [
+     -1.6,
+     0.9,
+     3.7
+    ],
+    [
+     1.6,
+     0.9,
+     3.7
+    ],
+    [
+     -1,
+     2.9,
+     -0.9
+    ],
+    [
+     1,
+     2.9,
+     -0.9
+    ],
+    [
+     -1,
+     2.9,
+     1.2
+    ],
+    [
+     1,
+     2.9,
+     1.2
+    ],
+    [
+     -1.7,
+     1.7,
+     -3.2
+    ],
+    [
+     1.7,
+     1.7,
+     -3.2
+    ],
+    [
+     -1.7,
+     1.7,
+     3.5
+    ],
+    [
+     1.7,
+     1.7,
+     3.5
+    ],
+    [
+     -0.9,
+     0.5,
+     -2.2
+    ],
+    [
+     0.9,
+     0.5,
+     -2.2
+    ],
+    [
+     0,
+     0.5,
+     0
+    ],
+    [
+     -0.9,
+     0.5,
+     2.4
+    ],
+    [
+     0.9,
+     0.5,
+     2.4
+    ]
+   ],
+   "stiffness": 4000000,
+   "damping": 400000,
+   "mu": 0.5,
+   "grip": 150,
+   "axleEnd": {
+    "inboard": 0.35,
+    "tube": 0.08
+   }
+  },
+  "water": {
+   "float": 0.45,
+   "bottom": 0.45,
+   "top": 1.95,
+   "drag": 2600,
+   "bow": 0.04,
+   "bowDepth": 1
+  },
+  "drag": 7,
+  "towPoints": {
+   "front": [
+    0,
+    0.95,
+    -3.82
+   ],
+   "frontLeft": [
+    -0.84,
+    0.8,
+    -3.44
+   ],
+   "rear": [
+    0,
+    0.95,
+    3.72
+   ],
+   "left": [
+    -1.7,
+    1.3,
+    0.3
+   ],
+   "right": [
+    1.7,
+    1.3,
+    0.3
+   ],
+   "roofLeft": [
+    -1.2,
+    2.85,
+    0.4
+   ],
+   "roofRight": [
+    1.2,
+    2.85,
+    0.4
+   ]
+  },
+  "winch": {
+   "fairlead": [
+    0,
+    1,
+    -3.8
+   ],
+   "hookRest": [
+    0,
+    1,
+    -3.85
+   ],
+   "maxCable": 45,
+   "minCable": 0.8,
+   "speed": 0.22,
+   "speedRpm": 1000,
+   "pull": 80000,
+   "stiffness": 500000,
+   "damping": 60000,
+   "hookReach": 0.9,
+   "efficiency": 0.6
+  },
+  "driverEye": [
+   0,
+   1.98,
+   -2.35
+  ],
+  "exhaust": [
+   0.6,
+   1.3,
+   3.84
+  ],
+  "stackCap": null,
+  "snorkel": null,
+  "workLights": null,
+  "kitFlat": false,
+  "shovelFlat": true,
+  "cabTilt": null,
+  "ctis": null,
+  "exit": [
+   -2.5,
+   0,
+   -2.3
+  ],
+  "passengerEye": [
+   0.55,
+   3.15,
+   0.35
+  ],
+  "exitPassenger": [
+   2.5,
+   0,
+   0.3
+  ],
+  "boardReach": 4.2,
+  "doors": {
+   "driver": [
+    -1.9,
+    0,
+    -2.3
+   ],
+   "passenger": [
+    1.9,
+    0,
+    0.3
+   ]
+  },
+  "ride": {
+   "vrCoupling": 0,
+   "desktopCoupling": 0,
+   "body": {
+    "leanDeg": 3,
+    "heaveM": 0.03,
+    "tau": 0.12,
+    "jumpM": 1
+   },
+   "heaveReference": 4,
+   "desktopRigidTime": 0.4
+  },
+  "shake": {
+   "idle": 0.0016,
+   "load": 0.0018,
+   "miss": 0.006,
+   "crank": 0.003,
+   "fadeRpm": 1500,
+   "settleTime": 40,
+   "warmShare": 0
+  },
+  "haptics": {
+   "idle": 0.04,
+   "load": 0.25,
+   "slip": 0.5
+  }
+ },
+ "works": {
+  "cab": {
+   "incline": {
+    "x": 0.32,
+    "u": 0.13,
+    "radius": 0.03,
+    "step": 0.08
+   },
+   "cb": {
+    "at": [
+     0.62,
+     1.7,
+     -2.35
+    ],
+    "tilt": -1,
+    "yaw": -1.5708
+   },
+   "steering": {
+    "centre": [
+     0,
+     1.6,
+     -2.74
+    ],
+    "tilt": -0.96,
+    "radius": 0.17
+   },
+   "steerLevers": {
+    "pivot": [
+     0.17,
+     1.2,
+     -2.8
+    ],
+    "length": 0.42
+   },
+   "dash": {
+    "y": 1.63,
+    "z": -3,
+    "tilt": -0.5
+   },
+   "gear": {
+    "pivot": [
+     0.31,
+     1.3,
+     -2.52
+    ],
+    "length": 0.36,
+    "planeAngle": 0.13,
+    "depthAngle": 0.19
+   },
+   "range": {
+    "pivot": [
+     0.6,
+     1.2,
+     -2.3
+    ],
+    "length": 0.2
+   },
+   "fourWD": {
+    "pivot": [
+     0.7,
+     1.2,
+     -2.3
+    ],
+    "length": 0.2
+   },
+   "diffLock": {
+    "pivot": [
+     0.8,
+     1.2,
+     -2.3
+    ],
+    "length": 0.2
+   },
+   "handbrake": {
+    "pivot": [
+     -0.33,
+     1.34,
+     -2.42
+    ],
+    "length": 0.3
+   },
+   "handbrakePlate": 0,
+   "handThrottle": {
+    "pivot": [
+     -0.34,
+     1.47,
+     -2.8
+    ],
+    "length": 0.12
+   },
+   "winch": {
+    "pivot": [
+     0.9,
+     1.2,
+     -2.3
+    ],
+    "length": 0.13
+   },
+   "master": {
+    "x": -0.57,
+    "u": 0.045
+   },
+   "starter": {
+    "x": -0.57,
+    "u": -0.07
+   },
+   "stop": {
+    "x": -0.45,
+    "u": -0.07
+   },
+   "lamps": {
+    "x": 0.585,
+    "u": -0.075
+   },
+   "gauges": {
+    "x": [
+     0.27,
+     0.36,
+     0.45,
+     0.54
+    ],
+    "u": 0.02,
+    "radius": 0.038,
+    "rev": {
+     "x": -0.32,
+     "u": 0.025,
+     "radius": 0.058
+    },
+    "lampU": 0.085,
+    "lampRadius": 0.012
+   },
+   "gearPlate": {
+    "x": 0.4,
+    "u": -0.07
+   },
+   "lettering": 0.72,
+   "readout": [
+    -0.2,
+    1.84,
+    -3.06
+   ],
+   "map": [
+    0.62,
+    1.82,
+    -2.95
+   ],
+   "compass": {
+    "at": [
+     -0.1,
+     1.88,
+     -2.86
+    ],
+    "stand": true
+   }
+  },
+  "engine": {
+   "fan": [
+    -0.72,
+    1.26,
+    3.3
+   ],
+   "fanRadius": 0.12,
+   "radiatorCap": [
+    0.7,
+    1.4,
+    3.1
+   ],
+   "oilFiller": [
+    0.2,
+    1.32,
+    1.9
+   ],
+   "dipstick": [
+    -0.34,
+    1.33,
+    3.08
+   ],
+   "primer": [
+    -0.66,
+    1.24,
+    2.55
+   ],
+   "stop": [
+    -0.6,
+    1.3,
+    2.92
+   ],
+   "bleedScrew": [
+    -0.68,
+    1.36,
+    2.15
+   ],
+   "bowl": [
+    -0.68,
+    1.17,
+    2.15
+   ],
+   "radiatorFoot": [
+    0.7,
+    0.48,
+    3.3
+   ],
+   "intake": [
+    -0.22,
+    1.33,
+    1.66
+   ],
+   "injectors": [
+    [
+     0,
+     1.335,
+     1.95
+    ],
+    [
+     0,
+     1.335,
+     2.13
+    ],
+    [
+     0,
+     1.335,
+     2.31
+    ],
+    [
+     0,
+     1.335,
+     2.49
+    ],
+    [
+     0,
+     1.335,
+     2.67
+    ],
+    [
+     0,
+     1.335,
+     2.85
+    ]
+   ]
+  },
+  "filler": [
+   -1.38,
+   1.455,
+   2.4
+  ],
+  "locker": {
+   "x0": 1.34,
+   "x1": 1.72,
+   "y0": 1.19,
+   "y1": 1.55,
+   "z0": -1.4,
+   "z1": -0.8,
+   "lid": 0.36
+  },
+  "wheel": {
+   "rim": 0.3,
+   "style": "heavy",
+   "colour": 7041600,
+   "bars": 0
+  },
+  "spring": {
+   "x": 1,
+   "eyeY": 1,
+   "half": 0.5,
+   "camber": 0.1,
+   "pack": 0.1,
+   "seat": 0.1,
+   "leaves": 1
+  },
+  "axle": {
+   "diffX": 0,
+   "diff": 0.1,
+   "tube": 0.05,
+   "drum": 0.2,
+   "pinionY": 0,
+   "pinionOut": 0.2
+  },
+  "transfer": {
+   "front": [
+    0.1,
+    1.1,
+    3.5
+   ],
+   "rear": [
+    0,
+    1,
+    3.3
+   ]
+  },
+  "wing": {
+   "front": 9,
+   "rear": 9
+  },
+  "lamp": [
+   0,
+   1.42,
+   -3.5
+  ],
+  "lenses": [
+   [
+    0.8,
+    1.44,
+    -3.42
+   ],
+   [
+    -0.8,
+    1.44,
+    -3.42
+   ]
+  ],
+  "lensRadius": 0.085
+ },
+ "places": [
+  {
+   "id": "lid",
+   "label": "Engine deck lid",
+   "fixing": "bolts",
+   "drawn": "lid",
+   "bolts": [
+    [
+     -0.6,
+     1.455,
+     1.6
+    ],
+    [
+     0.6,
+     1.455,
+     1.6
+    ]
+   ],
+   "grip": [
+    0,
+    1.46,
+    3.3
+   ],
+   "mass": 60
+  },
+  {
+   "id": "guardL",
+   "label": "Left front mudguard",
+   "fixing": "bolts",
+   "drawn": "body",
+   "bolts": [
+    [
+     -1.2,
+     1.155,
+     -3
+    ],
+    [
+     -1.6,
+     1.155,
+     -3
+    ]
+   ],
+   "grip": [
+    -1.4,
+    1.16,
+    -3.4
+   ],
+   "mass": 18
+  },
+  {
+   "id": "guardR",
+   "label": "Right front mudguard",
+   "fixing": "bolts",
+   "drawn": "body",
+   "bolts": [
+    [
+     1.2,
+     1.155,
+     -3
+    ],
+    [
+     1.6,
+     1.155,
+     -3
+    ]
+   ],
+   "grip": [
+    1.4,
+    1.16,
+    -3.4
+   ],
+   "mass": 18
+  },
+  {
+   "id": "skirtL",
+   "label": "Left skirt plate",
+   "fixing": "bolts",
+   "drawn": "body",
+   "bolts": [
+    [
+     -1.75,
+     1.08,
+     -2.6
+    ],
+    [
+     -1.75,
+     1.08,
+     0.2
+    ],
+    [
+     -1.75,
+     1.08,
+     3
+    ]
+   ],
+   "grip": [
+    -1.75,
+    0.9,
+    0.2
+   ],
+   "mass": 70
+  },
+  {
+   "id": "skirtR",
+   "label": "Right skirt plate",
+   "fixing": "bolts",
+   "drawn": "body",
+   "bolts": [
+    [
+     1.75,
+     1.08,
+     -2.6
+    ],
+    [
+     1.75,
+     1.08,
+     0.2
+    ],
+    [
+     1.75,
+     1.08,
+     3
+    ]
+   ],
+   "grip": [
+    1.75,
+    0.9,
+    0.2
+   ],
+   "mass": 70
+  },
+  {
+   "id": "binL",
+   "label": "Left stowage bin",
+   "fixing": "bolts",
+   "drawn": "body",
+   "bolts": [
+    [
+     -1.62,
+     1.62,
+     -0.4
+    ],
+    [
+     -1.62,
+     1.62,
+     0.6
+    ]
+   ],
+   "grip": [
+    -1.62,
+    1.78,
+    0.1
+   ],
+   "mass": 25
+  },
+  {
+   "id": "binR",
+   "label": "Right stowage bin",
+   "fixing": "bolts",
+   "drawn": "body",
+   "bolts": [
+    [
+     1.62,
+     1.62,
+     -0.4
+    ],
+    [
+     1.62,
+     1.62,
+     0.6
+    ]
+   ],
+   "grip": [
+    1.62,
+    1.78,
+    0.1
+   ],
+   "mass": 25
+  },
+  {
+   "id": "lampL",
+   "label": "Left headlamp",
+   "fixing": "screws",
+   "drawn": "body",
+   "bolts": [
+    [
+     -0.8,
+     1.55,
+     -3.36
+    ],
+    [
+     -0.91,
+     1.44,
+     -3.36
+    ]
+   ],
+   "grip": [
+    -0.8,
+    1.44,
+    -3.42
+   ],
+   "mass": 5
+  },
+  {
+   "id": "lampR",
+   "label": "Right headlamp",
+   "fixing": "screws",
+   "drawn": "body",
+   "bolts": [
+    [
+     0.8,
+     1.55,
+     -3.36
+    ],
+    [
+     0.91,
+     1.44,
+     -3.36
+    ]
+   ],
+   "grip": [
+    0.8,
+    1.44,
+    -3.42
+   ],
+   "mass": 5
+  },
+  {
+   "id": "radiator",
+   "label": "Radiator",
+   "fixing": "bolts",
+   "bolts": [
+    [
+     0.54,
+     1.36,
+     2.24
+    ],
+    [
+     0.88,
+     1.36,
+     2.24
+    ],
+    [
+     0.54,
+     1.36,
+     3.26
+    ],
+    [
+     0.88,
+     1.36,
+     3.26
+    ]
+   ],
+   "grip": [
+    0.71,
+    1.36,
+    2.75
+   ],
+   "open": true,
+   "drawn": "body",
+   "mass": 34
+  },
+  {
+   "id": "starter",
+   "label": "Starter motor",
+   "fixing": "bolts",
+   "bolts": [
+    [
+     0.31243,
+     1.2424,
+     3.345
+    ],
+    [
+     0.31243,
+     1.1576,
+     3.345
+    ]
+   ],
+   "grip": [
+    0.27,
+    1.2,
+    3.22
+   ],
+   "open": true,
+   "drawn": "body",
+   "mass": 42
+  }
+ ],
+ "slots": [
+  {
+   "id": "engine",
+   "family": "engine",
+   "tags": [
+    "diesel",
+    "tank"
+   ]
+  },
+  {
+   "id": "starter",
+   "family": "starter",
+   "tags": [
+    "tank"
+   ]
+  },
+  {
+   "id": "charging",
+   "family": "charging",
+   "tags": [
+    "dynamo"
+   ]
+  },
+  {
+   "id": "battery",
+   "family": "battery",
+   "tags": [
+    "heavy"
+   ]
+  },
+  {
+   "id": "radiator",
+   "family": "radiator",
+   "tags": [
+    "heavy"
+   ]
+  },
+  {
+   "id": "fuelPump",
+   "family": "fuelPump",
+   "tags": [
+    "diesel"
+   ]
+  },
+  {
+   "id": "fuelFilter",
+   "family": "fuelFilter",
+   "tags": [
+    "diesel"
+   ]
+  },
+  {
+   "id": "injection",
+   "family": "injection",
+   "tags": [
+    "diesel",
+    "heavy"
+   ]
+  },
+  {
+   "id": "gearbox",
+   "family": "gearbox",
+   "tags": [
+    "tank"
+   ]
+  },
+  {
+   "id": "trackL",
+   "family": "track",
+   "tags": [
+    "tank"
+   ]
+  },
+  {
+   "id": "trackR",
+   "family": "track",
+   "tags": [
+    "tank"
+   ]
+  }
+ ],
+ "damageSkin": null,
+ "fromDrawing": {
+  "lid": {
+   "lying": {
+    "x0": -0.99,
+    "x1": 0.99,
+    "z0": -1.74,
+    "z1": 0.14
+   },
+   "height": 0.075,
+   "cells": 4812
+  },
+  "guardL": {
+   "lying": {
+    "x0": -0.32,
+    "x1": 0.36,
+    "z0": -0.26,
+    "z1": 0.5
+   },
+   "height": 0.175,
+   "cells": 504
+  },
+  "guardR": {
+   "lying": {
+    "x0": -0.36,
+    "x1": 0.32,
+    "z0": -0.26,
+    "z1": 0.5
+   },
+   "height": 0.175,
+   "cells": 504
+  },
+  "skirtL": {
+   "lying": {
+    "x0": -0.24,
+    "x1": 0.28,
+    "z0": -3.05,
+    "z1": 3.1
+   },
+   "height": 0.03,
+   "cells": 4340
+  },
+  "skirtR": {
+   "lying": {
+    "x0": -0.24,
+    "x1": 0.28,
+    "z0": -3.05,
+    "z1": 3.1
+   },
+   "height": 0.03,
+   "cells": 2170
+  },
+  "binL": {
+   "lying": {
+    "x0": -0.145,
+    "x1": 0.23,
+    "z0": -0.62,
+    "z1": 0.62
+   },
+   "height": 0.34,
+   "cells": 1463
+  },
+  "binR": {
+   "lying": {
+    "x0": -0.145,
+    "x1": 0.23,
+    "z0": -0.62,
+    "z1": 0.62
+   },
+   "height": 0.34,
+   "cells": 1527
+  },
+  "lampL": {
+   "lying": {
+    "x0": -0.10462,
+    "x1": 0.10462,
+    "z0": -0.14435,
+    "z1": 0.11
+   },
+   "height": 0.12,
+   "cells": 0
+  },
+  "lampR": {
+   "lying": {
+    "x0": -0.10462,
+    "x1": 0.10462,
+    "z0": -0.14435,
+    "z1": 0.11
+   },
+   "height": 0.12,
+   "cells": 0
+  },
+  "radiator": {
+   "lying": {
+    "x0": -0.21,
+    "x1": 0.21,
+    "z0": -0.57,
+    "z1": 0.57
+   },
+   "height": 0.235,
+   "cells": 0
+  },
+  "starter": {
+   "lying": {
+    "x0": -0.06,
+    "x1": 0.06,
+    "z0": -0.15,
+    "z1": 0.15
+   },
+   "height": 0.12,
+   "cells": 0
+  }
+ }
+}
