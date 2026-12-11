@@ -101,6 +101,31 @@ trail by herself, for pictures. `--handcheck` works her controls with made-up he
 logs what she did; `--deskcheck` does the same with made-up mouse clicks and drags;
 `--seatlook=yawDeg,pitchDeg` points the desktop's look from the seat, for pictures.
 
+### Every truck's extras: dials, lamps, a tipping cab, a crane (`scripts/TruckParts.cs`, `Dials.cs`, `CabLamp.cs`)
+
+The exporter (`tools/export/truck.cjs <kind>`, with `tools/export/extras.cjs`) writes, beside her
+controls, an `extras` block in `data/<kind>.controls.json`, and names the moving pieces in the
+model by kind-free prefixes, each in its own frame: needles `ndl<i>`, the inclinometer's `inc<i>`,
+controls the old list missed `xct<i>` (cab) and `xou<i>` (outside), a tipping cab `cab_`, a crane's
+turntable `crn`, jib `jib`, inner boom `jbi`, its cable `jbc`, ram `jbr`, legs `lgb<s>`/`lgr<s>`,
+and the hook `hok`. Nothing in the Godot code names a kind: a truck with a crane in her data gets
+one.
+
+- `TruckParts` hangs them: the cab tips about its hinge at the pump's pace (`cabTilt` in her
+  spec; anything in the cab rides with it, and she can't be boarded tipped), the crane slews,
+  luffs and telescopes from `TruckState.jib`, the ram follows the jib, the legs run out and down,
+  the hook hangs on its cable from the fairlead. Parked trucks are drawn with the crane stowed as
+  a new one starts (`stowDeg`, `startDeg`).
+- `Dials` works the needles from `sim/Gauges.cs` (a port of the web `gauges.ts`), the two
+  inclinometer dials, and the warning lamps (one mesh, redrawn only when one changes).
+- `CabLamp`: the courtesy lamp's lens is a push switch (intent `dome`), lit with the master switch
+  on; one small light, no shadows, off when dark.
+- In the sim: intents `cabTilt`, `jibLeft/Right/Up/Down/Out/In`, `legsOut/In`, `hoistIn/Out`,
+  `ctis`, `dome`; central tyre inflation is stepped in `Systems.cs`. Goldens `crane-drover`
+  and `ctis-drover` check them against the web game.
+- `--truck=drover --fault=none --cranecheck` works her crane box and cab tilt with made-up desktop
+  and VR hands and logs it.
+
 ## Cost
 
 The model: 0.3 ms a tick on the desktop (software rendering's machine); one truck.
