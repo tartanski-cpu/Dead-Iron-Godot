@@ -38,7 +38,7 @@ vec3 water_shade(vec3 base, vec3 n, vec3 V, float foam) {
 float foam_cover(sampler2D t, vec2 p, float amount) {
 	float lace = texture(t, p).b;
 	float clump = texture(t, p * 0.29 + 0.17).a;
-	float n = lace * 0.2 + clump * 0.9;
+	float n = lace * 0.5 + clump * 0.7;
 	float th = 1.25 - amount * 1.5;
 	return smoothstep(th, th + 0.25, n);
 }

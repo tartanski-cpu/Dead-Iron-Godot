@@ -63,6 +63,9 @@ no mist puffs (the PC's billows need sorting each frame), two bow waves at once 
   about 8 km/h), the wave stands further off her and rounds her corners.
 - The foam behind her read as "spiders' webs" (the web game's foam is the walls between bubbles):
   her wake is now long streaks (above), and the foam patches are soft clumps.
+- His second look: the softened bow wave lost what he liked most on the PC. The bow wave is back
+  exactly as the web game's PC one (shape, crest, foam from 0.12 m); the streak wake is kept.
+  It is small at walking pace and big and white from about 15 km/h.
 
 ## Not yet
 

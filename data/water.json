@@ -16,7 +16,7 @@
     "drops": { "count": 500, "size": [0.025, 0.08], "streak": 0.035, "more": 1.2, "opacity": 0.85, "ring": 0.5 },
     "foam": { "count": 400, "life": 4.5, "size": [0.2, 0.8], "ringLife": 1.2, "ringSize": 0.9, "perDrop": 0.012 },
     "wake": { "from": 0.7, "full": 3.0, "life": 7, "step": 0.4, "most": 90, "lap": 0.6 },
-    "bow": { "most": 1.3, "ease": 0.35, "grid": [33, 10], "back": 0.6, "spread": 0.354, "foamFrom": 0.2, "waves": 2 }
+    "bow": { "most": 1.3, "ease": 0.35, "grid": [33, 10], "back": 0.6, "spread": 0.354, "foamFrom": 0.12, "waves": 2 }
   },
   "_splash": "Water thrown and pushed by a truck (the web's CONFIG.splash and splash.pc, lighter for the Quest: `drops.more` 1.2 of the light tier's drops where the PC throws 2.2, no mist, two bow waves at once): drops `rate` a second per m of depth per m/s, living `life` s; a wheel running in faster than `plunge.speed` m/s throws `plunge.drops` at once. Drops are lit streaks `size` m across; foam patches live `life` s, spreading between `size` m; her wake is long streaks behind her (a mark every `step` m, at most `most`, living `life` s): two arms off her rear corners spreading in a V and the churned water between, white by her speed through the water when laid, none below `from` m/s, full at `full`; standing she laps rings at `lap` a second; her bow wave stands as the model's own height (bow x speed squared), at most `most` m, eased over `ease` s, white from `foamFrom` m."
 }

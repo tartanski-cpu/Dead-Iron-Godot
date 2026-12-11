@@ -60,7 +60,7 @@ public partial class Drive : Node3D
     public bool Side;
     /// <summary>--chase=front: the view from ahead of her right front, looking back at her (her bow wave).</summary>
     public bool Front;
-    /// <summary>--autospeed=m/s: how fast the hands-off drive goes (over 3: third gear, low range).</summary>
+    /// <summary>--autospeed=m/s: how fast the hands-off drive goes (over 3: third gear, low range; over 4.5: second, high range).</summary>
     public double AutoSpeed = 2.2;
     DeformPatch _patch;
     /// <summary>Places the hands-off drive goes through on its way (the test bogs beside the trail), in order.</summary>
@@ -439,7 +439,7 @@ public partial class Drive : Node3D
         if (!_seated) { Board(); Say("master", 1); Say("starter", 1); return; }
         if (s > 2.5 && _t.starter) Say("starter", 0);
         if (s < 4) return;
-        if (_t.handbrake) { Say("range", 0); Say("fourWD", 1); Say("handbrake", 0); Say("gear", AutoSpeed > 3 ? 3 : 2); }
+        if (_t.handbrake) { if (AutoSpeed <= 4.5) Say("range", 0); Say("fourWD", 1); Say("handbrake", 0); Say("gear", AutoSpeed > 3 && AutoSpeed <= 4.5 ? 3 : 2); }
         var pos = W(_t.pos);
         float best = float.MaxValue;
         for (int i = Math.Max(0, _routeAt - 5); i < Math.Min(_c.Route.Count, _routeAt + 40); i++)
@@ -461,7 +461,7 @@ public partial class Drive : Node3D
         double ang = Math.Atan2(f.X * to.Z - f.Z * to.X, f.X * to.X + f.Z * to.Z);
         double steer = Math.Clamp(ang * 1.6, -1, 1);
         if (Math.Abs(steer - _t.steer) > 0.01) Say("steer", steer);
-        double throttle = Math.Abs(_t.speed) < AutoSpeed ? 0.6 : 0.25;
+        double throttle = Math.Abs(_t.speed) < AutoSpeed ? (AutoSpeed > 4.5 ? 1 : 0.6) : 0.25;
         if (Math.Abs(throttle - _t.throttle) > 0.01) Say("throttle", throttle);
     }
 

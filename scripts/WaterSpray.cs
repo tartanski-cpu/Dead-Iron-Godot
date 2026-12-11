@@ -332,9 +332,9 @@ public partial class WaterSpray : Node3D
         var right = new Vector3(-outv.Z, 0, outv.X);
         double H = w.h;
         // The water piled against a flat end stands off it a little, rounded at her corners.
-        double bulge = 0.3 + 0.6 * H;
+        double bulge = 0.12 + 0.25 * H;
         double back = bowBack * length;
-        double arc = Math.PI / 2 * (half + bulge) * 0.7;
+        double arc = Math.PI / 2 * (half + bulge) * 0.5;
         double total = back + arc;
         double t = _clock;
         for (int i = 0; i < bowNu; i++)
@@ -348,7 +348,7 @@ public partial class WaterSpray : Node3D
             {
                 double phi = p / arc * (Math.PI / 2);
                 at = end + outv * (float)(bulge * Math.Cos(phi)) + right * (float)(s * half * Math.Sin(phi));
-                n = (outv * (float)Math.Cos(phi) + right * (float)(s * Math.Sin(phi))).Normalized();
+                n = (outv * (float)(Math.Cos(phi) / bulge) + right * (float)(s * Math.Sin(phi) / half)).Normalized();
             }
             else
             {
@@ -374,7 +374,7 @@ public partial class WaterSpray : Node3D
                 double heap = Math.Exp(-Math.Pow(d / (crest + 0.3 * width), 2));
                 double hump = Math.Exp(-Math.Pow((d - crest) / width, 2));
                 double trough = Math.Exp(-Math.Pow((d - crest - 1.6 * width) / (0.7 * width), 2));
-                double y = H * fade * wob * (0.35 * heap + 0.6 * hump - 0.14 * trough);
+                double y = H * fade * wob * (0.55 * heap + 0.6 * hump - 0.14 * trough);
                 int k = i * bowNr + j;
                 // (Its inner edge a little inside her, so no gap shows at her side.)
                 float x = at.X + n.X * (float)(d - 0.04), z = at.Z + n.Z * (float)(d - 0.04);
@@ -382,8 +382,7 @@ public partial class WaterSpray : Node3D
                 // (Where it breaks: a narrow white line along the crest, broken into streaks, and the
                 // water churned white hard against her; little on its smooth outer flank.)
                 double crestLine = Math.Exp(-Math.Pow((d - crest) / (0.45 * width), 2));
-                // (David, 11 Dec 2026: white hard against her read as a square hole cut in the water. Only a breaking crest is white now.)
-                double foam = breaking * 0.95 * crestLine * streak;
+                double foam = breaking * (0.95 * crestLine * streak + 0.9 * Math.Pow(heap, 4)) + 0.3 * Math.Min(1, v / 2) * Math.Pow(heap, 3) * fade;
                 double edge = Math.Min(1, (1 - r) / 0.35) * Math.Min(1, (1 - Math.Abs(u)) / 0.2);
                 // (None over dry ground: past the bank.)
                 double g = _c.HeightAt(x, z);
