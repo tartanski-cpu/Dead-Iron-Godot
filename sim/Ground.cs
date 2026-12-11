@@ -63,9 +63,14 @@ public abstract class Ground
     /// <summary>Still water: a pool (x, z, radius, level) stands at its level within its radius.</summary>
     public readonly List<double[]> Pools = new();
 
+    /// <summary>The place's water (sim/Water.cs, the web's sim/water.ts), when it has been loaded: then it answers WaterAt, its own pools too.</summary>
+    public WaterMap Water;
+
     /// <summary>Water at a point (the web's waterAt; pools only so far, no burns, lakes or sea): its surface, depth over the ground and current.</summary>
     public virtual bool WaterAt(double x, double z, out double surface, out double depth, out double cx, out double cz)
     {
+        // (A place's own water, rivers, lakes and pools, where it has been given: sim/Water.cs.)
+        if (Water != null) return Water.At(x, z, out surface, out depth, out cx, out cz);
         surface = depth = cx = cz = 0;
         bool found = false;
         foreach (var p in Pools)

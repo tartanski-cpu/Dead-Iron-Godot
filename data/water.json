@@ -1,0 +1,22 @@
+{
+  "_about": "The water (docs/WATER.md): the place's rivers and lakes (data/<place>/water.json, exported from the web game), its look and the spray. Every number can be changed without touching code. Metres, seconds. The look is the web game's PC water (its CONFIG.waterLook 'lit', CONFIG.splash.pc), here on the Quest too.",
+  "colour": [0.247, 0.416, 0.447],
+  "_colour": "The water's own colour (the web's Rubicon scenery.water 0x3f6a72).",
+  "look": { "ripple": 2.4, "wind": 0.35, "reflect": 0.75, "glint": 0.6, "shine": 60, "fallSlope": 0.28 },
+  "_look": "The surface (web CONFIG.waterLook): ripples `ripple` m across carried with the current (still water by the wind, `wind` m/s); the sky reflected up to `reflect` at a glancing look; the sun's glint `glint`, sharpness `shine`; white water where a river falls steeper than `fallSlope`.",
+  "sky": { "horizon": [0.72, 0.78, 0.84], "zenith": [0.32, 0.5, 0.78], "sun": [1.1, 1.06, 0.98], "ambient": [0.42, 0.47, 0.55], "ground": [0.3, 0.3, 0.27] },
+  "_sky": "What the water reflects and is lit by: the sky's colours at the horizon and overhead (as Main's sky), the sun's light, the sky's and the ground's glow.",
+  "pools": [
+    { "along": 120, "side": 0, "radius": 9, "deep": 0.6, "bank": 0.35, "_": "a ford across the trail: to the wheel hubs" },
+    { "along": 165, "side": 18, "radius": 12, "deep": 1.35, "bank": 0.35, "_": "a pond beside the trail, deep enough to drown her (her air intake is at about 1.3 m)" }
+  ],
+  "_pools": "Test water laid on the trail as the test bogs are (data/deform.json wallows): `along` m of trail from the start, `side` m to its right (negative left), a round pool `radius` m, `deep` m at its middle, its banks rising `bank` m a metre beyond. Its level is the trail's (the ground at its middle); its bed is dug flat-bottomed and a low bank built round it to hold it level on a slope, as a farm pond is (scripts/Water.cs LayPools).",
+  "splash": {
+    "rate": 260, "life": 0.9, "plunge": { "speed": 1.4, "drops": 60 },
+    "drops": { "count": 500, "size": [0.025, 0.08], "streak": 0.035, "more": 1.2, "opacity": 0.85, "ring": 0.5 },
+    "foam": { "count": 400, "life": 4.5, "size": [0.35, 1.5], "ringLife": 1.2, "ringSize": 0.9, "perDrop": 0.05 },
+    "wake": { "side": 3.5, "stern": 5, "lap": 1.2 },
+    "bow": { "most": 1.3, "ease": 0.35, "grid": [33, 10], "back": 0.6, "spread": 0.354, "foamFrom": 0.12, "waves": 2 }
+  },
+  "_splash": "Water thrown and pushed by a truck (the web's CONFIG.splash and splash.pc, lighter for the Quest: `drops.more` 1.2 of the light tier's drops where the PC throws 2.2, no mist, two bow waves at once): drops `rate` a second per m of depth per m/s, living `life` s; a wheel running in faster than `plunge.speed` m/s throws `plunge.drops` at once. Drops are lit streaks `size` m across; foam patches live `life` s, spreading between `size` m; a truck's wake lays foam `side` a second per m/s down each side and `stern` behind; her bow wave stands as the model's own height (bow x speed squared), at most `most` m, eased over `ease` s, white from `foamFrom` m."
+}
