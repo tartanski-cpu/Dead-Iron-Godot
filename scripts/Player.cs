@@ -189,6 +189,10 @@ public partial class Player : Node3D
         {
             Eye = new Camera3D { Name = "Eye", Far = 5000, Near = 0.05f, Fov = 70 };
             AddChild(Eye);
+            // (A second camera for the views from outside: only the picture is taken from it; your own
+            // eyes, Eye, stay where you are for aiming, walking, her controls and your ears.)
+            _view = new Camera3D { Name = "View", Far = 5000, Near = 0.05f, Fov = 70, Current = false };
+            AddChild(_view);
         }
         Place(at, yaw);
     }
@@ -243,6 +247,29 @@ public partial class Player : Node3D
         }
     }
 
+    Camera3D _view;
+
+    /// <summary>Desktop: this frame's picture is taken from `t` (world), its lens `fovScale` of your own.</summary>
+    public void ShowFrom(Transform3D t, float fovScale = 1)
+    {
+        if (_view == null) return;
+        _view.GlobalTransform = t;
+        _view.Fov = Eye.Fov * fovScale;
+        if (!_view.Current) _view.MakeCurrent();
+    }
+
+    /// <summary>Desktop: the picture from your own eyes again.</summary>
+    public void ShowOwn()
+    {
+        if (_view != null && _view.Current) Eye.MakeCurrent();
+    }
+
+    /// <summary>Where the picture is taken from (your eyes, or a view from outside).</summary>
+    public Transform3D Shown => _view != null && _view.Current ? _view.GlobalTransform : Eye.GlobalTransform;
+
+    /// <summary>Desktop, in the seat: the right stick swings a camera round her, so it does not turn your head.</summary>
+    public bool StickTaken;
+
     /// <summary>Desktop, in the seat: the mouse's hand is on a control, so the mouse works it, not your look (unless the right button is held).</summary>
     public bool MouseOnControl;
 
@@ -287,6 +314,7 @@ public partial class Player : Node3D
         var rs = pad.Stick(false);
         if (rs == Vector2.Zero) return;
         float rate = _padLook * dt;
+        if (Seated && StickTaken) return;
         if (Seated)
         {
             _sYaw = Mathf.Clamp(_sYaw - rs.X * rate, -2.4f, 2.4f);

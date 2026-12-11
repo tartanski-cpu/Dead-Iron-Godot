@@ -56,8 +56,23 @@ public partial class Drive : Node3D
     double _steer;
     bool _seated;
     string _said = "", _footer;
-    /// <summary>The view from behind her (desktop V), in place of the driver's eyes.</summary>
-    public bool Chase;
+    /// <summary>The view from behind her at the start (--chase; desktop V in the seat).</summary>
+    public bool Chase { set => _seatBehind = value; }
+    /// <summary>
+    /// The views from outside (desktop; the web game's): in the seat, V the cab or from behind her
+    /// (`_seatBehind`), a controller's View the cab, from behind, round her and a fly-past
+    /// (`_cam`, scripts/SeatCamera.cs); on foot, V or View yourself from behind (`_footBehind`, kept).
+    /// Only the picture is taken from there: your own eyes stay put for aiming and your ears.
+    /// </summary>
+    bool _seatBehind, _footBehind;
+    float _behindZoom = 1;
+    SeatCamera _cam;
+    /// <summary>A view from outside her is the picture (her cab's controls are not aimed at then).</summary>
+    bool Outside => _seatBehind || (_cam != null && _cam.View != SeatCamera.Views.Inside);
+    /// <summary>For pictures (--camera=behind|orbit|flyby|foot): the view to start in.</summary>
+    public string StartView;
+    Label _note;
+    double _noteUntil, _noteClock;
     /// <summary>Driven by itself along the trail (--autodrive: for pictures and a check without hands).</summary>
     public bool Auto;
     /// <summary>The view from behind and beside her, low, looking back along her wheels (--chase=side: for her ruts).</summary>
@@ -257,7 +272,17 @@ public partial class Drive : Node3D
             _reticle.AddThemeConstantOverride("outline_size", 4);
             _reticle.SetAnchorsPreset(Godot.Control.LayoutPreset.FullRect);
             layer.AddChild(_reticle);
+            // A line for a moment at the top: which view you are in (the web game's `say`).
+            _note = new Label { HorizontalAlignment = HorizontalAlignment.Center, Visible = false };
+            _note.AddThemeFontSizeOverride("font_size", 18);
+            _note.AddThemeColorOverride("font_outline_color", Colors.Black);
+            _note.AddThemeConstantOverride("outline_size", 5);
+            _note.SetAnchorsPreset(Godot.Control.LayoutPreset.TopWide);
+            _note.OffsetTop = 70;
+            layer.AddChild(_note);
+            _footBehind = LoadFootBehind();
         }
+        _cam = new SeatCamera((x, z) => _c.HeightAt(x, z), _s);
     }
 
     /// <summary>A control's value, as an intent (the wheel's also becomes where the keys and stick start from).</summary>
@@ -318,7 +343,16 @@ public partial class Drive : Node3D
     public override void _Input(InputEvent e)
     {
         if (!_p.Xr && !_seated && Input.MouseMode == Input.MouseModeEnum.Captured) { FootInput(e); return; }
-        if (_p.Xr || !_seated || Chase || Input.MouseMode != Input.MouseModeEnum.Captured) return;
+        if (!_p.Xr && _seated && Input.MouseMode == Input.MouseModeEnum.Captured && e is InputEventMouseButton wz && wz.Pressed && (wz.ButtonIndex == MouseButton.WheelUp || wz.ButtonIndex == MouseButton.WheelDown))
+        {
+            // The mouse wheel in the seat: the view from behind nearer or further; round her and the fly-past, their zoom.
+            float sign = wz.ButtonIndex == MouseButton.WheelDown ? 1 : -1;
+            if (_seatBehind) ZoomBehind(sign * 0.12f);
+            else if (_cam.View != SeatCamera.Views.Inside) _cam.ZoomBy(-sign, _s.F("seatCamWheel", 0.15f));
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (_p.Xr || !_seated || Outside || Input.MouseMode != Input.MouseModeEnum.Captured) return;
         if (e is InputEventMouseMotion mm && _hands.DeskHeld != null && !Input.IsMouseButtonPressed(MouseButton.Right))
         {
             _hands.DeskNudge(mm.Relative.X, mm.Relative.Y);
@@ -365,8 +399,9 @@ public partial class Drive : Node3D
         }
         else if (e is InputEventMouseButton w && w.Pressed && (w.ButtonIndex == MouseButton.WheelUp || w.ButtonIndex == MouseButton.WheelDown))
         {
-            // The mouse wheel takes each thing from the mat in turn (the web game's hot bar).
-            _tools.Step(w.ButtonIndex == MouseButton.WheelDown ? 1 : -1);
+            // The mouse wheel: the view from behind nearer or further; else each thing from the mat in turn (the web game's hot bar).
+            if (_footBehind) ZoomBehind(w.ButtonIndex == MouseButton.WheelDown ? 0.12f : -0.12f);
+            else _tools.Step(w.ButtonIndex == MouseButton.WheelDown ? 1 : -1);
             GetViewport().SetInputAsHandled();
         }
         else if (e is InputEventKey k && !k.Echo)
@@ -384,7 +419,7 @@ public partial class Drive : Node3D
     {
         if (_p.Xr || e is not InputEventKey k || !k.Pressed || k.Echo) return;
         if (Keys.Hit(e, "board")) { if (_seated) { _hands.ReleaseAll(); Leave(); } else if (NearDoor()) Board(); return; }
-        if (!_seated) return;
+        if (!_seated) { if (Keys.Hit(e, "view")) FootView(); return; }
         foreach (var a in SEAT_KEYS) if (Keys.Hit(e, a)) SeatDo(a);
     }
 
@@ -416,8 +451,13 @@ public partial class Drive : Node3D
             case "lights": Say("lights", _t.lights ? 0 : 1); break;
             case "handThrottleUp": Say("handThrottle", Math.Min(1, _t.handThrottle + 0.25)); break;
             case "handThrottleDown": Say("handThrottle", Math.Max(0, _t.handThrottle - 0.25)); break;
-            case "lookAhead": if (!Chase) _p.LookAhead(); break;
-            case "view": Chase = !Chase; break;
+            case "lookAhead": if (_cam.View == SeatCamera.Views.Inside) _p.LookAhead(); break;
+            case "view":
+                // V in the seat: the cab or from behind her (a controller's View goes round all four: SeatView).
+                _seatBehind = !_seatBehind;
+                _cam.Reset();
+                Note(_seatBehind ? "The view from behind (V: back to the cab; mouse wheel: nearer, further)" : "In the cab");
+                break;
         }
     }
 
@@ -559,7 +599,9 @@ public partial class Drive : Node3D
         bool go = !taken.y && move.Y > 0, stopping = !taken.y && move.Y < 0;
         _deskThrottle = go ? Math.Min(1, _deskThrottle + _s.F("pedalRate", 2.5f) * dt) : 0;
         float dead = _s.F("padTriggerDead", 0.06f);
-        double Trig(Pad.Btn b) => padOn && pad.Value(b) > dead ? pad.Value(b) : 0;
+        // (While the right stick is held in, in a view from outside, the triggers zoom its camera.)
+        bool zooming = padOn && _cam.View != SeatCamera.Views.Inside && pad.Down(Pad.Btn.Rs);
+        double Trig(Pad.Btn b) => padOn && !zooming && pad.Value(b) > dead ? pad.Value(b) : 0;
         double throttle = Math.Max(_deskThrottle, Trig(Pad.Btn.Rt));
         double brake = Math.Max(stopping ? 1 : 0, Trig(Pad.Btn.Lt));
         if (throttle != _t.throttle) Say("throttle", throttle);
@@ -577,8 +619,8 @@ public partial class Drive : Node3D
             if (pad.Pressed(Pad.Btn.Left)) SeatDo("fourWD");
             if (pad.Pressed(Pad.Btn.Right)) SeatDo("diffLock");
             if (pad.Pressed(Pad.Btn.Rs)) SeatDo("lookAhead");
-            if (pad.Pressed(Pad.Btn.Back)) SeatDo("view");
-            if (pad.Pressed(Pad.Btn.Start)) Help.I?.Toggle();
+            if (pad.Pressed(Pad.Btn.Back)) SeatView();
+            if (pad.Pressed(Pad.Btn.Start) && !pad.Down(Pad.Btn.Back)) Help.I?.Toggle();
             // LB held, the second set: the master switch, the lamps, the stop knob, the hand throttle.
             if (pad.Combo(Pad.Btn.B)) SeatDo("master");
             if (pad.Combo(Pad.Btn.X)) SeatDo("lights");
@@ -618,6 +660,7 @@ public partial class Drive : Node3D
         int step = (pad.Pressed(Pad.Btn.Rb) ? 1 : 0) - (pad.Pressed(Pad.Btn.Lb) ? 1 : 0);
         if (step != 0) _tools.Step(step);
         if (pad.Pressed(Pad.Btn.Up)) Help.I?.Toggle();
+        if (pad.Pressed(Pad.Btn.Back)) FootView();
     }
 
     bool _snapReady = true;
@@ -645,7 +688,7 @@ public partial class Drive : Node3D
     /// <summary>Desktop, in the seat: what the middle of the screen is on, and the ring that shows it.</summary>
     void DeskAim()
     {
-        bool on = !Chase && Input.MouseMode == Input.MouseModeEnum.Captured;
+        bool on = !Outside && Input.MouseMode == Input.MouseModeEnum.Captured;
         if (on) _hands.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z);
         else { _hands.UpdateDesk(Vector3.Zero, Vector3.Up * 1e-3f); }
         if (_reticle != null) _reticle.Visible = on;
@@ -863,7 +906,8 @@ public partial class Drive : Node3D
         double clunk = 0;
         foreach (var ev in _sim.events) if (ev.kind == "gear") clunk = _t.gear == 0 ? 0.4 : 1;
         _sim.events.Clear();
-        _audio.Post(_t, _sim.time, _p.Eye.GlobalTransform, clunk, _sim.ground.Surface(_t.pos[0], _t.pos[2]), _seated && !Chase ? 1 : 0);
+        _audio.Post(_t, _sim.time, _p.Eye.GlobalTransform, clunk, _sim.ground.Surface(_t.pos[0], _t.pos[2]), _seated && !Outside ? 1 : 0);
+        ShowView(delta);
         Readout();
     }
 
@@ -895,7 +939,7 @@ public partial class Drive : Node3D
             _tyres[i].SetInstanceShaderParameter("tyre_load", (float)_footLoad[i]);
             _tyres[i].SetInstanceShaderParameter("tyre_spin", _tyres[i].Rotation.X);
         }
-        if (_seated && Chase && WheelView)
+        if (_seated && _seatBehind && WheelView)
         {
             // Out to her right, a little ahead of her front right wheel, low, looking back at it.
             var wb = _holders[1].GlobalPosition;
@@ -904,7 +948,7 @@ public partial class Drive : Node3D
             var at = wb + new Basis(Vector3.Up, yaw) * new Vector3(1.6f, 0.15f, -1.2f);
             _p.SitAt(new Transform3D(Basis.LookingAt(wb - at, Vector3.Up), at));
         }
-        else if (_seated && Chase && Side)
+        else if (_seated && _seatBehind && Side)
         {
             // Above and behind her right side, looking down past her at the ground her wheels leave.
             var fw = -_body.GlobalBasis.Z;
@@ -913,20 +957,123 @@ public partial class Drive : Node3D
             var at = _body.GlobalPosition + new Basis(Vector3.Up, yaw) * new Vector3(3.4f, 7.0f, 10.0f);
             _p.SitAt(new Transform3D(b, at));
         }
-        else if (_seated && Chase)
-        {
-            // Behind and above her, looking at her: turned with her heading only.
-            var fw = -_body.GlobalBasis.Z;
-            float yaw = MathF.Atan2(-fw.X, -fw.Z);
-            var b = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, -0.22f);
-            var at = _body.GlobalPosition + new Basis(Vector3.Up, yaw) * new Vector3(0, 2.8f, 9.5f);
-            _p.SitAt(new Transform3D(b, at));
-        }
         else if (_seated)
         {
             var eye = _body.GlobalTransform * new Vector3((float)(_T.driverEye[0] - _T.com[0]), (float)(_T.driverEye[1] - _T.com[1]), (float)(_T.driverEye[2] - _T.com[2]));
             _p.SitAt(new Transform3D(_body.GlobalBasis, eye), steady: true);
         }
+    }
+
+    /// <summary>A controller's View in the seat: the cab, from behind, round her, a fly-past, and the cab again.</summary>
+    void SeatView()
+    {
+        if (_cam.View == SeatCamera.Views.Inside && !_seatBehind) _seatBehind = true;
+        else
+        {
+            _seatBehind = false;
+            _cam.Cycle();
+        }
+        var v = _cam.View;
+        Note(v == SeatCamera.Views.Orbit ? "Camera: round her · right stick swings it · hold the right stick in and push it up / down to zoom (or RT / LT)"
+            : v == SeatCamera.Views.Flyby ? "Camera: fly-past (she passes it) · hold the right stick in, RT / LT zoom"
+            : _seatBehind ? "Camera: from behind · hold the right stick in, RT / LT nearer, further" : "Camera: in the cab");
+    }
+
+    /// <summary>V or a controller's View on foot: yourself from behind, or your own eyes (kept for next time).</summary>
+    void FootView()
+    {
+        _footBehind = !_footBehind;
+        Note(_footBehind ? "The view from behind (V: back to your own eyes; mouse wheel: nearer, further)" : "Your own eyes");
+        var cf = new ConfigFile();
+        cf.Load(VIEW_FILE);
+        cf.SetValue("view", "behind", _footBehind);
+        cf.Save(VIEW_FILE);
+    }
+    const string VIEW_FILE = "user://view.cfg";
+    static bool LoadFootBehind()
+    {
+        var cf = new ConfigFile();
+        return cf.Load(VIEW_FILE) == Error.Ok && (bool)cf.GetValue("view", "behind", false);
+    }
+
+    /// <summary>The view from behind nearer (less than 0) or further (more than 0), as a share of where it is.</summary>
+    void ZoomBehind(float by) => _behindZoom = Math.Clamp(_behindZoom * MathF.Exp(by * _s.F("behindZoomRate", 1.2f)), _s.F("behindZoomNear", 0.35f), _s.F("behindZoomFar", 3f));
+
+    void Note(string text)
+    {
+        if (_note == null) return;
+        _note.Text = text;
+        _note.Visible = true;
+        _noteUntil = _noteClock + 4;
+    }
+
+    /// <summary>
+    /// Desktop, each frame after you and she are placed: where the picture is taken from. Round her and
+    /// the fly-past from the seat camera; from behind, back along your own look (the web game's
+    /// CONFIG.thirdPerson: in the seat `seatBack` m back and `seatUp` up, on foot `back` back, `side`
+    /// to the right and `up` up, all times the zoom, never under the ground); else your own eyes.
+    /// </summary>
+    void ShowView(double delta)
+    {
+        if (_p.Xr || _cam == null) return;
+        float dt = (float)delta;
+        _noteClock += delta;
+        if (_note != null && _note.Visible && _noteClock > _noteUntil) _note.Visible = false;
+        if (_p.Driven) { _p.ShowOwn(); return; }
+        if (StartView == "foot") { _footBehind = true; StartView = null; }
+        else if (StartView != null && _seated)
+        {
+            if (StartView == "behind") _seatBehind = true;
+            else { _cam.Cycle(); if (StartView == "flyby") _cam.Cycle(); }
+            StartView = null;
+        }
+        if (!_seated) _cam.Reset();
+        var pad = Pad.I;
+        bool padOn = pad != null && pad.Active && Input.MouseMode == Input.MouseModeEnum.Captured;
+        bool camOut = _seated && _cam.View != SeatCamera.Views.Inside;
+        _p.StickTaken = camOut;
+        // Side and WheelView (--chase=side|wheel) are pictures' own views, placed by Draw.
+        bool test = _seated && _seatBehind && (Side || WheelView);
+        if (camOut)
+        {
+            // The right stick swings the orbit; held in, its up and down zoom; held in, RT / LT zoom either view.
+            var stick = Vector2.Zero;
+            if (padOn)
+            {
+                var rs = pad.Stick(false);
+                bool stickZoom = _cam.View == SeatCamera.Views.Orbit && pad.Down(Pad.Btn.Rs);
+                stick = new Vector2(rs.X, stickZoom ? 0 : rs.Y);
+                if (stickZoom) _cam.ZoomBy(rs.Y, dt);
+                float zoomIn = (pad.Value(Pad.Btn.Rt) > 0.1f ? 1 : 0) - (pad.Value(Pad.Btn.Lt) > 0.1f ? 1 : 0);
+                if (pad.Down(Pad.Btn.Rs)) _cam.ZoomBy(zoomIn, dt);
+            }
+            var ends = _T.body.rub.ends;
+            float length = (float)(ends[1] - ends[0]);
+            if (_cam.Update(dt, stick, _body.GlobalPosition, _body.GlobalBasis, length, W(_t.vel), out var at))
+            {
+                _p.ShowFrom(at, _cam.View == SeatCamera.Views.Flyby ? _cam.FovScale : 1);
+                return;
+            }
+        }
+        bool behind = !test && (_seated ? _seatBehind : _footBehind);
+        if (behind)
+        {
+            if (_seated && padOn && pad.Down(Pad.Btn.Rs))
+            {
+                float zoomIn = (pad.Value(Pad.Btn.Rt) > 0.1f ? 1 : 0) - (pad.Value(Pad.Btn.Lt) > 0.1f ? 1 : 0);
+                ZoomBehind(-zoomIn * dt);
+            }
+            var eye = _p.Eye.GlobalTransform;
+            var look = -eye.Basis.Z;
+            var right = look.Cross(Vector3.Up).Normalized();
+            float z = _behindZoom;
+            var at = eye.Origin - look * (_seated ? _s.F("seatBack", 10f) : _s.F("behindBack", 3.4f)) * z;
+            if (!_seated) at += right * _s.F("behindSide", 0.55f) * Math.Min(1, z);
+            at.Y = Math.Max(at.Y + (_seated ? _s.F("seatUp", 2.2f) : _s.F("behindUp", 0.35f)) * z, _c.HeightAt(at.X, at.Z) + _s.F("behindClear", 0.5f));
+            _p.ShowFrom(new Transform3D(eye.Basis, at));
+            return;
+        }
+        _p.ShowOwn();
     }
 
     string SoilLine()

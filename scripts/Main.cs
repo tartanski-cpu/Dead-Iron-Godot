@@ -31,6 +31,8 @@ public partial class Main : Node3D
     string[] _open;
     /// <summary>--view=x,y,z,yawDeg,pitchDeg: a desktop camera put there for a picture (y is above the ground).</summary>
     float[] _view;
+    /// <summary>--camera=behind|orbit|flyby|foot: the desktop view to start in (for pictures).</summary>
+    string _startView;
     bool _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
@@ -59,6 +61,7 @@ public partial class Main : Node3D
             if (a == "--showhelp") _showHelp = true;
             if (a.StartsWith("--fault=")) Drive.StartCondition = a.Substring(8);
             if (a.StartsWith("--seatlook=")) _seatLook = Array.ConvertAll(a.Substring(11).Split(','), float.Parse);
+            if (a.StartsWith("--camera=")) _startView = a.Substring(9);
             if (a == "--chase") _chase = true;
             if (a == "--chase=side") { _chase = true; _side = true; }
             if (a == "--chase=wheel") { _chase = true; _wheelView = true; }
@@ -116,6 +119,7 @@ public partial class Main : Node3D
         _drive.InputCheck = _inputcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
+        _drive.StartView = _startView;
         _drive.Side = _side;
         _drive.WheelView = _wheelView;
         _drive.Via = bogs;
