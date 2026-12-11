@@ -1,6 +1,6 @@
 {
   "_about": "The water (docs/WATER.md): the place's rivers and lakes (data/<place>/water.json, exported from the web game), its look and the spray. Every number can be changed without touching code. Metres, seconds. The look is the web game's PC water (its CONFIG.waterLook 'lit', CONFIG.splash.pc), here on the Quest too.",
-  "draw": { "surface": false, "pools": false, "spray": false },
+  "draw": { "surface": true, "pools": true, "spray": true },
   "_draw": "Switches, to find a fault on the headset: the water's surface drawn (scripts/Water.cs), the test pools laid on the trail, the spray and bow wave (scripts/WaterSpray.cs). With all off the model still wades in the place's own rivers and lakes. --water=off on the command line turns all three off.",
   "colour": [0.247, 0.416, 0.447],
   "_colour": "The water's own colour (the web's Rubicon scenery.water 0x3f6a72).",
