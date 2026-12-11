@@ -30,7 +30,7 @@ public sealed class SlotDef { public string id; public string family; public Lis
 public sealed class VehicleSpec
 {
     /// <summary>Her cab tips forward to open the engine (the Drover's): she has no bonnet panels.</summary>
-    public System.Text.Json.JsonElement? cabTilt;
+    public CabTilt cabTilt;
     public string id, name;
     public double mass, drag;
     public double[] com;
@@ -58,7 +58,11 @@ public sealed class VehicleSpec
     public Snorkel snorkel;
     public Dictionary<string, double[]> towPoints;
     public Dictionary<string, string> slots;
-    public object trailer, deck, spade, ctis;
+    public object trailer, deck, spade;
+    /// <summary>Central tyre inflation (a big truck's own: the cab's AIR lever), null for none.</summary>
+    public Ctis ctis;
+    /// <summary>Her dials' scales and warnings (config.ts `truck.dash`).</summary>
+    public DashSpec dash;
     public bool noWinch;
     /// <summary>Her driver's eyes (design frame).</summary>
     public double[] driverEye;
@@ -153,6 +157,12 @@ public sealed class Body { public Rub rub; public double[][] points; public doub
 public sealed class WaterSpec { public double @float, bottom, top, drag, bow, bowDepth; }
 public sealed class WinchSpec { public double[] fairlead, hookRest; public double maxCable, minCable, speed, speedRpm, pull, stiffness, damping, hookReach, efficiency; }
 public sealed class Snorkel { public double[] head; }
+/// <summary>Her dials (config.ts `truck.dash`): the rev counter's top, the warning lamps' points, the tyre gauge's scale, the inclinometer's damping.</summary>
+public sealed class DashSpec { public double revMax, tempWarn, oilWarn, lit, glow, nightBelow, tyreBar, inclineEase; }
+/// <summary>Central tyre inflation: let down at `deflate` of full pressure a second to `floor`; pumped up at `inflate` a second at `ratedRpm` (config.ts `ctis`).</summary>
+public sealed class Ctis { public double inflate, deflate, floor, ratedRpm; }
+/// <summary>A cab-over's cab tipping forward off her engine: `hinge` [y, z] in her design frame, `deg` how far, `rate` deg/s (config.ts `cabTilt`).</summary>
+public sealed class CabTilt { public double[] hinge; public double deg, rate; }
 public sealed class Extend { public double most, rate; }
 public sealed class Legs { public double[] at; public double reach, drop, rate, set, stiffness, damping, mu; }
 public sealed class Crane
