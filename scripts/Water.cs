@@ -71,7 +71,8 @@ public partial class Water : Node3D
 
     /// <summary>
     /// The test pools (data/water.json "pools"), laid on the trail before anything reads the ground:
-    /// each one's bed cut into the near square's heights, its level the lowest ground round its rim.
+    /// each one's bed cut into the near square's heights (a whole place: laid over its survey, PlaceGround.Reshape),
+    /// its level the ground at its middle, made level as a farm pond.
     /// Returns each as the model's pool (x, z, radius, level).
     /// </summary>
     public static List<WaterMap.Pool> LayPools(Chunk c)
@@ -87,7 +88,6 @@ public partial class Water : Node3D
             float d = new Vector2(c.Route[i].X - c.Start.X, c.Route[i].Z - c.Start.Z).Length();
             if (d < best) { best = d; s0 = i; }
         }
-        float half = c.NearSize / 2;
         foreach (var p in pools.EnumerateArray())
         {
             float along = (float)p.GetProperty("along").GetDouble(), side = (float)p.GetProperty("side").GetDouble();
@@ -113,6 +113,32 @@ public partial class Water : Node3D
             float level = c.HeightAt(mid.X, mid.Y) - 0.08f;
             const float lip = 0.2f, fall = 0.45f;
             float reach = r + 16;
+            // The pond's shape over the ground `h` at distance `d` from its middle.
+            float Shape(float d, float h)
+            {
+                if (d <= r)
+                {
+                    float u = d / r;
+                    return level - deep * (1 - u * u) * (1 - u * u * 0.3f) - 0.04f * u * u;
+                }
+                return Math.Max(Math.Min(h, level + (d - r) * bank), level + lip - Math.Max(0, d - r - 1) * fall);
+            }
+            float half = c.NearSize / 2;
+            if (c.Place != null)
+            {
+                // A whole place: its ground is read from the survey (sim/PlaceGround.cs), so the pond is
+                // laid over it there, for the model and the drawing alike.
+                var g = c.Place.Ground;
+                var before = g.Reshape;
+                float mx = mid.X, mz = mid.Y;
+                g.Reshape = (x, z, h) =>
+                {
+                    if (before != null) h = before(x, z, h);
+                    double dx = x - mx, dz = z - mz;
+                    if (dx * dx + dz * dz > reach * reach) return h;
+                    return Shape((float)Math.Sqrt(dx * dx + dz * dz), (float)h);
+                };
+            }
             int c0 = (int)((mid.X - reach + half) / c.NearStep), c1 = (int)((mid.X + reach + half) / c.NearStep) + 1;
             int r0 = (int)((mid.Y - reach + half) / c.NearStep), r1 = (int)((mid.Y + reach + half) / c.NearStep) + 1;
             for (int row = Math.Max(0, r0); row <= Math.Min(c.NearN - 1, r1); row++)
@@ -120,14 +146,7 @@ public partial class Water : Node3D
                 {
                     float d = (new Vector2(-half + col * c.NearStep, -half + row * c.NearStep) - mid).Length();
                     int i = row * c.NearN + col;
-                    float h = c.NearH[i];
-                    if (d <= r)
-                    {
-                        float u = d / r;
-                        h = level - deep * (1 - u * u) * (1 - u * u * 0.3f) - 0.04f * u * u;
-                    }
-                    else h = Math.Max(Math.Min(h, level + (d - r) * bank), level + lip - Math.Max(0, d - r - 1) * fall);
-                    c.NearH[i] = h;
+                    if (c.Place == null) c.NearH[i] = Shape(d, c.NearH[i]);
                     // (Its bed is earth: not the trail's gravel.)
                     if (d < r + 1) c.Ground[i * 2 + 1] = 0;
                 }
@@ -138,6 +157,9 @@ public partial class Water : Node3D
     }
 
     /// <summary>The place's water for the model: its rivers and lakes, and the test pools.</summary>
+    /// <summary>Where the place's water.json is: the stage 1 square's folder, or a whole place's (data/places/&lt;id&gt;). Set by Main.</summary>
+    public static string Dir = "res://data/rubicon";
+
     public static WaterMap Load(Sim.Ground ground, string placeDir, List<WaterMap.Pool> pools)
     {
         var w = new WaterMap(ground);

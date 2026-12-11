@@ -4,7 +4,12 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 // ripple and foam picture (view/waterShade.ts), and spot checks of waterAt, for the Godot port's
 // sim/Water.cs and scripts/Water.cs. Run from the web repository (copy this file into tests/):
 //   EXPORT_OUT=<godot repo>/data CX=-3500 CZ=2650 npx vitest run tests/water.test.ts
-(globalThis as any).process.env.DEAD_IRON_PLACE = 'rubicon';
+// writes data/rubicon/water.json (the stage 1 square: its water within 2.1 km of CX, CZ);
+//   EXPORT_OUT=<godot repo>/data PLACE=<id> CX=<Ox> CZ=<Oz> WHOLE=1 npx vitest run tests/water.test.ts
+// writes data/places/<id>/water.json (a whole place, in its scene's frame: CX, CZ are its Ox, Oz, scripts/Place.cs).
+const PLACE = process.env.PLACE ?? 'rubicon';
+const WHOLE = process.env.WHOLE === '1';
+(globalThis as any).process.env.DEAD_IRON_PLACE = PLACE;
 const OUT = process.env.EXPORT_OUT!;
 it('exports the water', async () => {
   const THREE = await import('three');
@@ -13,7 +18,7 @@ it('exports the water', async () => {
   const W = await import('../src/sim/water');
   const { ripples } = await import('../src/view/waterShade');
   const cx = Number(process.env.CX), cz = Number(process.env.CZ);
-  const REACH = 2100;
+  const REACH = WHOLE ? 1e9 : 2100;
   const near = (x: number, z: number) => Math.abs(x - cx) < REACH && Math.abs(z - cz) < REACH;
   const r2 = (v: number) => Math.round(v * 100) / 100;
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -54,7 +59,7 @@ it('exports the water', async () => {
     else if ((x * 7 + z * 13) % 1000 === 0 && dry++ < 200) checks.push([x, z]);
   }
   mkdirSync(`${OUT}/water`, { recursive: true });
-  writeFileSync(`${OUT}/rubicon/water.json`, JSON.stringify({ place: R.id, centre: [cx, cz], sea: R.seaLevel === null ? null : R.seaLevel, burnSurface: W.BURN_SURFACE, streams, lakes, checks }));
+  writeFileSync(WHOLE ? `${OUT}/places/${PLACE}/water.json` : `${OUT}/rubicon/water.json`, JSON.stringify({ place: R.id, centre: [cx, cz], sea: R.seaLevel === null ? null : R.seaLevel, burnSurface: W.BURN_SURFACE, streams, lakes, checks }));
   const tex = ripples();
   writeFileSync(`${OUT}/water/ripples.rgba`, Buffer.from((tex.image.data as Uint8Array).buffer));
   console.log('streams', streams.length, 'lakes', lakes.length, 'checks', checks.length, 'wet', checks.filter((c) => c.length > 2).length, 'tex', tex.image.width);

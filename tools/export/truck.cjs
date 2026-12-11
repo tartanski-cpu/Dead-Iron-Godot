@@ -1,17 +1,41 @@
 const { chromium } = require('/opt/node22/lib/node_modules/playwright');
 const fs = require('fs');
+// One kind of truck out of the web game, for the Godot port (port goal 7: a vehicle is data + model):
+//   node tools/export/truck.cjs <kind>      (the web game's dev server on https://localhost:5173)
+// writes $OUT (default /tmp/exp/out/<kind>.glb) and <kind>.controls.json beside it; copy both into data/.
+// Her numbers are data/sim/vehicles/<kind>.json (the web repo's `npm run golden`, docs/port/).
+const KIND = process.argv[2] ?? 'ranger';
+const OUT = process.env.OUT ?? `/tmp/exp/out/${KIND}.glb`;
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-certificate-errors'] });
   const p = await b.newPage({ ignoreHTTPSErrors: true, viewport: { width: 800, height: 600 } });
   p.on('console', (m) => { if (m.type() === 'error') console.log('console:', m.text().slice(0, 200)); });
-  await p.goto(`https://localhost:5173/?solo=1&name=Tester&place=proving&fault=none&wear=0`, { timeout: 120000 });
-  await p.waitForFunction(() => window.app && window.app.rigs && window.app.rigs.size > 0, null, { timeout: 120000 });
+  // (Another kind than the start truck stands beside her: ?with=<kind>.)
+  const withKind = KIND === 'ranger' ? '' : `&with=${KIND}`;
+  await p.goto(`https://localhost:5173/?solo=1&name=Tester&place=proving&fault=none&wear=0${withKind}`, { timeout: 120000 });
+  await p.waitForFunction((k) => window.app && window.app.rigs && [...window.app.rigs.keys()].some((id) => window.app.state.trucks[id]?.spec === k), KIND, { timeout: 120000 });
   await p.waitForTimeout(3000);
-  const kinds = process.argv.slice(2);
-  const out = await p.evaluate(async () => {
+  // A whole truck, shut: a start truck comes with the decay of a used one (her bonnet, a wing, the
+  // mirror... off her) and her bonnet open. Only what every truck of her kind comes without stays off:
+  // her add-ons and the parts left off every truck (the web game's goneAtStart, sim/parts.ts).
+  await p.evaluate(async (k) => {
+    const id = [...window.app.rigs.keys()].find((i) => window.app.state.trucks[i].spec === k);
+    const st = window.app.state.trucks[id];
+    const { placesOf } = await import('/src/sim/parts.ts');
+    const { CONFIG } = await import('/src/config.ts');
+    const keep = placesOf(k).filter((q) => q.addon || CONFIG.parts.leftOff.includes(q.id)).map((q) => q.id);
+    st.gone = st.gone.filter((g) => keep.includes(g));
+    st.bonnet = [false, false];
+    // (Her doors and tail door shut too: a start truck may stand with them open.)
+    if (Array.isArray(st.doors)) st.doors = st.doors.map(() => false);
+    if ('gate' in st) st.gate = false;
+    if (st.bonnetUp) st.bonnetUp = [false, false];
+  }, KIND);
+  await p.waitForTimeout(2500);
+  const out = await p.evaluate(async (KIND) => {
     const { GLTFExporter } = await import('/node_modules/.vite/deps/three_examples_jsm_exporters_GLTFExporter__js.js').catch(() => import('/@id/three/examples/jsm/exporters/GLTFExporter.js'));
-    const rigs = [...window.app.rigs.values()];
-    const rig = rigs[0];
+    const rigId = [...window.app.rigs.keys()].find((i) => window.app.state.trucks[i].spec === KIND);
+    const rig = window.app.rigs.get(rigId);
     const g = rig.view.group;
     // Her near shape in all its parts (not the far bake, not the web game's own merge): the Godot
     // side merges it its own way (scripts/TruckMerge.cs).
@@ -40,7 +64,7 @@ const fs = require('fs');
     // ctl<i>_<k>, in that part's own frame; what stands still (a switch's plate, a knob's bezel)
     // stays in her body. Where each control is and how it works goes in <out>.controls.json.
     // (Named by number, ctl<i>_<k>: Godot's importer reads "_wheel" in a name as a vehicle wheel.)
-    const CTL_IDS = ['wheel', 'gear', 'range', 'fourWD', 'diffLock', 'handbrake', 'handThrottle', 'winch', 'master', 'lights', 'starter', 'stop'];
+    const CTL_IDS = ['wheel', 'gear', 'range', 'fourWD', 'diffLock', 'handbrake', 'handThrottle', 'winch', 'master', 'lights', 'starter', 'stop', 'leverL', 'leverR'];
     const ctls = (rig.view.controls ?? []).filter((c) => CTL_IDS.includes(c.id));
     const ctlOf = new Map();
     const movingOf = (c) => c.spinner ?? c.arm ?? c.bat ?? c.cap ?? c.knob;
@@ -48,6 +72,61 @@ const fs = require('fs');
       const mv = movingOf(c);
       mv.traverse((o) => { if (o.isMesh) ctlOf.set(o, { c, mv, name: `ctl${i}` }); });
     });
+    // STAGE 5 (find and fix): what is worked by hand OUTSIDE her, on foot (the web game's
+    // TruckView.outside): the bonnet's side panels, the battery locker's lid, the three caps, the
+    // priming and stop levers, the dipstick and the drain tap. Each one's moving part (a panel's
+    // leaf, a cap's lid, a lever's arm, the dipstick's blade, the tap's handle) goes out on its
+    // own, named liv<i>_<k>, as the cab's are; how each works goes in <out>.controls.json's
+    // `outside`. (The bonnet's fold about its centre hinge is not taken yet: its side panels only.)
+    const vv = (v) => [v.x, v.y, v.z].map((x) => +x.toFixed(6));
+    const OUT_IDS = ['bonnetLeft', 'bonnetRight', 'bonnetLid', 'winchBox-hoistIn', 'winchBox-hoistOut', 'spade', 'gate', 'locker', 'fuelCap', 'radCap', 'oilCap', 'primer', 'stopLever', 'dipstick', 'drainTap'];
+    // (Not one hidden on her kind: a petrol engine's diesel stop lever is in her drawing but never shown.)
+    const shown = (o) => { for (let q = o; q; q = q.parent) { if (!q.visible) return false; if (q === g) return true; } return true; };
+    const outs = (rig.view.outside ?? []).filter((c) => OUT_IDS.includes(c.id) && shown(c.root));
+    const outMoving = (c) => c.leaf ?? c.lid ?? c.arm ?? c.stick ?? c.handle ?? c.cap;
+    // (The dipstick's oil film is drawn by the Godot side: its length is the oil in her sump.)
+    const skip = new Set(outs.filter((c) => c.oil).map((c) => c.oil));
+    outs.forEach((c, i) => {
+      const mv = outMoving(c);
+      mv.traverse((o) => { if (o.isMesh && !skip.has(o)) ctlOf.set(o, { c, mv, name: `liv${i}` }); });
+    });
+    // The readouts that change (the liquid in each neck, the glass bowl's layers, what runs out of
+    // the bleed screw and the tap) are drawn by the Godot side from the places below: not taken.
+    for (const o of rig.view.live?.small ?? []) o.traverse((m) => { if (m.isMesh) { const mt = Array.isArray(m.material) ? m.material[0] : m.material; if (mt?.transparent || mt?.isMeshBasicMaterial) skip.add(m); } });
+    const designTo = new THREE.Matrix4().multiplyMatrices(inv, rig.view.art.matrixWorld);
+    const at = (p) => p == null ? null : vv(new THREE.Vector3(p[0], p[1], p[2]).applyMatrix4(designTo));
+    const { worksOf } = await import('/src/view/truck/works.ts');
+    const W = worksOf(KIND);
+    const E = W.engine ?? {};
+    const places = { filler: at(W.filler), radiatorCap: at(E.radiatorCap), oilFiller: at(E.oilFiller), bleedScrew: at(E.bleedScrew), bowl: at(E.bowl), radiatorFoot: at(E.radiatorFoot), designToBody: at([0, 0, 0]) };
+    const outside = outs.map((c, i) => {
+      const mv = outMoving(c);
+      const root = new THREE.Matrix4().multiplyMatrices(inv, c.root.matrixWorld);
+      const o = c.o ?? {};
+      return {
+        id: c.id, mesh: `liv${i}`, type: c.constructor.name, channel: c.channel, label: c.label,
+        root: root.elements.map((x) => +x.toFixed(6)),
+        moving: { position: vv(mv.position), quaternion: [mv.quaternion.x, mv.quaternion.y, mv.quaternion.z, mv.quaternion.w].map((x) => +x.toFixed(6)) },
+        handle: c.handle?.isVector3 ? vv(c.handle) : null, otherHandles: (c.otherHandles ?? []).map(vv), openAngle: c.openAngle ?? null,
+        aside: c.aside ? vv(c.aside) : null,
+        length: o.length ?? null, max: o.max ?? null, deskRate: o.deskRate ?? null, pull: c.pull ?? null,
+      };
+    });
+    // Parts of her that move as one by the model's state, not by a hand (the Brock's spade, a crane's
+    // slewing head and jib...): each of these TruckView fields, where she has it, goes out as
+    // mov<field>_<k> in the group's own frame, its rest place in her body's frame under `movers`.
+    // A control on one (a crane box's buttons) stays a control. A new kind's moving group: its field here.
+    const MOVER_FIELDS = ['spade', 'aFrame'];
+    const movers = {};
+    const movOf = new Map();
+    // (A crane's head and jib and a cab that tips: the Drover's tools/export/extras.cjs, to come.)
+    for (const f of MOVER_FIELDS) {
+      const grp = rig.view[f];
+      if (!grp?.isObject3D) continue;
+      const root = new THREE.Matrix4().multiplyMatrices(inv, grp.matrixWorld);
+      movers[f] = { mesh: `mov${f}`, root: root.elements.map((x) => +x.toFixed(6)) };
+      grp.traverse((o) => { if (o.isMesh && !ctlOf.has(o) && !movOf.has(o)) movOf.set(o, { grp, name: `mov${f}` }); });
+    }
     const ctlNamed = {};
     const v3 = (v) => [v.x, v.y, v.z].map((x) => +x.toFixed(6));
     const controls = ctls.map((c, i) => {
@@ -62,7 +141,7 @@ const fs = require('fs');
         radius: c.radius, maxAngle: c.maxAngle,
         length: c.length ?? o.length, planeAngle: c.planeAngle, depthAngle: c.depthAngle, slots: c.slots,
         notches: o.notches, home: o.home,
-        mode: c.mode, size: c.size,
+        mode: c.mode, size: c.size, side: c.side,
       };
     });
     info.controls = controls.length;
@@ -70,7 +149,7 @@ const fs = require('fs');
     g.traverse((o) => {
       // (Not the web game's own merged copies either, `userData.merged`, nor the cel look's ink twins, `userData.inkTwin`: her parts
       // go out instead. Taking them drew her parts twice over, a second steering wheel standing still behind the one that turns.)
-      if (!o.isMesh || o.isInstancedMesh || !seen(o) || mergedOut.has(o) || o.userData.merged || o.userData.inkTwin || o.parent?.userData.merged) return;
+      if (!o.isMesh || o.isInstancedMesh || !seen(o) || skip.has(o) || mergedOut.has(o) || o.userData.merged || o.userData.inkTwin || o.parent?.userData.merged) return;
       // (Not the controls' unseen grab shapes: drawn with no colour, or not at all.)
       const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
       if (!m0 || m0.visible === false || m0.colorWrite === false || (m0.transparent && m0.opacity === 0)) { info.unseen = (info.unseen ?? 0) + 1; return; }
@@ -86,7 +165,8 @@ const fs = require('fs');
       // triangles turned back round so they still face out.
       const wk = wheelOf(o);
       const ctl = ctlOf.get(o);
-      const mm = new THREE.Matrix4().multiplyMatrices(ctl ? ctl.mv.matrixWorld.clone().invert() : wk >= 0 ? tyres[wk].matrixWorld.clone().invert() : inv, o.matrixWorld);
+      const mov = ctl ? null : movOf.get(o);
+      const mm = new THREE.Matrix4().multiplyMatrices(ctl ? ctl.mv.matrixWorld.clone().invert() : mov ? mov.grp.matrixWorld.clone().invert() : wk >= 0 ? tyres[wk].matrixWorld.clone().invert() : inv, o.matrixWorld);
       geo.applyMatrix4(mm);
       if (mm.determinant() < 0) {
         if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
@@ -96,15 +176,17 @@ const fs = require('fs');
       }
       const mesh = new THREE.Mesh(geo, mats.get(src));
       // (Unique names, wheel<n>_<k>: an importer renames repeated ones its own way.)
-      mesh.name = ctl ? `${ctl.name}_${(ctlNamed[ctl.name] = (ctlNamed[ctl.name] ?? -1) + 1)}` : wk >= 0 ? `wheel${wk}_${(named[wk] = (named[wk] ?? -1) + 1)}` : 'body';
+      mesh.name = ctl ? `${ctl.name}_${(ctlNamed[ctl.name] = (ctlNamed[ctl.name] ?? -1) + 1)}` : mov ? `${mov.name}_${(ctlNamed[mov.name] = (ctlNamed[mov.name] ?? -1) + 1)}` : wk >= 0 ? `wheel${wk}_${(named[wk] = (named[wk] ?? -1) + 1)}` : 'body';
       copy.add(mesh);
     });
     info.exported = copy.children.length; info.hiddenLayer = 0; g.traverse((o) => { if (o.isMesh && seen(o) && !o.layers.test(new THREE.Layers())) info.hiddenLayer++; });
     const glb = await new GLTFExporter().parseAsync(copy, { binary: true, onlyVisible: true });
-    return { info, controls, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };
-  });
-  fs.writeFileSync(process.env.OUT ?? '/tmp/exp/out/ranger.glb', Buffer.from(out.b64, 'base64'));
-  fs.writeFileSync((process.env.OUT ?? '/tmp/exp/out/ranger.glb').replace(/\.glb$/, '.controls.json'), JSON.stringify({ note: 'The cab controls worked by hand: tools/export/truck.cjs, read by scripts/Controls.cs. root: the control\'s place in her frame (centre of mass), column-major; moving: its moving part\'s rest place in the control.', controls: out.controls }, null, 1));
+    info.kind = KIND;
+    info.movers = Object.keys(movers);
+    return { info, controls, outside, places, movers, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };
+  }, KIND);
+  fs.writeFileSync(OUT, Buffer.from(out.b64, 'base64'));
+  fs.writeFileSync(OUT.replace(/\.glb$/, '.controls.json'), JSON.stringify({ note: 'The cab controls worked by hand: tools/export/truck.cjs, read by scripts/Controls.cs. root: the control\'s place in her frame (centre of mass), column-major; moving: its moving part\'s rest place in the control.', controls: out.controls, outside: out.outside, places: out.places, movers: out.movers }, null, 1));
   console.log(JSON.stringify(out.info));
   await b.close();
 })();

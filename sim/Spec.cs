@@ -20,13 +20,17 @@ public sealed class VehiclePack
     public List<double[]> damageSkin;
 }
 
-public sealed class Works { public WorksEngine engine; }
+public sealed class Works { public WorksEngine engine; public WorksWheel wheel; }
+/// <summary>Her wheel as drawn: the rim's radius (m).</summary>
+public sealed class WorksWheel { public double rim; }
 public sealed class WorksEngine { public double[] intake; }
 public sealed class Place { public string id; public double mass; public bool addon; public double[] eye; }
 public sealed class SlotDef { public string id; public string family; public List<string> tags; }
 
 public sealed class VehicleSpec
 {
+    /// <summary>Her cab tips forward to open the engine (the Drover's): she has no bonnet panels.</summary>
+    public System.Text.Json.JsonElement? cabTilt;
     public string id, name;
     public double mass, drag;
     public double[] com;
@@ -103,7 +107,8 @@ public sealed class EngineSpec
 public sealed class Flat { public double health; public double[] charge; }
 public sealed class Electrics { public double[] restVolts; public double @internal, internalPower, dropOutVolts, clickPeriod, crankDrain, chargeRate, chargeRpm, chargeVolts; public Flat flat; }
 public sealed class AirSpec { public double missBase, missLoad, spell; }
-public sealed class FuelWater { public double reach, drowned, missBase, missLoad, drain, drainFuel, drainAir; }
+public sealed class FuelWater { public double reach, drowned, missBase, missLoad, drain, drainFuel, drainAir; public double[] dealt; }
+public sealed class StopWork { public double dry, oiled; }
 public sealed class Burn { public double bsfc, idleBurn, density; }
 public sealed class FuelSystem
 {
@@ -111,6 +116,7 @@ public sealed class FuelSystem
     public double? density;
     public AirSpec air;
     public FuelWater water;
+    public StopWork stopWork;
     public Burn petrol;
 }
 public sealed class CoolDesign { public double ambient, temp, refKw; }
@@ -137,7 +143,9 @@ public sealed class TyreSpec { public double mu, slipPeak, anglePeak, lowSpeed, 
 public sealed class Chew { public double from, rate; }
 public sealed class Puncture { public double leak, hit, soft, span, give, pull, pullFull, angle, side; public double[] hole, stony, fast; public Chew chew; }
 public sealed class Broken { public double drop, stiffer; }
-public sealed class Coils { public double sag, wearSag, damperGone, leaking, damperWear; public Broken broken; }
+public sealed class Coils { public double sag, wearSag, damperGone, leaking, damperWear; public Broken broken; public CoilsDealt dealt; }
+/// <summary>How bad a sagged spring or a leaking shock absorber is dealt (between the two numbers).</summary>
+public sealed class CoilsDealt { public double[] sagged, leaking; }
 public sealed class Running { public double perishedLeak, drum, drumGrip; public Puncture puncture; public Coils coils; }
 public sealed class Rub { public double[] ends; public double half, sides, length, mid, y; }
 public sealed class AxleEnd { public double inboard, tube; }

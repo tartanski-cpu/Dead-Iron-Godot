@@ -1,0 +1,98 @@
+{
+ "gravel-D": {
+  "tool": "gravel",
+  "what": "car along a gravel road, close",
+  "shape": "loop",
+  "pieces": [
+   [
+    0.12,
+    14.65,
+    1.0
+   ]
+  ]
+ },
+ "earth-A": {
+  "tool": "earth",
+  "what": "truck on a dirt road, stones under her",
+  "shape": "loop",
+  "pieces": [
+   [
+    0.12,
+    14.65,
+    1.0
+   ]
+  ]
+ },
+ "grass-A": {
+  "tool": "grass",
+  "what": "dirt road, soft and dull (no grass recording found)",
+  "shape": "loop",
+  "pieces": [
+   [
+    0.12,
+    14.65,
+    1.0
+   ]
+  ]
+ },
+ "road-B": {
+  "tool": "road",
+  "what": "car rolling on asphalt",
+  "shape": "loop",
+  "pieces": [
+   [
+    0.12,
+    14.65,
+    1.0
+   ]
+  ]
+ },
+ "mud-A": {
+  "tool": "mud",
+  "what": "truck pulling away through mud",
+  "shape": "loop",
+  "pieces": [
+   [
+    0.12,
+    3.65,
+    1.0
+   ]
+  ]
+ },
+ "mudspin-A": {
+  "tool": "mudspin",
+  "what": "car stuck in mud, wheels spinning",
+  "shape": "loop",
+  "pieces": [
+   [
+    0.12,
+    6.65,
+    1.0
+   ]
+  ]
+ },
+ "slide-A": {
+  "tool": "slide",
+  "what": "car skidding on dirt, no engine",
+  "shape": "loop",
+  "pieces": [
+   [
+    0.12,
+    3.15,
+    1.0
+   ]
+  ]
+ },
+ "snow-A": {
+  "tool": "snow",
+  "what": "tyres on snow and ice, slow",
+  "shape": "loop",
+  "pieces": [
+   [
+    0.12,
+    4.15,
+    1.0
+   ]
+  ]
+ }
+}

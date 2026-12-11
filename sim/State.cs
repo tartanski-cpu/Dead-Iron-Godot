@@ -51,7 +51,16 @@ public sealed class FittedPart
     public Dictionary<string, double> faults = new();
 }
 
-public sealed class PartsOpen { public bool locker, fuelCap, radCap, oilCap, tarp, drain; }
+public sealed class PartsOpen
+{
+    public bool locker, fuelCap, radCap, oilCap, tarp, drain;
+    /// <summary>One of them by its name (the intent's).</summary>
+    public bool Get(string id) => id switch { "locker" => locker, "fuelCap" => fuelCap, "radCap" => radCap, "oilCap" => oilCap, "tarp" => tarp, "drain" => drain, _ => false };
+    public void Set(string id, bool on)
+    {
+        switch (id) { case "locker": locker = on; break; case "fuelCap": fuelCap = on; break; case "radCap": radCap = on; break; case "oilCap": oilCap = on; break; case "tarp": tarp = on; break; case "drain": drain = on; break; }
+    }
+}
 
 /// <summary>A pull on her from outside (another truck's cable): where (world) and how hard (N).</summary>
 public sealed class Pull { public double[] at, f; }
@@ -72,6 +81,10 @@ public sealed class TruckState
     public EngineState engine;
     public SystemsState systems;
     public PartsOpen parts = new();
+    /// <summary>The bonnet's two lift-up side panels, open or shut: her left (the fuel side), her right.</summary>
+    public bool[] bonnet = new bool[2];
+    /// <summary>Her tail open (the Ranger's tailgate let down, the Scout's tail door, the Laird's drop door and lifting window together).</summary>
+    public bool gate;
     public List<WheelState> wheels = new();
     public WinchState winch;
     public JibState jib;

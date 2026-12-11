@@ -30,10 +30,12 @@ tools. They come with the stages that need them.
 
 ## The golden traces: `tests/golden/`, `tests/Golden/`
 
-21 scenarios recorded from the web game on its proving ground (`docs/port/` in the web
+27 scenarios recorded from the web game on its proving ground (`docs/port/` in the web
 repository): the engine starting and failing to start, all nine kinds up the hard straight, a
 turn, three mud runs with their ruts, the split-mud diff lock, a hill in low range, the winch out
-of the split, wading. The proving ground itself is exported exactly (`data/proving/`,
+of the split, wading; and the Laird's own six (her petrol V8 started cold on her choke and with it
+in, her lock front and rear on the split strip, a sagged and a snapped coil spring and a leaking
+shock absorber: the web's coil faults, `Faults.cs`). The proving ground itself is exported exactly (`data/proving/`,
 `tools/export/proving.test.ts`).
 
 The traces here were recorded with the soft body off (the web game's Quest setting); with it on

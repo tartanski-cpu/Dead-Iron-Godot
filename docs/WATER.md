@@ -67,6 +67,15 @@ no mist puffs (the PC's billows need sorting each frame), two bow waves at once 
   exactly as the web game's PC one (shape, crest, foam from 0.12 m); the streak wake is kept.
   It is small at walking pace and big and white from about 15 km/h.
 
+## On the whole maps (merged with the start menu's maps, 11 Dec 2026)
+
+- Each ported map with rivers or lakes has its own `data/places/<id>/water.json` (8 of the 11;
+  `tools/export/water.test.ts` with `PLACE=<id> WHOLE=1`, in the place's scene frame), so the model
+  wades in its real water and `scripts/Water.cs` draws it; `PlaceThings` then draws only its sea.
+- The test ford and pond are laid on any map's trail (on a whole place over its survey:
+  `PlaceGround.Reshape`). `--watercheck` on the whole Rubicon: 6,600 points, PASS.
+- The sea is still drawn only: nobody wades in it yet.
+
 ## Not yet
 
 - Her sound in water (the wash) and her tyres washed clean by it.

@@ -23,6 +23,10 @@ public abstract class Ground
     /// <summary>The ground's softness as the wheels feel it (the web's `groundSoftness`: the designed softness with no weather).</summary>
     public abstract double Softness(double x, double z);
     public abstract int Surface(double x, double z);
+    /// <summary>A rock garden's stones and slabs on this ground, in its own frame (sim/Boulders.cs); null for none.</summary>
+    public Boulders Rocks;
+    /// <summary>The fallen trees across the tracks (sim/Logs.cs), or null.</summary>
+    public Logs Fallen;
 
     /// <summary>The ground's up (unit), from the heights 0.4 m either side (sim/terrain.ts groundNormal).</summary>
     public void Normal(double x, double z, double[] o)
