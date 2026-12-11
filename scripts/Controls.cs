@@ -31,6 +31,8 @@ public abstract class Control
     public readonly Node3D Moving;
     protected readonly Transform3D Rest;
     public bool Held, Hovered;
+    /// <summary>Can a hand work it now (not one behind a shut bonnet panel: the web game's `enabled`).</summary>
+    public bool Enabled = true;
     public virtual bool MultiGrab => false;
     /// <summary>Where its value goes (the drive's intents).</summary>
     public Action<string, double> Emit = (_, _) => { };
@@ -109,6 +111,12 @@ public abstract class Control
     public virtual void Nudge(float dx, float dy) { }
     public virtual void PressStart() { }
     public virtual void PressEnd() { }
+    /// <summary>Desktop: which of the keys' axes (A / D across, W / S fore and aft) work it while the hand is on it, so they don't also drive her (the web game's keyAxes).</summary>
+    public virtual (bool x, bool y) KeyAxes => (false, false);
+    /// <summary>Desktop, the hand on it: the keys (and a controller's left stick) work it. `move` held (-1..1 each), `step` pressed this frame (the web game's keyWork).</summary>
+    public virtual void KeyWork(Vector2 move, Vector2I step, double dt) { }
+    /// <summary>Desktop: worked by itself each frame while the mouse's hand is on it (the web game's keyWork: a lever pumped, the dipstick held up).</summary>
+    public virtual void DeskWork(double dt) { }
 
     public static Control Make(ControlData d, Node3D body, MeshInstance3D mesh) => d.type switch
     {
@@ -118,6 +126,11 @@ public abstract class Control
         "Toggle" => new Toggle(d, body, mesh),
         "Button" => new PushButton(d, body, mesh),
         "PullKnob" => new PullKnob(d, body, mesh),
+        "HingedPanel" => new HingedPanel(d, body, mesh),
+        "Cap" => new Cap(d, body, mesh),
+        "HandLever" => new HandLever(d, body, mesh),
+        "Dipstick" => new Dipstick(d, body, mesh),
+        "Tap" => new Tap(d, body, mesh),
         _ => null,
     };
 }
@@ -138,13 +151,18 @@ public sealed class ControlData
     public string mode;
     public int? home;
     public List<(double angle, double value)> notches = new();
+    // (What is worked outside her, on foot: the bonnet's panels, caps, levers, dipstick, tap. scripts/EngineBay.cs.)
+    public Vector3? handle, aside;
+    public List<Vector3> otherHandles = new();
+    public double openAngle, max, pull, deskRate;
     public Dictionary<int, (double plane, double depth)> slots = new();
 
-    public static List<ControlData> Load(string path)
+    public static List<ControlData> Load(string path, string list_ = "controls")
     {
         var list = new List<ControlData>();
         var root = Json.ParseString(Godot.FileAccess.GetFileAsString(path)).AsGodotDictionary();
-        foreach (var v in root["controls"].AsGodotArray())
+        if (!root.ContainsKey(list_)) return list;
+        foreach (var v in root[list_].AsGodotArray())
         {
             var c = v.AsGodotDictionary();
             double N(string k) => c.ContainsKey(k) && c[k].VariantType != Variant.Type.Nil ? c[k].AsDouble() : 0;
@@ -164,6 +182,12 @@ public sealed class ControlData
                 mode = c.ContainsKey("mode") && c["mode"].VariantType != Variant.Type.Nil ? c["mode"].AsString() : null,
                 home = c.ContainsKey("home") && c["home"].VariantType != Variant.Type.Nil ? (int)c["home"].AsDouble() : null,
             };
+            bool Has(string k) => c.ContainsKey(k) && c[k].VariantType != Variant.Type.Nil;
+            if (Has("handle")) d.handle = V(c["handle"].AsGodotArray());
+            if (Has("aside")) d.aside = V(c["aside"].AsGodotArray());
+            if (Has("otherHandles")) foreach (var h in c["otherHandles"].AsGodotArray()) d.otherHandles.Add(V(h.AsGodotArray()));
+            d.openAngle = N("openAngle"); d.max = N("max"); d.pull = N("pull"); d.deskRate = N("deskRate");
+            if (Has("length")) d.length = N("length");
             if (c.ContainsKey("notches") && c["notches"].VariantType != Variant.Type.Nil)
                 foreach (var n in c["notches"].AsGodotArray()) { var nd = n.AsGodotDictionary(); d.notches.Add((nd["angle"].AsDouble(), nd["value"].AsDouble())); }
             if (c.ContainsKey("slots") && c["slots"].VariantType != Variant.Type.Nil)
@@ -262,6 +286,12 @@ public sealed class SteeringWheel : Control
 
     // Mouse right = clockwise = right.
     public override void Nudge(float dx, float dy) => Turn(-dx * 0.012);
+
+    /// <summary>The web game's CONFIG.desktop.sticky.wheelTurnRate: full lock a second this many times over.</summary>
+    const double KeyTurnRate = 1.2;
+    public override (bool x, bool y) KeyAxes => (true, false);
+    // D (right) turns it clockwise, as the driver sees it.
+    public override void KeyWork(Vector2 move, Vector2I step, double dt) => Turn(-move.X * KeyTurnRate * _max * dt);
 
     void Turn(double d)
     {
@@ -387,6 +417,14 @@ public sealed class GearStick : Control
     // Mouse right = across to the right, mouse up = forward.
     public override void Nudge(float dx, float dy) => Move((_place.plane + dx * 0.01, _place.depth - dy * 0.01));
 
+    public override (bool x, bool y) KeyAxes => (true, true);
+    // A slot a press: W forward, S back (through neutral); A / D across the crossway, only in neutral, as the gate allows.
+    public override void KeyWork(Vector2 move, Vector2I step, double dt)
+    {
+        if (step.Y != 0) Move((Math.Round(_place.plane, MidpointRounding.AwayFromZero), Math.Max(-1, Math.Min(1, Math.Round(_place.depth, MidpointRounding.AwayFromZero) + step.Y))));
+        if (step.X != 0 && Math.Abs(_place.depth) < 0.2) Move((Math.Max(-1, Math.Min(_lastPlane, Math.Round(_place.plane, MidpointRounding.AwayFromZero) + step.X)), 0));
+    }
+
     void Move((double plane, double depth) want)
     {
         var r = HGate(_place, want, _slots);
@@ -475,6 +513,21 @@ public sealed class NotchLever : Control
         // Mouse down (toward you) = pulled back, the higher angle. Kept unsnapped, so a slow mouse still leaves a notch.
         _drag = Math.Clamp(_drag + dy * 0.006, _min, _max);
         SetTheta(_drag);
+    }
+
+    public override (bool x, bool y) KeyAxes => (false, true);
+    // The notches run from forward (the lowest angle) to back. A sprung lever (the winch) is held over while
+    // the key is held and goes home when let go; the others move a notch a press.
+    public override void KeyWork(Vector2 move, Vector2I step, double dt)
+    {
+        int last = _n.Count - 1;
+        if (_home is int home)
+        {
+            int want = Math.Max(0, Math.Min(last, home - Math.Sign((int)Math.Round(move.Y))));
+            if (want != _notch || _theta != _n[want].angle) SetTheta(_n[want].angle);
+        }
+        else if (step.Y != 0) SetTheta(_n[Math.Max(0, Math.Min(last, _notch - step.Y))].angle);
+        _drag = _theta;
     }
 
     int Nearest(double theta)

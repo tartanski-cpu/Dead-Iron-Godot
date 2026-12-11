@@ -23,6 +23,44 @@ public sealed class Chunk
     public List<Vector3> Route = new();
     public Vector3 Start;
     public float StartYaw;
+    /// <summary>
+    /// The whole place this square is cut from (data/places/, scripts/Place.cs), or null for the
+    /// stage 1 square alone. With a place, the near square is the place's own ground round the start
+    /// sampled every metre (its softness and surface are where the test bogs are laid), and the
+    /// heights everywhere are the place's.
+    /// </summary>
+    public Place Place;
+
+    /// <summary>The near square of a whole place: 1 km round the start, on a 1 m grid (the scene's origin is its middle).</summary>
+    public static Chunk FromPlace(Place p)
+    {
+        var c = new Chunk { Place = p, Name = p.Name, NearSize = 1024, NearStep = 1, NearN = 1025, FarSize = 1024, FarStep = 1, FarN = 1025 };
+        int n = c.NearN;
+        float half = c.NearSize / 2;
+        c.NearH = new float[n * n];
+        c.Ground = new byte[n * n * 2];
+        var g = p.Ground;
+        for (int r = 0; r < n; r++)
+            for (int col = 0; col < n; col++)
+            {
+                float x = -half + col, z = -half + r;
+                int i = r * n + col;
+                c.NearH[i] = (float)g.SurveyHeight(x, z);
+                c.Ground[i * 2] = (byte)Math.Round(Math.Clamp(g.WebSoftness(x + g.ox, z + g.oz), 0, 1) * 255);
+                c.Ground[i * 2 + 1] = (byte)g.WebSurface(x + g.ox, z + g.oz);
+            }
+        c.FarH = c.NearH;
+        // The place's ground reads the near square's bytes inside it (where the test bogs go).
+        g.Overlay = c.Ground; g.OverlayN = n; g.OverlayStep = c.NearStep;
+        for (int i = 0; i < p.Trees.Length; i += 5)
+        {
+            float x = p.Trees[i], z = p.Trees[i + 1];
+            c.Trees.Add(new[] { x, p.HeightAt(x, z), z, p.Trees[i + 2], p.Trees[i + 3] });
+        }
+        c.Route = p.Line(p.Meta.GetProperty("route"));
+        c.Start = p.Start(out c.StartYaw);
+        return c;
+    }
 
     public static Chunk Load(string dir)
     {
@@ -82,6 +120,7 @@ public sealed class Chunk
     /// <summary>The ground's height under (x, z): the near grid where it reaches, else the far one. Bilinear.</summary>
     public float HeightAt(float x, float z)
     {
+        if (Place != null) return Place.HeightAt(x, z);
         float half = NearSize / 2;
         if (x > -half && x < half && z > -half && z < half)
             return Bilinear(NearH, NearN, (x + half) / NearStep, (z + half) / NearStep);

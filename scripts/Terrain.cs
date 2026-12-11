@@ -18,19 +18,19 @@ public partial class Terrain : Node3D
     Chunk _c;
     float[] _lod;
     int _tile, _tiles;
-    ShaderMaterial _mat;
+    protected ShaderMaterial _mat;
     MeshInstance3D[] _inst;
     Mesh[,] _cache;
     int[] _level;
 
     /// <summary>The tiling picture of stones and tufts (the deforming patch wears it too).</summary>
-    public Texture2D Detail { get; private set; }
+    public Texture2D Detail { get; protected set; }
 
     public static Color Grass = new(0.30f, 0.33f, 0.19f);
     public static Color Track = new(0.47f, 0.40f, 0.30f);
     public static Color Rock = new(0.46f, 0.44f, 0.41f);
 
-    public void Build(Chunk c, Settings s)
+    public virtual void Build(Chunk c, Settings s)
     {
         _c = c;
         _lod = s.Floats("lodDistances");
@@ -55,7 +55,7 @@ public partial class Terrain : Node3D
     }
 
     /// <summary>Each tile picks its grid by its nearest point's distance from the eye (on the level).</summary>
-    public void Update(Vector3 eye)
+    public virtual void Update(Vector3 eye)
     {
         float half = _c.NearSize / 2;
         for (int r = 0; r < _tiles; r++)
@@ -148,7 +148,13 @@ public partial class Terrain : Node3D
     public void SetHole(float x0, float z0, float x1, float z1) => _mat.SetShaderParameter("hole", new Vector4(x0, z0, x1, z1));
 
     /// <summary>The ground's colour at a point of its 1 m grid (linear), as its vertices carry it.</summary>
-    public Color ColourAt(int c, int r) => NearColour(c, r, NearNormal(c, r, 1));
+    public virtual Color ColourAt(int c, int r) => NearColour(c, r, NearNormal(c, r, 1));
+
+    /// <summary>A whole place's photo layers at the near square's 1 m point (c, r): its share of track, of the hill's own cover, and tree cover (scripts/PlaceTerrain.cs). None here.</summary>
+    public virtual Vector3 CoverAt(int c, int r) => Vector3.Zero;
+
+    /// <summary>Hands the ground's photo layers to another material that includes shaders/place_layers.gdshaderinc (the fine patch). None here.</summary>
+    public virtual void ShareLayers(ShaderMaterial m) { }
 
     Color NearColour(int c, int r, Vector3 n)
     {
@@ -208,7 +214,7 @@ public partial class Terrain : Node3D
         return Commit(verts, norms, cols, idx);
     }
 
-    static ArrayMesh Commit(List<Vector3> v, List<Vector3> n, List<Color> c, List<int> idx)
+    protected static ArrayMesh Commit(List<Vector3> v, List<Vector3> n, List<Color> c, List<int> idx)
     {
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
@@ -222,7 +228,7 @@ public partial class Terrain : Node3D
     }
 
     /// <summary>A grey picture of small stones and tufts, made once (seamless), tiled over the ground.</summary>
-    static Texture2D DetailTexture() => new NoiseTexture2D
+    protected static Texture2D DetailTexture() => new NoiseTexture2D
     {
         Width = 256,
         Height = 256,

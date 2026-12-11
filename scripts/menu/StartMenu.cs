@@ -24,7 +24,7 @@ public partial class StartMenu : Node3D
 {
     public const string ScenePath = "res://scenes/menu.tscn";
     const string GamePath = "res://scenes/main.tscn";
-    static readonly string[] GameSwitches = { "--bench", "--shot=", "--view=", "--autodrive", "--handcheck", "--deskcheck", "--chase", "--shot-at=", "--seatlook=", "--play" };
+    static readonly string[] GameSwitches = { "--bench", "--shot=", "--view=", "--autodrive", "--handcheck", "--deskcheck", "--footcheck", "--toolcheck", "--inputcheck", "--showhelp", "--fault=", "--chase", "--shot-at=", "--seatlook=", "--place=", "--along=", "--bayview=", "--open=", "--play" };
 
     MenuUi _ui;
     MenuBoard _board;
@@ -64,7 +64,8 @@ public partial class StartMenu : Node3D
         var s = Settings.Load("res://data/stage1.json");
         var maps = MapInfo.Load();
         var last = maps.FirstOrDefault(m => m.Id == MenuPrefs.LastMap && m.Ported) ?? maps.FirstOrDefault(m => m.Ported);
-        var c = Chunk.Load(last?.Place ?? s.S("place"));
+        // (The backdrop stands on the stage 1 square: loading a whole place for it would hold up the menu.)
+        var c = Chunk.Load(s.S("place"));
 
         _backdrop = new Backdrop { Name = "Backdrop" };
         AddChild(_backdrop);

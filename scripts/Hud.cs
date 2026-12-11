@@ -60,7 +60,7 @@ public partial class Hud : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is InputEventKey k && k.Pressed && !k.Echo && k.Keycode == Key.H) Visible = !Visible;
+        if (Keys.Hit(e, "toggleOverlay")) Visible = !Visible;
     }
 
     public override void _Process(double delta)

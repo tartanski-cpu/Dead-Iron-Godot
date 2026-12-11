@@ -51,7 +51,7 @@ public partial class Bench : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is InputEventKey k && k.Pressed && !k.Echo && k.Keycode == Key.B && !_p.Seated) Start();
+        if (Keys.Hit(e, "bench") && !_p.Seated) Start();
     }
 
     bool _triggerWas;

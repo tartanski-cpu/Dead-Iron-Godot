@@ -14,7 +14,9 @@ namespace DeadIron;
 /// --view=x,y,z,yaw,pitch puts the desktop camera there first (scripts/capture.sh);
 /// --autodrive drives the truck along the trail by itself, --handcheck works her cab's controls with
 /// made-up headset hands (scripts/Drive.cs RunHandCheck), --deskcheck with made-up mouse clicks and drags, --chase views her from behind (--chase=side: from above her right rear quarter, for her ruts),
-/// --shot-at=s takes the picture once her model has run s seconds.
+/// --shot-at=s takes the picture once her model has run s seconds; --place=id plays that whole place
+/// (data/places/id, one of the web game's maps: scripts/Place.cs) in place of data/stage1.json's `map`;
+/// --place=chunk the stage 1 square alone; --inputcheck presses the web game's keys and controller buttons and checks each (scripts/InputCheck.cs).
 /// </summary>
 public partial class Main : Node3D
 {
@@ -26,19 +28,32 @@ public partial class Main : Node3D
     Bench _bench;
     Drive _drive;
     string _shot;
+    /// <summary>--bayview=x,y,z,yawDeg,pitchDeg: the desktop's eye on foot in her own frame (for pictures of her engine bay); --open=bonnetLeft,fuelCap,...: what is opened on her at the start.</summary>
+    float[] _bayView;
+    string[] _open;
     /// <summary>--view=x,y,z,yawDeg,pitchDeg: a desktop camera put there for a picture (y is above the ground).</summary>
     float[] _view;
-    bool _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side;
+    /// <summary>--along=m: the trucks start that far along the route from the start (to test a place's far parts without driving there).</summary>
+    float _along = -1;
+    bool _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
     double _shotAt = -1;
     int _frame;
+    /// <summary>Which place to play (data/places/&lt;id&gt;), if not data/stage1.json's `map` (the start menu sets it, or --place=).</summary>
+    public static string PlaceId;
+    GroundClutter _clutter;
 
     public override void _Ready()
     {
         MenuPrefs.ApplyGlobal();
         _s = Settings.Load("res://data/stage1.json");
+        // The web game's keys and controller (scripts/Keys.cs, Pad.cs; F1 shows them).
+        Keys.Register();
+        var pad = new Pad { Name = "Pad" };
+        AddChild(pad);
+        pad.Configure(_s);
         foreach (var a in OS.GetCmdlineUserArgs())
         {
             if (a == "--bench") _benchThenQuit = true;
@@ -46,26 +61,51 @@ public partial class Main : Node3D
             if (a == "--autodrive") _autodrive = true;
             if (a == "--handcheck") _handcheck = true;
             if (a == "--deskcheck") _deskcheck = true;
+            if (a == "--footcheck") _footcheck = true;
+            if (a == "--toolcheck") _toolcheck = true;
+            if (a == "--inputcheck") _inputcheck = true;
+            if (a == "--showhelp") _showHelp = true;
+            if (a.StartsWith("--fault=")) Drive.StartCondition = a.Substring(8);
             if (a.StartsWith("--seatlook=")) _seatLook = Array.ConvertAll(a.Substring(11).Split(','), float.Parse);
             if (a == "--chase") _chase = true;
             if (a == "--chase=side") { _chase = true; _side = true; }
+            if (a == "--chase=wheel") { _chase = true; _wheelView = true; }
             if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a.Substring(10), System.Globalization.CultureInfo.InvariantCulture);
+            if (a.StartsWith("--place=")) PlaceId = a.Substring(8);
+            if (a.StartsWith("--along=")) _along = float.Parse(a.Substring(8), System.Globalization.CultureInfo.InvariantCulture);
             if (a.StartsWith("--view=")) _view = Array.ConvertAll(a.Substring(7).Split(','), float.Parse);
+            if (a.StartsWith("--bayview=")) _bayView = Array.ConvertAll(a.Substring(10).Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
+            if (a.StartsWith("--open=")) _open = a.Substring(7).Split(',');
         }
 
         bool xr = StartXr();
-        _c = Chunk.Load(GameStart.Place ?? _s.S("place"));
+        // A whole place of the web game's (data/places/), else the stage 1 square.
+        // (--place= wins, then the start menu's choice, then data/stage1.json "map".)
+        string map = PlaceId ?? GameStart.MapId ?? _s.S("map");
+        bool whole = map != null && map != "chunk" && Place.Exists(map);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        _c = whole ? Chunk.FromPlace(Place.Load(map)) : Chunk.Load(_s.S("place"));
         // The ground that gives (data/deform.json): its test bogs go on before anything reads the ground.
         var deform = DeformPatch.LoadJson();
-        var bogs = DeformPatch.LayWallows(_c, deform.GetProperty("wallows"));
+        // (Its test bogs are the stage 1 square's: a whole place keeps its own ground, as the web game's.)
+        var bogs = DeformPatch.LayWallows(_c, whole ? default : deform.GetProperty("wallows"));
+        if (_along >= 0) StartAlong(_along);
 
         Sky(xr);
-        _terrain = new Terrain { Name = "Terrain" };
+        _terrain = whole ? new PlaceTerrain { Name = "Terrain" } : new Terrain { Name = "Terrain" };
         AddChild(_terrain);
         _terrain.Build(_c, _s);
-        var trees = new Node3D { Name = "Trees" };
+        var trees = new Node3D { Name = whole ? "Place" : "Trees" };
         AddChild(trees);
-        Trees.Build(trees, _c, _s);
+        if (whole) PlaceThings.Build(trees, _c.Place, _s);
+        if (whole && GroundClutter.Wanted(_c.Place))
+        {
+            _clutter = new GroundClutter { Name = "Clutter" };
+            AddChild(_clutter);
+            _clutter.Build(_c.Place, _s);
+        }
+        else Trees.Build(trees, _c, _s);
+        if (whole) GD.Print($"place {map}: loaded and built in {clock.ElapsedMilliseconds} ms");
         Drive.LoadData();
         var model = GD.Load<PackedScene>(_s.S("truckModel"));
         var parked = PlaceTrucks(model);
@@ -83,18 +123,31 @@ public partial class Main : Node3D
         AddChild(_hud);
         _hud.Setup(_player, GetViewport());
         _hud.Visible = _s.B("readout", true);
-        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive · hold left menu: start menu" : "WASD walk · Shift run · J fly · click: mouse look · F: get in the truck · B: 60 s bench drive · H: hide · hold Esc: start menu";
+        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive · hold left menu: start menu" : "click: take the mouse · WASD walk · Shift run · C crouch · Space jump · E or click: use · F: get in · F1: all the controls · F3: readout · B: 60 s bench drive · hold Esc: start menu";
+        if (!xr)
+        {
+            var help = new Help { Name = "Help" };
+            AddChild(help);
+            // (--showhelp: the controls up at the start, for a picture.)
+            if (_showHelp) Callable.From(help.Toggle).CallDeferred();
+        }
         _drive = new Drive { Name = "Drive" };
         AddChild(_drive);
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
         _drive.Auto = _autodrive;
         _drive.HandCheck = _handcheck;
         _drive.DeskCheck = _deskcheck;
+        _drive.FootCheck = _footcheck;
+        _drive.ToolCheck = _toolcheck;
+        _drive.InputCheck = _inputcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
         _drive.Side = _side;
+        _drive.WheelView = _wheelView;
         _drive.Via = bogs;
         AddChild(new MenuReturn { Name = "MenuReturn", Player = _player });
+        _drive.BayView = _bayView;
+        if (_open != null) _drive.OpenAtStart(_open);
         _bench = new Bench { Name = "Bench" };
         AddChild(_bench);
         _bench.Setup(_player, _hud, _c, _s);
@@ -141,8 +194,8 @@ public partial class Main : Node3D
             FogEnabled = true,
             FogMode = Godot.Environment.FogModeEnum.Depth,
             FogLightColor = new Color(0.7f, 0.76f, 0.84f),
-            FogDepthBegin = _s.F("fogStart", 900),
-            FogDepthEnd = _s.F("fogEnd", 2600),
+            FogDepthBegin = _c.Place != null ? _s.F("placeFogStart", 1400) : _s.F("fogStart", 900),
+            FogDepthEnd = _c.Place != null ? _s.F("placeFogEnd", 3400) : _s.F("fogEnd", 2600),
         };
         AddChild(new WorldEnvironment { Environment = env });
         var sun = new DirectionalLight3D
@@ -162,6 +215,29 @@ public partial class Main : Node3D
     /// first, at the start, is the one you drive: scripts/Drive.cs). Returns where each stands
     /// (her model's frame: her centre of mass), so the driven one finds them solid.
     /// </summary>
+    /// <summary>Moves the start `m` metres along the route from its point nearest the start, facing along it.</summary>
+    void StartAlong(float m)
+    {
+        var r = _c.Route;
+        if (r.Count < 2) return;
+        int i = 0;
+        float best = float.MaxValue;
+        for (int k = 0; k < r.Count; k++)
+        {
+            float d = new Vector2(r[k].X - _c.Start.X, r[k].Z - _c.Start.Z).Length();
+            if (d < best) { best = d; i = k; }
+        }
+        float acc = 0;
+        while (i < r.Count - 2 && acc + new Vector2(r[i + 1].X - r[i].X, r[i + 1].Z - r[i].Z).Length() < m)
+        {
+            acc += new Vector2(r[i + 1].X - r[i].X, r[i + 1].Z - r[i].Z).Length();
+            i++;
+        }
+        var dir = r[i + 1] - r[i];
+        _c.Start = new Vector3(r[i].X, _c.Start.Y, r[i].Z);
+        _c.StartYaw = MathF.Atan2(-dir.X, -dir.Z);
+    }
+
     System.Collections.Generic.List<Transform3D> PlaceTrucks(PackedScene scene)
     {
         var placed = new System.Collections.Generic.List<Transform3D>();
@@ -169,6 +245,7 @@ public partial class Main : Node3D
         // (Her wheels come in her model on their own, for the driven truck: hung at rest for these.)
         Drive.RestWheels(src, Sim.Data.Pack("ranger").spec);
         ControlData.PlaceAtRest(src, Drive.ControlsData());
+        EngineBay.PlaceAtRest(src, Drive.ControlsPath);
         var merged = TruckMerge.Merge(src);
         src.Free();
         // Her model's origin is her body as the web game posed her; stand her lowest point (the
@@ -184,6 +261,13 @@ public partial class Main : Node3D
         {
             Vector3 at;
             float yaw;
+            if (_c.Route.Count < 2)
+            {
+                // (A place with no route, as the trial ground: a row beside the start.)
+                at = _c.Start + new Vector3(8 * k, 0, 0);
+                yaw = 0;
+            }
+            else
             {
                 // Walk the trail `spacing` metres further and stand her 4 m to one side.
                 along += spacing;
@@ -211,6 +295,7 @@ public partial class Main : Node3D
     {
         _frame++;
         _terrain.Update(_player.Eye.GlobalPosition);
+        _clutter?.Update(_player.Eye.GlobalPosition);
         if (_shot != null && (_shotAt >= 0 ? _drive.Time >= _shotAt : _frame == 30))
         {
             var img = GetViewport().GetTexture().GetImage();

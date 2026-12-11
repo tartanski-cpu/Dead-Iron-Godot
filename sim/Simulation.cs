@@ -21,6 +21,8 @@ public sealed class Simulation
 {
     public readonly Ground ground;
     public readonly Dictionary<string, TruckState> trucks = new();
+    /// <summary>The tools and supplies (the web game's WorldState.items): sim/Items.cs.</summary>
+    public readonly Dictionary<string, ItemState> items = Items.NewItems();
     /// <summary>What the ground remembers of the wheels: the web game's dig map, or the soil map (give one).</summary>
     public readonly IDig dig;
     public double time;
@@ -46,6 +48,8 @@ public sealed class Simulation
     }
 
     void Emit(string kind) => events.Add((kind, about));
+    /// <summary>How far each truck's primer and stop lever have been worked since their last sound.</summary>
+    readonly Dictionary<string, double> primeTravel = new(), stopTravel = new();
 
     public void Step(IReadOnlyList<Intent> intents, double dt)
     {
@@ -75,6 +79,7 @@ public sealed class Simulation
             var wasQuat = (double[])t.quat.Clone();
             for (int k = 0; k < n; k++) Vehicle.Step(t, dt / n, ground, Emit, others.Count > 0 ? others : null, dig);
             Mend(t, wasPos, wasQuat);
+            Items.StepItems(items, t);
         }
         about = null;
         dig.Step(dt);
@@ -223,6 +228,91 @@ public sealed class Simulation
                 break;
             case "hookAttach": AttachHook(t, i.playerId, i.@ref); break;
             case "hookDrop": DropHook(t, i.playerId); break;
+
+            // ---- FIND AND FIX (stage 5, step 1: the web game's simulation.ts) ----
+            // her caps and the battery locker's lid
+            case "locker":
+            case "fuelCap":
+            case "radCap":
+            case "oilCap":
+            {
+                // (No cap to work on a radiator that has been taken out.)
+                if (i.control == "radCap" && t.gone.Contains("radiator")) break;
+                if (t.parts.Get(i.control) != on) Emit("lever");
+                t.parts.Set(i.control, on);
+                break;
+            }
+            case "bonnetLeft":
+            case "bonnetRight":
+            {
+                int side = i.control == "bonnetLeft" ? 0 : 1;
+                if (T.cabTilt != null) break; // (she has no bonnet: her cab tips)
+                if (t.gone.Contains(side == 1 ? "bonnetR" : "bonnetL")) break; // (no panel to shut)
+                if (t.bonnet[side] != on) Emit("lever");
+                t.bonnet[side] = on;
+                break;
+            }
+            // work on the engine's systems
+            case "boost": t.systems.boost = on; break; // a booster pack's leads on, or off
+            case "fitBatteries": t.systems.health = 1; t.systems.charge = 1; break; // the charged pair from the workbench
+            case "addFuel": t.systems.tank = M.clamp(t.systems.tank + Math.Max(0, v), 0, T.fuelSystem.capacity); break; // litres poured in
+            case "drainTap": // the drain tap under the fuel filter's glass bowl, opened or shut by hand
+                if (t.parts.drain != on) Emit("lever");
+                t.parts.drain = on;
+                break;
+            case "bleed": // the filter's bleed screw opened, or shut
+                if (t.systems.bleedOpen != on) Emit("lever");
+                t.systems.bleedOpen = on;
+                break;
+            case "prime": // a stroke of the lift pump's hand primer (value: how much of a full stroke)
+            {
+                Systems.PrimerStroke(T, t.systems, v);
+                // (Heard once a stroke's worth has gone down: the diaphragm's thunk; from an open bleed screw, what came out.)
+                primeTravel.TryGetValue(t.id, out double went);
+                went += Math.Max(0, v);
+                bool stroke = went >= Data.Config.audio.layers.fuel.stroke;
+                if (stroke)
+                {
+                    Emit("prime");
+                    if (t.systems.bleedOpen) Emit("spit");
+                }
+                primeTravel[t.id] = stroke ? 0 : went;
+                break;
+            }
+            case "stopOil": t.systems.stopOiled = true; break; // penetrating oil on the pump's stop lever
+            case "stopWork": // the stop lever worked by hand (value: how much of a full push or pull)
+            {
+                bool seized = t.systems.stopSeized;
+                Systems.WorkStopLever(T, t.systems, v);
+                // (Rusted, it squeals as it is worked, less as it frees; and gives with a clunk.)
+                if (seized)
+                {
+                    stopTravel.TryGetValue(t.id, out double went);
+                    went += Math.Abs(v);
+                    bool creak = went >= Data.Config.audio.layers.fuel.creak;
+                    if (creak) Emit("squeal");
+                    stopTravel[t.id] = creak ? 0 : went;
+                    if (!t.systems.stopSeized) Emit("lever");
+                }
+                break;
+            }
+            case "addCoolant": t.systems.coolant = M.clamp(t.systems.coolant + Math.Max(0, v), 0, 1); break; // water poured into the radiator (fraction of a full one)
+            case "addOil": t.systems.oilLevel = M.clamp(t.systems.oilLevel + Math.Max(0, v), 0, 1.1); break;
+            // ---- tools and supplies (sim/Items.cs) ----
+            case "itemTake": // ref: the item; value: the hand (0 left, 1 right)
+                if (i.@ref != null) Items.TakeItem(items, trucks, t, i.@ref, i.playerId, v > 0.5 ? 1 : 0);
+                break;
+            case "itemDrop": // ref: the item; value 1: let go at its place on the truck
+                if (i.@ref != null)
+                {
+                    string before = items.TryGetValue(i.@ref, out var b0) ? b0.place : null;
+                    Items.DropItem(items, t, i.@ref, i.playerId, on);
+                    if (items.TryGetValue(i.@ref, out var b1) && b1.place == "fitted" && before != "fitted") Emit("lever");
+                }
+                break;
+            case "pour": // ref: the can; value: litres this tick
+                if (i.@ref != null) Items.PourItem(items, t, i.@ref, i.playerId, v);
+                break;
         }
         about = null;
     }

@@ -100,7 +100,7 @@ public sealed class MapInfo
 {
     public string Id, Name, Region, Place, Thumb, Blurb, Size, Ground, Detail;
     public bool Test;
-    public bool Ported => !string.IsNullOrEmpty(Place);
+    public bool Ported => !string.IsNullOrEmpty(Place) && DeadIron.Place.Exists(Place);
 
     public static System.Collections.Generic.List<MapInfo> Load(string path = "res://data/maps.json")
     {

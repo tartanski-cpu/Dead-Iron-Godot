@@ -24,6 +24,8 @@ public static class Program
 {
     const double DT = 1.0 / 60;
     const int RATE = 48000;
+    /// <summary>0 the engine alone (the references); 1 the engine and the rest of her (`--ground`); 2 the rest of her alone (`--ground-only`).</summary>
+    static int chassisMode;
     static SteeringSound.Settings steeringSettings;
     /// <summary>--turns: the engine start with her wheel turned standing still (for the steering's sound).</summary>
     static bool Turns;
@@ -44,12 +46,13 @@ public static class Program
         var ids = plain.Skip(1).ToList();
         if (ids.Count == 0) ids = new() { "engine-start", "straight-ranger" };
         bool inside = args.Contains("--inside"), gears = args.Contains("--gears"), steering = args.Contains("--steering");
+        chassisMode = args.Contains("--ground-only") ? 2 : args.Contains("--ground") ? 1 : 0;
         Directory.CreateDirectory(outDir);
         Turns = args.Contains("--turns");
         foreach (var id in ids)
         {
             var sc = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "tests/golden", id + ".json"))).RootElement.GetProperty("scenario");
-            Render(sc, ground, config, recs, Path.Combine(outDir, $"{id}{(inside ? "-inside" : "")}.wav"), inside, gears, steering);
+            Render(sc, ground, config, recs, Path.Combine(outDir, $"{id}{(chassisMode == 2 ? "-ground" : chassisMode == 1 ? "-all" : "")}{(inside ? "-inside" : "")}.wav"), inside, gears, steering);
         }
         return 0;
     }
@@ -94,6 +97,29 @@ public static class Program
         var sound = new EngineSound(config, T, kind, recs, RATE, ears);
         // (Her steering, new in the port, only with --steering: the web game's references have none.)
         if (steering) sound.steering = new SteeringSound(steeringSettings, recs["steering"], RATE);
+        ChassisSound chassis = null;
+        ChassisTracker tracker = null;
+        ChassisConfig K = null;
+        var cf = new ChassisFrame();
+        if (chassisMode > 0)
+        {
+            string root = FindRoot();
+            K = ChassisConfig.FromConfigJson(File.ReadAllText(Path.Combine(root, "data/sim/config.json")));
+            Recording load(string dir, string id) => Recording.FromPcm16(File.ReadAllBytes(Path.Combine(root, "data/audio", dir, id + ".pcm16")), 48000);
+            GroundProcessor.SAMPLES ??= ChassisSound.Pieces(K, File.ReadAllText(Path.Combine(root, "data/audio/chassis/creaks.json")), id => load("chassis", id), RATE);
+            var rolling = new Dictionary<string, (Recording, double, double)>();
+            using (var table = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "data/audio/ground/ground.json"))))
+                foreach (var (use, id) in K.rolling.sets)
+                {
+                    if (id == null || !table.RootElement.TryGetProperty(id, out var entry) || !File.Exists(Path.Combine(root, "data/audio/ground", id + ".pcm16"))) continue;
+                    var piece = entry.GetProperty("pieces")[0];
+                    rolling[use] = (load("ground", id), piece[0].GetDouble(), piece[1].GetDouble());
+                }
+            double heft = T.mass / Data.Config.truck.mass;
+            chassis = new ChassisSound(K, config, RATE, ears, Math.Min(1.9, Math.Max(0.75, Math.Cbrt(heft))), heft, 2654435761u, rolling);
+            tracker = new ChassisTracker(K);
+        }
+        double lastTime = -1;
         int frames = (int)Math.Ceiling(seconds * RATE);
         int blocks = (frames + WebAudio.Block - 1) / WebAudio.Block;
         var L = new float[blocks * WebAudio.Block];
@@ -113,6 +139,13 @@ public static class Program
             if (gears) foreach (var ev in sim.events) if (ev.kind == "gear") clunk = t.gear == 0 ? 0.4 : 1;
             sim.events.Clear();
             sound.Update(EngineFrame.Of(t, sim.time, clunk));
+            if (chassis != null && sim.time != lastTime)
+            {
+                double dt = lastTime >= 0 && sim.time > lastTime ? sim.time - lastTime : 0;
+                lastTime = sim.time;
+                ChassisSound.Fill(cf, tracker.Update(t, dt, ground.Surface(t.pos[0], t.pos[2])), K, inside ? 1 : 0, t.pos[0], t.pos[1] + 1, t.pos[2]);
+                chassis.Update(cf);
+            }
         }
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var soundWatch = new System.Diagnostics.Stopwatch();
@@ -129,7 +162,8 @@ public static class Program
                 Frame();
             }
             soundWatch.Start();
-            sound.Render(L, R, b * WebAudio.Block);
+            if (chassisMode != 2) sound.Render(L, R, b * WebAudio.Block);
+            chassis?.Render(L, R, b * WebAudio.Block);
             soundWatch.Stop();
         }
         double ms = watch.Elapsed.TotalMilliseconds;

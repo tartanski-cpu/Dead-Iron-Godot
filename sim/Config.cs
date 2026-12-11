@@ -19,7 +19,25 @@ public sealed class SimConfig
     public CatalogueConfig catalogue;
     public TyresConfig tyres;
     public SceneryConfig scenery;
+    public AudioConfig audio;
+    public ToolsConfig tools;
 }
+
+/// <summary>Tools and supplies (the web game's CONFIG.tools: cans' litres and pour rates, reaches).</summary>
+public sealed class ToolsConfig
+{
+    public Cans cans;
+    public double reach, fitReach, pourReach, pourTilt, sprayReach, boosterSlipSpeed;
+    public SpannerReach spanner;
+}
+public sealed class Cans { public double jerry, water, engineOil, radiator, sump; public CanPour pour; }
+public sealed class CanPour { public double jerry, water, engineOil; }
+public sealed class SpannerReach { public double reach, turnDeg; }
+
+/// <summary>The sounds' thresholds the model itself reads (a primer stroke's worth, a seized lever's creak).</summary>
+public sealed class AudioConfig { public AudioLayers layers; }
+public sealed class AudioLayers { public FuelSounds fuel; }
+public sealed class FuelSounds { public double stroke, creak; }
 
 public sealed class Tick { public double rate, sleepAfter; public int substeps; }
 public sealed class Surface { public double grip, side, angle, slide; }
@@ -51,7 +69,9 @@ public sealed class PartsConfig { public List<string> leftOff; }
 public sealed class StarterCat { public double worn; }
 public sealed class CatalogueConfig { public StarterCat starter; }
 public sealed class Tread { public string label; public double[] grip; public double mud, rolling; public double? cut, snow, sand; }
-public sealed class TyresConfig { public Dictionary<string, Tread> treads; }
+public sealed class TyresConfig { public Dictionary<string, Tread> treads; public TyreSquash squash; }
 
 /// <summary>The trees as solid things: a trunk's radius by the tree's size, and the least size that is solid.</summary>
 public sealed class SceneryConfig { public double plantTrunk, plantAnchorSize; }
+/// <summary>Drawing only: a tyre's loaded foot (the web game's CONFIG.tyres.squash).</summary>
+public sealed class TyreSquash { public double foot, low, most, ease; }

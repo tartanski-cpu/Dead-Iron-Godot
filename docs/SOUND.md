@@ -14,6 +14,10 @@ same computed pipes, the same numbers and the same graph, on the Web Audio speci
 | `sound/SoundConfig.cs` | `CONFIG.audio` | the numbers, read from `data/sim/config.json` |
 | `scripts/EngineAudio.cs` | `audio/spatial.ts` | the sound made on its own thread into one stereo `AudioStreamGenerator`, the game handing over her state and your ears once a frame |
 | `data/audio/*.pcm16` | `public/audio/*.mp3` | the recordings, decoded by the browser itself at 48 kHz (`tools/audio/decode.cjs`), 5 MB |
+| `sound/ChassisModel.cs` | `src/audio/chassisModel.ts` | what happened to her each frame: the springs' blows, the ground under her, sliding, mud, the frame's twist, the leaves' loads, the wind past her |
+| `sound/GroundProcessor.cs` | `src/audio/groundProcessor.js` | line for line: the ground's dry clicks and crunch bursts, lugs, rumble, slide, mud suck, blows into her body's notes, the six friction joints that play the recorded creaks, bangs and rattles; two outputs, air and structure |
+| `sound/ChassisSound.cs` | `src/audio/chassisSound.ts` + its part of `truckAudio.ts` | the tyres' recorded loops by ground (`rolling`), the cab's walls, the air and structure routes, her panners |
+| `data/audio/ground/`, `data/audio/chassis/` | `public/audio/ground/`, `public/audio/chassis/` | the tyres' loops and the creaks' and knocks' pieces, decoded the same way (`decode.cjs <names>`), 14 MB |
 
 Which voice a kind gets is the game's: a diesel the pipes over the recordings; a petrol engine with her exhaust
 drawn (the Laird, the Brock) the pipes alone, the starter recorded. The pipes' revs stop at 4,000, as in the
@@ -27,8 +31,10 @@ of the recording's turning stretches, chosen at random, as loud as the wheel tur
 still, a third as loud rolling. In the cab, turned at a hand's pace standing still, about 3 dB under her idle.
 `tests/Sound`: `--turns --steering` turns her wheel standing still.
 
-Not carried yet: the ground under the tyres and the chassis's creaks and knocks (`groundProcessor.js`,
-`chassisSound.ts`), the brakes' squeal, the winch, the horn, the tools, the world's ambience.
+The rest of her (stage 3, 11 Dec 2026) is carried too: the tyres on the ground, the springs' blows, creaks and
+knocks, the wind past her. Left out of it for now: wear and grease (her joints are as new: `jointAge` 0, dry 1),
+bolts out (`loose` 0), the snow's loop (no snow map), a door's opening of the cab's walls (no doors in the model
+yet). Not carried yet: the brakes' squeal, the winch, the horn, the tools, the world's ambience.
 
 ## Checked against the web game
 
@@ -46,10 +52,15 @@ octave band from 63 Hz to 8 kHz within 0.2 dB on average, on the engine start an
 Laird straights. Not the same samples: each loop starts at a random place in its turn and the noise differs.
 The blind A/B for the owner: project files `godot-sound/ab/`.
 
+The ground and chassis (`--ground-only`; `--ground` for both), 11 Dec 2026, against the web's ChassisSound alone
+rendered the same way (a scratch copy of the reference script routing only it): loudness each second within about
+1 to 2 dB (random blows and grains differ), octave bands within 1 dB on the straight, up to 3 dB in single bands on
+the turn and in the mud.
+
 The game itself, recorded by Godot's movie writer (the Ranger driving herself, `--autodrive --chase`): no gaps,
 no clicks.
 
 ## Cost
 
-One truck's engine: about 2 % of one desktop core (2.3 GHz Xeon), on the sound's own thread, not the frame's.
+One truck's engine: about 2 % of one desktop core; the ground and chassis add about 0.4 to 0.7 % (2.3 GHz Xeon), on the sound's own thread, not the frame's.
 The readout's line says the share on the machine it runs on. Not yet measured on the Quest. No draw calls.
