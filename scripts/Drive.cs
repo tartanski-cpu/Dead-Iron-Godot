@@ -142,8 +142,11 @@ public partial class Drive : Node3D
 
     // ---- controls ----
 
-    void Say(string control, double value, double[] args = null) =>
+    void Say(string control, double value, double[] args = null)
+    {
         _due.Add(new Intent { playerId = ME, targetId = ID, control = control, value = value, args = args });
+        if (control != "steer" && control != "throttle" && control != "brake") GD.Print($"[drive] {control} {value:0.##}");
+    }
 
     Vector3 W(double[] p) => new((float)p[0], (float)p[1], (float)p[2]);
 
@@ -225,6 +228,8 @@ public partial class Drive : Node3D
             if (Pressed(_p.Right, "primary_click")) { bool low = _t.range == 1; Say("range", low ? 0 : 1); Say("fourWD", low ? 1 : 0); }
             if (Pressed(_p.Left, "primary_click")) Say("diffLock", _t.diffLock ? 0 : 1);
             _steer = steerWant;
+            Feel(dt);
+            LogButtons();
         }
         else
         {
@@ -270,6 +275,41 @@ public partial class Drive : Node3D
         if (Math.Abs(steer - _t.steer) > 0.01) Say("steer", steer);
         double throttle = Math.Abs(_t.speed) < 2.2 ? 0.6 : 0.25;
         if (Math.Abs(throttle - _t.throttle) > 0.01) Say("throttle", throttle);
+    }
+
+    double _buzz;
+    string _buttons = "";
+
+    /// <summary>
+    /// Her engine felt through the hands while there is no sound yet (stage 3): the starter
+    /// cranking as a strong rattle in the left hand, her running as a light hum in both, stronger
+    /// with revs.
+    /// </summary>
+    void Feel(double dt)
+    {
+        _buzz -= dt;
+        if (_buzz > 0) return;
+        _buzz = 0.1;
+        var e = _t.engine;
+        if (e.cranking) _p.Left.TriggerHapticPulse("haptic", 60, 0.6, 0.12, 0);
+        else if (e.running)
+        {
+            double amp = 0.08 + 0.25 * Math.Clamp(e.rpm / _T.engine.maxRpm, 0, 1);
+            _p.Left.TriggerHapticPulse("haptic", e.rpm / 60 * _T.engine.cylinders / 2, amp, 0.12, 0);
+            _p.Right.TriggerHapticPulse("haptic", e.rpm / 60 * _T.engine.cylinders / 2, amp, 0.12, 0);
+        }
+    }
+
+    /// <summary>Every change of the headset's buttons in the seat, with what the truck did, to the log (adb logcat -s godot): for finding what a press did.</summary>
+    void LogButtons()
+    {
+        string b = "";
+        foreach (var (c, side) in new[] { (_p.Left, "L"), (_p.Right, "R") })
+            foreach (var name in new[] { "ax_button", "by_button", "grip_click", "primary_click", "menu_button" })
+                if (c.IsButtonPressed(name)) b += $"{side}.{name} ";
+        if (b == _buttons) return;
+        _buttons = b;
+        GD.Print($"[drive] buttons: {(b.Length > 0 ? b : "none")}| master {_t.master} starter {_t.starter} engine {(_t.engine.running ? "running" : _t.engine.cranking ? "cranking" : "stopped")} {_t.engine.rpm:0} rpm gear {_t.gear} volts {_t.systems.volts:0.0}");
     }
 
     // ---- the model and her drawing ----

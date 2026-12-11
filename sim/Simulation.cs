@@ -70,13 +70,35 @@ public sealed class Simulation
             others.Clear();
             foreach (var o in trucks.Values) if (o != t) AsPosts(o, others);
             Vehicle.StepJib(t, dt);
+            var wasPos = (double[])t.pos.Clone();
+            var wasQuat = (double[])t.quat.Clone();
             for (int k = 0; k < n; k++) Vehicle.Step(t, dt / n, ground, Emit, others.Count > 0 ? others : null, dig);
+            Mend(t, wasPos, wasQuat);
         }
         about = null;
         StepOil(dt);
         time += dt;
         tick++;
     }
+
+    /// <summary>
+    /// A truck with a number in her place or motion that is not a number is put back where she was
+    /// before this tick, standing still (the web game's mendTruck, for her place, turn and motion
+    /// only), and the log says so once.
+    /// </summary>
+    static void Mend(TruckState t, double[] wasPos, double[] wasQuat)
+    {
+        bool bad = false;
+        foreach (var a in new[] { t.pos, t.quat, t.vel, t.angVel }) foreach (var v in a) if (!double.IsFinite(v)) bad = true;
+        if (!bad) return;
+        Array.Copy(wasPos, t.pos, 3);
+        Array.Copy(wasQuat, t.quat, 4);
+        Array.Clear(t.vel);
+        Array.Clear(t.angVel);
+        if (!told) Console.Error.WriteLine($"[sim] {t.id}: not a number in her motion; put back");
+        told = true;
+    }
+    static bool told;
 
     static void AsPosts(TruckState t, List<Obstacle> into)
     {
