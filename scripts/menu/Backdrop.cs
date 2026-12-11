@@ -62,11 +62,13 @@ public partial class Backdrop : Node3D
         AddChild(trees);
         Trees.Build(trees, c, s);
 
-        // One merged Ranger standing at the trail's start, as the game's parked ones are made (Main.PlaceTrucks).
+        // One merged truck of the kind you start with standing at the trail's start, as the game's parked ones are made (Main.PlaceTrucks).
         Drive.LoadData();
-        var src = GD.Load<PackedScene>(s.S("truckModel")).Instantiate<Node3D>();
-        Drive.RestWheels(src, Sim.Data.Pack("ranger").spec);
-        ControlData.PlaceAtRest(src, Drive.ControlsData());
+        string kind = s.S("truck", "ranger");
+        if (!Drive.Exported(kind)) kind = "ranger";
+        var src = GD.Load<PackedScene>(Drive.ModelPath(kind)).Instantiate<Node3D>();
+        Drive.RestWheels(src, Sim.Data.Pack(kind).spec);
+        ControlData.PlaceAtRest(src, Drive.ControlsData(kind));
         var truck = TruckMerge.Merge(src);
         src.Free();
         float lift = -truck.Mesh.GetAabb().Position.Y - 0.04f;
