@@ -51,7 +51,7 @@ public sealed class Place
 
         int nx = m.GetProperty("nx").GetInt32(), nz = m.GetProperty("nz").GetInt32();
         double cell = m.GetProperty("cell").GetDouble();
-        var heights = Undelta(Bytes(dir + "/heights.d16.gz"), nx, m.GetProperty("base").GetInt32());
+        var heights = Undelta(Bytes(dir + "/heights.d16.gzdata"), nx, m.GetProperty("base").GetInt32());
         float[][] fine = null;
         int across = 0, ftile = 1;
         double fcell = cell;
@@ -62,7 +62,7 @@ public sealed class Place
             ftile = f.GetProperty("tile").GetInt32();
             fcell = f.GetProperty("cell").GetDouble();
             int side = ftile * (int)Math.Round(cell / fcell) + 1;
-            var raw = Bytes(dir + "/fine.d16.gz");
+            var raw = Bytes(dir + "/fine.d16.gzdata");
             fine = new float[f.GetProperty("count").GetInt32()][];
             var list = f.GetProperty("list");
             var bases = f.GetProperty("bases");
@@ -84,10 +84,10 @@ public sealed class Place
         {
             var pm = m.GetProperty("plantMask");
             pnx = pm.GetProperty("nx").GetInt32(); pnz = pm.GetProperty("nz").GetInt32(); pcell = pm.GetProperty("cell").GetDouble();
-            plants = Bytes(dir + "/plants.u8.gz");
+            plants = Bytes(dir + "/plants.u8.gzdata");
         }
         p.Ground = new PlaceGround(heights, nx, nz, cell, fine, across, ftile, fcell,
-            Bytes(dir + "/soft.u8.gz"), Bytes(dir + "/surface.u8.gz"), snx, snz, scell, plants, pnx, pnz, pcell, p.Ox, p.Oz);
+            Bytes(dir + "/soft.u8.gzdata"), Bytes(dir + "/surface.u8.gzdata"), snx, snz, scell, plants, pnx, pnz, pcell, p.Ox, p.Oz);
         // The rock gardens' stones and slabs (the web game's sim/boulders.ts, made there), moved into the scene's frame.
         var stones = new List<double[]>();
         foreach (var b in m.GetProperty("boulders").EnumerateArray())
@@ -118,9 +118,9 @@ public sealed class Place
             p.Ground.Fallen = new Sim.Logs(p.Ground, logs, barkMu, camber, postGap);
         }
 
-        p.Trees = Floats(dir + "/trees.f32.gz");
+        p.Trees = Floats(dir + "/trees.f32.gzdata");
         for (int i = 0; i < p.Trees.Length; i += 5) { p.Trees[i] -= p.Ox; p.Trees[i + 1] -= p.Oz; }
-        p.Bushes = Floats(dir + "/bushes.f32.gz");
+        p.Bushes = Floats(dir + "/bushes.f32.gzdata");
         for (int i = 0; i < p.Bushes.Length; i += 4) { p.Bushes[i] -= p.Ox; p.Bushes[i + 1] -= p.Oz; }
 
         var col = m.GetProperty("colours");

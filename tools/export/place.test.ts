@@ -2,11 +2,11 @@
 // Run with a vitest config whose root is the web repository (tools/export/place.config.mjs):
 //   PLACE=rubicon EXPORT_OUT=/path/to/dead-iron-godot/data/places npx vitest run --config .../place.config.mjs
 // Writes place.json (everything that is lines, points and numbers) and gzipped binary grids:
-//   heights.d16.gz  the grid's heights (nx * nz, row by row from -z: the web's REGION.heights), as centimetre steps
-//   fine.d16.gz     the fine squares' heights the same way, one square after another in the order of place.json fine.list
-//   soft.u8.gz      softness 0..255 (softNx * softNz); surface.u8.gz the surface on the same grid
-//   plants.u8.gz    the plant mask's bits (as the web's REGION.plantMask.bits), when the place has one
-//   trees.f32.gz    each tree x, z, size, habitat, kind; trees.json the kinds' shapes; bushes.f32.gz each bush x, z, size, kind
+//   heights.d16.gzdata  the grid's heights (nx * nz, row by row from -z: the web's REGION.heights), as centimetre steps
+//   fine.d16.gzdata     the fine squares' heights the same way, one square after another in the order of place.json fine.list
+//   soft.u8.gzdata      softness 0..255 (softNx * softNz); surface.u8.gzdata the surface on the same grid
+//   plants.u8.gzdata    the plant mask's bits (as the web's REGION.plantMask.bits), when the place has one
+//   trees.f32.gzdata    each tree x, z, size, habitat, kind; trees.json the kinds' shapes; bushes.f32.gzdata each bush x, z, size, kind
 import { it } from 'vitest';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -22,7 +22,8 @@ it(`exports ${PLACE}`, async () => {
   const L = await import(`${WEB}/src/sim/logs`);
   const OUT = `${process.env.EXPORT_OUT}/${R.id}`;
   mkdirSync(OUT, { recursive: true });
-  const gz = (name: string, a: ArrayBufferView) => writeFileSync(`${OUT}/${name}.gz`, gzipSync(Buffer.from(a.buffer, a.byteOffset, a.byteLength), { level: 9 }));
+  // (".gzdata", not ".gz": Android's packaging unzips and renames .gz files in an APK, so the Quest could not find them.)
+  const gz = (name: string, a: ArrayBufferView) => writeFileSync(`${OUT}/${name}.gzdata`, gzipSync(Buffer.from(a.buffer, a.byteOffset, a.byteLength), { level: 9 }));
   const r2 = (v: number) => Math.round(v * 100) / 100;
   const line = (pts: [number, number][]) => pts.map(([x, z]) => [r2(x), r2(z)]);
 

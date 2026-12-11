@@ -24,7 +24,7 @@ public partial class StartMenu : Node3D
 {
     public const string ScenePath = "res://scenes/menu.tscn";
     const string GamePath = "res://scenes/main.tscn";
-    static readonly string[] GameSwitches = { "--bench", "--shot=", "--view=", "--autodrive", "--handcheck", "--deskcheck", "--footcheck", "--toolcheck", "--inputcheck", "--showhelp", "--fault=", "--chase", "--shot-at=", "--seatlook=", "--place=", "--along=", "--bayview=", "--open=", "--play" };
+    static readonly string[] GameSwitches = { "--bench", "--shot=", "--view=", "--autodrive", "--handcheck", "--deskcheck", "--footcheck", "--toolcheck", "--inputcheck", "--showhelp", "--fault=", "--chase", "--shot-at=", "--seatlook=", "--place=", "--along=", "--bayview=", "--open=", "--play", "--watercheck", "--startat=", "--autospeed=", "--frames=" };
 
     MenuUi _ui;
     MenuBoard _board;
