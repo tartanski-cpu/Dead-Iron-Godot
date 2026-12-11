@@ -111,6 +111,10 @@ public abstract class Control
     public virtual void Nudge(float dx, float dy) { }
     public virtual void PressStart() { }
     public virtual void PressEnd() { }
+    /// <summary>Desktop: which of the keys' axes (A / D across, W / S fore and aft) work it while the hand is on it, so they don't also drive her (the web game's keyAxes).</summary>
+    public virtual (bool x, bool y) KeyAxes => (false, false);
+    /// <summary>Desktop, the hand on it: the keys (and a controller's left stick) work it. `move` held (-1..1 each), `step` pressed this frame (the web game's keyWork).</summary>
+    public virtual void KeyWork(Vector2 move, Vector2I step, double dt) { }
     /// <summary>Desktop: worked by itself each frame while the mouse's hand is on it (the web game's keyWork: a lever pumped, the dipstick held up).</summary>
     public virtual void DeskWork(double dt) { }
 
@@ -283,6 +287,12 @@ public sealed class SteeringWheel : Control
     // Mouse right = clockwise = right.
     public override void Nudge(float dx, float dy) => Turn(-dx * 0.012);
 
+    /// <summary>The web game's CONFIG.desktop.sticky.wheelTurnRate: full lock a second this many times over.</summary>
+    const double KeyTurnRate = 1.2;
+    public override (bool x, bool y) KeyAxes => (true, false);
+    // D (right) turns it clockwise, as the driver sees it.
+    public override void KeyWork(Vector2 move, Vector2I step, double dt) => Turn(-move.X * KeyTurnRate * _max * dt);
+
     void Turn(double d)
     {
         double next = Math.Clamp(_angle + d, -_max, _max);
@@ -407,6 +417,14 @@ public sealed class GearStick : Control
     // Mouse right = across to the right, mouse up = forward.
     public override void Nudge(float dx, float dy) => Move((_place.plane + dx * 0.01, _place.depth - dy * 0.01));
 
+    public override (bool x, bool y) KeyAxes => (true, true);
+    // A slot a press: W forward, S back (through neutral); A / D across the crossway, only in neutral, as the gate allows.
+    public override void KeyWork(Vector2 move, Vector2I step, double dt)
+    {
+        if (step.Y != 0) Move((Math.Round(_place.plane, MidpointRounding.AwayFromZero), Math.Max(-1, Math.Min(1, Math.Round(_place.depth, MidpointRounding.AwayFromZero) + step.Y))));
+        if (step.X != 0 && Math.Abs(_place.depth) < 0.2) Move((Math.Max(-1, Math.Min(_lastPlane, Math.Round(_place.plane, MidpointRounding.AwayFromZero) + step.X)), 0));
+    }
+
     void Move((double plane, double depth) want)
     {
         var r = HGate(_place, want, _slots);
@@ -495,6 +513,21 @@ public sealed class NotchLever : Control
         // Mouse down (toward you) = pulled back, the higher angle. Kept unsnapped, so a slow mouse still leaves a notch.
         _drag = Math.Clamp(_drag + dy * 0.006, _min, _max);
         SetTheta(_drag);
+    }
+
+    public override (bool x, bool y) KeyAxes => (false, true);
+    // The notches run from forward (the lowest angle) to back. A sprung lever (the winch) is held over while
+    // the key is held and goes home when let go; the others move a notch a press.
+    public override void KeyWork(Vector2 move, Vector2I step, double dt)
+    {
+        int last = _n.Count - 1;
+        if (_home is int home)
+        {
+            int want = Math.Max(0, Math.Min(last, home - Math.Sign((int)Math.Round(move.Y))));
+            if (want != _notch || _theta != _n[want].angle) SetTheta(_n[want].angle);
+        }
+        else if (step.Y != 0) SetTheta(_n[Math.Max(0, Math.Min(last, _notch - step.Y))].angle);
+        _drag = _theta;
     }
 
     int Nearest(double theta)

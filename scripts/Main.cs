@@ -14,7 +14,7 @@ namespace DeadIron;
 /// --view=x,y,z,yaw,pitch puts the desktop camera there first (scripts/capture.sh);
 /// --autodrive drives the truck along the trail by itself, --handcheck works her cab's controls with
 /// made-up headset hands (scripts/Drive.cs RunHandCheck), --deskcheck with made-up mouse clicks and drags, --chase views her from behind (--chase=side: from above her right rear quarter, for her ruts),
-/// --shot-at=s takes the picture once her model has run s seconds.
+/// --shot-at=s takes the picture once her model has run s seconds; --inputcheck presses the web game's keys and controller buttons and checks each (scripts/InputCheck.cs).
 /// </summary>
 public partial class Main : Node3D
 {
@@ -31,7 +31,7 @@ public partial class Main : Node3D
     string[] _open;
     /// <summary>--view=x,y,z,yawDeg,pitchDeg: a desktop camera put there for a picture (y is above the ground).</summary>
     float[] _view;
-    bool _footcheck, _toolcheck, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    bool _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -41,6 +41,11 @@ public partial class Main : Node3D
     public override void _Ready()
     {
         _s = Settings.Load("res://data/stage1.json");
+        // The web game's keys and controller (scripts/Keys.cs, Pad.cs; F1 shows them).
+        Keys.Register();
+        var pad = new Pad { Name = "Pad" };
+        AddChild(pad);
+        pad.Configure(_s);
         foreach (var a in OS.GetCmdlineUserArgs())
         {
             if (a == "--bench") _benchThenQuit = true;
@@ -50,6 +55,8 @@ public partial class Main : Node3D
             if (a == "--deskcheck") _deskcheck = true;
             if (a == "--footcheck") _footcheck = true;
             if (a == "--toolcheck") _toolcheck = true;
+            if (a == "--inputcheck") _inputcheck = true;
+            if (a == "--showhelp") _showHelp = true;
             if (a.StartsWith("--fault=")) Drive.StartCondition = a.Substring(8);
             if (a.StartsWith("--seatlook=")) _seatLook = Array.ConvertAll(a.Substring(11).Split(','), float.Parse);
             if (a == "--chase") _chase = true;
@@ -90,7 +97,14 @@ public partial class Main : Node3D
         if (!(_hud.Refresh > 0)) _hud.Refresh = 60;
         AddChild(_hud);
         _hud.Setup(_player, GetViewport());
-        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive" : "WASD walk · Shift run · J fly · click: mouse look · F: get in the truck · B: 60 s bench drive · H: hide";
+        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive" : "click: take the mouse · WASD walk · Shift run · C crouch · Space jump · E or click: use · F: get in · F1: all the controls · F3: readout · B: 60 s bench drive";
+        if (!xr)
+        {
+            var help = new Help { Name = "Help" };
+            AddChild(help);
+            // (--showhelp: the controls up at the start, for a picture.)
+            if (_showHelp) Callable.From(help.Toggle).CallDeferred();
+        }
         _drive = new Drive { Name = "Drive" };
         AddChild(_drive);
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
@@ -99,6 +113,7 @@ public partial class Main : Node3D
         _drive.DeskCheck = _deskcheck;
         _drive.FootCheck = _footcheck;
         _drive.ToolCheck = _toolcheck;
+        _drive.InputCheck = _inputcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
         _drive.Side = _side;
