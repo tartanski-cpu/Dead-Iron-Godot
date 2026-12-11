@@ -14,6 +14,8 @@ public partial class Player : Node3D
     public bool Xr { get; private set; }
     public Camera3D Eye { get; private set; }
     public XRController3D Left, Right;
+    /// <summary>The hands' grip poses (where the hand closes round the controller), for taking hold of things; Left and Right are the aim poses (buttons, pointing).</summary>
+    public XRController3D LeftGrip, RightGrip;
 
     Chunk _c;
     XROrigin3D _origin;
@@ -37,8 +39,7 @@ public partial class Player : Node3D
         if (!Seated)
         {
             Seated = true;
-            _sYaw = 0;
-            _sPitch = -0.12f;
+            if (!_seatLook) { _sYaw = 0; _sPitch = -0.12f; }
             if (Xr)
             {
                 // Your head (in the play space) put on the cab's eye, turned so you face her front.
@@ -49,6 +50,36 @@ public partial class Player : Node3D
                 _xrSeat = new Transform3D(turn, turn * -head.Origin);
             }
         }
+        ApplySeat();
+    }
+
+    /// <summary>Where a hand closes (world): its grip pose, or its aim pose where the runtime gives no grip.</summary>
+    public Vector3 GripAt(int hand)
+    {
+        var g = hand == 0 ? LeftGrip : RightGrip;
+        var a = hand == 0 ? Left : Right;
+        // (The OpenXR action is grip_pose; which name the tracker gives it is asked once it is there.)
+        if (g.Pose == "grip" && XRServer.GetTracker(g.Tracker) is XRPositionalTracker t && t.GetPose("grip") == null && t.GetPose("grip_pose") != null) g.Pose = "grip_pose";
+        bool has = g.GetHasTrackingData();
+        a.GetNode<Node3D>("Box").Visible = !has;
+        g.GetNode<Node3D>("Box").Visible = has;
+        return has ? g.GlobalPosition : a.GlobalPosition;
+    }
+
+    /// <summary>Desktop, in the seat: where you look from her driver's eyes (radians; for pictures, --seatlook).</summary>
+    public void SeatLook(float yaw, float pitch) { _sYaw = yaw; _sPitch = pitch; _seatLook = true; }
+    bool _seatLook;
+
+    /// <summary>Headset, in the seat: put your head back on her driver's eyes (the web game's left stick click).</summary>
+    public void Recentre() { if (Seated && Xr) Seated = false; }
+
+    /// <summary>Headset, in the seat: turn yourself a step about your own head (the web game's left stick pushed aside).</summary>
+    public void SeatSnap(float sign)
+    {
+        if (!Seated || !Xr) return;
+        var head = _xrSeat * Eye.Transform.Origin;
+        var r = new Basis(Vector3.Up, -sign * Mathf.DegToRad(SnapDeg));
+        _xrSeat = new Transform3D(r * _xrSeat.Basis, head + r * (_xrSeat.Origin - head));
         ApplySeat();
     }
 
@@ -77,10 +108,15 @@ public partial class Player : Node3D
             _origin.AddChild(Eye);
             Left = new XRController3D { Tracker = "left_hand", Name = "Left" };
             Right = new XRController3D { Tracker = "right_hand", Name = "Right" };
+            LeftGrip = new XRController3D { Tracker = "left_hand", Pose = "grip", Name = "LeftGrip" };
+            RightGrip = new XRController3D { Tracker = "right_hand", Pose = "grip", Name = "RightGrip" };
             _origin.AddChild(Left);
             _origin.AddChild(Right);
-            foreach (var h in new[] { Left, Right })
-                h.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.05f, 0.04f, 0.12f) } });
+            _origin.AddChild(LeftGrip);
+            _origin.AddChild(RightGrip);
+            // A box in each hand: at the grip pose where the runtime gives one (where a hand takes hold), else at the aim pose.
+            foreach (var h in new[] { Left, Right, LeftGrip, RightGrip })
+                h.AddChild(new MeshInstance3D { Name = "Box", Mesh = new BoxMesh { Size = new Vector3(0.04f, 0.04f, 0.1f) } });
         }
         else
         {
@@ -135,9 +171,13 @@ public partial class Player : Node3D
         }
     }
 
+    /// <summary>Desktop, in the seat: the mouse's hand is on a control, so the mouse works it, not your look (unless the right button is held).</summary>
+    public bool MouseOnControl;
+
     public override void _UnhandledInput(InputEvent e)
     {
         if (Xr) return;
+        if (e is InputEventMouseMotion && Seated && MouseOnControl && !Input.IsMouseButtonPressed(MouseButton.Right)) return;
         if (e is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
             Input.MouseMode = Input.MouseModeEnum.Captured;
         if (e is InputEventKey k && k.Pressed && !k.Echo)
@@ -161,6 +201,7 @@ public partial class Player : Node3D
 
     public override void _Process(double delta)
     {
+        if (Xr) { GripAt(0); GripAt(1); }
         if (Driven || Seated) return;
         float dt = (float)delta;
         if (Xr) XrMove(dt);

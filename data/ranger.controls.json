@@ -1,0 +1,629 @@
+{
+ "note": "The cab controls worked by hand: tools/export/truck.cjs, read by scripts/Controls.cs. root: the control's place in her frame (centre of mass), column-major; moving: its moving part's rest place in the control.",
+ "controls": [
+  {
+   "id": "wheel",
+   "mesh": "ctl0",
+   "type": "Wheel",
+   "channel": "steer",
+   "label": "Steering wheel",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0.57352,
+    -0.819192,
+    0,
+    0,
+    0.819192,
+    0.57352,
+    0,
+    -0.5,
+    0.83,
+    -0.55,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "grip": [
+    0.169704,
+    0.169704,
+    0.022
+   ],
+   "radius": 0.24,
+   "maxAngle": 7.853981633974483
+  },
+  {
+   "id": "gear",
+   "mesh": "ctl1",
+   "type": "GearStick",
+   "channel": "gear",
+   "label": "Gear stick (H: R | 1 2 | 3 4 | 5)",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -0.12,
+    0.07,
+    -0.43,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "grip": [
+    0,
+    0.58,
+    0
+   ],
+   "length": 0.58,
+   "planeAngle": 0.2,
+   "depthAngle": 0.24,
+   "slots": {
+    "0": {
+     "plane": 0,
+     "depth": 0
+    },
+    "1": {
+     "plane": 0,
+     "depth": 1
+    },
+    "2": {
+     "plane": 0,
+     "depth": -1
+    },
+    "3": {
+     "plane": 1,
+     "depth": 1
+    },
+    "4": {
+     "plane": 1,
+     "depth": -1
+    },
+    "5": {
+     "plane": 2,
+     "depth": 1
+    },
+    "-1": {
+     "plane": -1,
+     "depth": 1
+    }
+   }
+  },
+  {
+   "id": "range",
+   "mesh": "ctl2",
+   "type": "NotchLever",
+   "channel": "range",
+   "label": "Range: forward HIGH, back LOW (in neutral or stopped)",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0.02,
+    0.07,
+    -0.09,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     -0.174108,
+     0,
+     0,
+     0.984727
+    ]
+   },
+   "grip": [
+    0,
+    0.42,
+    0
+   ],
+   "length": 0.42,
+   "notches": [
+    {
+     "angle": -0.35,
+     "value": 1
+    },
+    {
+     "angle": 0.35,
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": "fourWD",
+   "mesh": "ctl3",
+   "type": "NotchLever",
+   "channel": "fourWD",
+   "label": "Front axle: forward rear-wheel drive, back FOUR-WHEEL DRIVE",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0.13,
+    0.07,
+    -0.09,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     -0.174108,
+     0,
+     0,
+     0.984727
+    ]
+   },
+   "grip": [
+    0,
+    0.42,
+    0
+   ],
+   "length": 0.42,
+   "notches": [
+    {
+     "angle": -0.35,
+     "value": 0
+    },
+    {
+     "angle": 0.35,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": "diffLock",
+   "mesh": "ctl4",
+   "type": "NotchLever",
+   "channel": "diffLock",
+   "label": "Rear differential: forward open, back LOCKED",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0.24,
+    0.07,
+    -0.09,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     -0.174108,
+     0,
+     0,
+     0.984727
+    ]
+   },
+   "grip": [
+    0,
+    0.36,
+    0
+   ],
+   "length": 0.36,
+   "notches": [
+    {
+     "angle": -0.35,
+     "value": 0
+    },
+    {
+     "angle": 0.35,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": "handbrake",
+   "mesh": "ctl5",
+   "type": "NotchLever",
+   "channel": "handbrake",
+   "label": "Handbrake: back ON",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -0.2,
+    0.07,
+    -0.1,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0.099833,
+     0,
+     0,
+     0.995004
+    ]
+   },
+   "grip": [
+    0,
+    0.5,
+    0
+   ],
+   "length": 0.5,
+   "notches": [
+    {
+     "angle": -0.15,
+     "value": 0
+    },
+    {
+     "angle": 0.2,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": "handThrottle",
+   "mesh": "ctl6",
+   "type": "NotchLever",
+   "channel": "handThrottle",
+   "label": "Hand throttle: back for more revs",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -0.16,
+    0.41,
+    -0.71,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     -0.198669,
+     0,
+     0,
+     0.980067
+    ]
+   },
+   "grip": [
+    0,
+    0.17,
+    0
+   ],
+   "length": 0.17,
+   "notches": [
+    {
+     "angle": -0.4,
+     "value": 0
+    },
+    {
+     "angle": -0.2,
+     "value": 0.25
+    },
+    {
+     "angle": 0,
+     "value": 0.5
+    },
+    {
+     "angle": 0.20000000000000007,
+     "value": 0.75
+    },
+    {
+     "angle": 0.4,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": "winch",
+   "mesh": "ctl7",
+   "type": "NotchLever",
+   "channel": "winch",
+   "label": "Winch: back to WIND IN, forward to pay out (hold)",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0.22,
+    0.41,
+    -0.71,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "grip": [
+    0,
+    0.19,
+    0
+   ],
+   "length": 0.19,
+   "notches": [
+    {
+     "angle": -0.4,
+     "value": -1
+    },
+    {
+     "angle": 0,
+     "value": 0
+    },
+    {
+     "angle": 0.4,
+     "value": 1
+    }
+   ],
+   "home": 1
+  },
+  {
+   "id": "master",
+   "mesh": "ctl8",
+   "type": "Toggle",
+   "channel": "master",
+   "label": "Battery master switch",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0.342898,
+    0.939373,
+    0,
+    0,
+    -0.939373,
+    0.342898,
+    0,
+    -0.98,
+    0.775756,
+    -0.874003,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0.0084,
+     0
+    ],
+    "quaternion": [
+     0.223106,
+     0,
+     0,
+     0.974794
+    ]
+   },
+   "grip": null
+  },
+  {
+   "id": "lights",
+   "mesh": "ctl9",
+   "type": "Toggle",
+   "channel": "lights",
+   "label": "Headlamps",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0.342898,
+    0.939373,
+    0,
+    0,
+    -0.939373,
+    0.342898,
+    0,
+    0.09,
+    0.63485,
+    -0.822568,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0.0084,
+     0
+    ],
+    "quaternion": [
+     0.223106,
+     0,
+     0,
+     0.974794
+    ]
+   },
+   "grip": null
+  },
+  {
+   "id": "starter",
+   "mesh": "ctl10",
+   "type": "Button",
+   "channel": "starter",
+   "label": "Starter (hold)",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0.342898,
+    0.939373,
+    0,
+    0,
+    -0.939373,
+    0.342898,
+    0,
+    -0.98,
+    0.63485,
+    -0.822568,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0.0156,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "grip": null,
+   "mode": "momentary",
+   "size": 0.65
+  },
+  {
+   "id": "stop",
+   "mesh": "ctl11",
+   "type": "PullKnob",
+   "channel": "stop",
+   "label": "Engine stop: pull to stop her, push back in to run",
+   "root": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0.342898,
+    0.939373,
+    0,
+    0,
+    -0.939373,
+    0.342898,
+    0,
+    -0.02,
+    0.63485,
+    -0.822568,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0.045,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "grip": [
+    0,
+    0.036,
+    0
+   ]
+  }
+ ]
+}
