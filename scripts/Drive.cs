@@ -42,7 +42,9 @@ public partial class Drive : Node3D
     Hud _hud;
     Node3D _body;
     readonly List<Node3D> _holders = new();
-    readonly List<Node3D> _tyres = new();
+    readonly List<MeshInstance3D> _tyres = new();
+    /// <summary>Each tyre's let-down and loaded foot as drawn (eased; the web game's TruckView.squash, footLoad).</summary>
+    readonly List<double> _squash = new(), _footLoad = new();
     readonly List<double> _spin = new();
     double _acc;
     readonly double[] _prevPos = new double[3], _prevQuat = new double[4];
@@ -58,6 +60,8 @@ public partial class Drive : Node3D
     public bool Auto;
     /// <summary>The view from behind and beside her, low, looking back along her wheels (--chase=side: for her ruts).</summary>
     public bool Side;
+    /// <summary>The view low beside her front right tyre, looking at its foot (--chase=wheel).</summary>
+    public bool WheelView;
     DeformPatch _patch;
     /// <summary>Places the hands-off drive goes through on its way (the test bogs beside the trail), in order.</summary>
     public List<Vector3> Via = new();
@@ -131,6 +135,7 @@ public partial class Drive : Node3D
     {
         _s = s;
         _p = p;
+        _p.ConfigureRide(s);
         _hud = hud;
         _c = c;
         // What the ground remembers of her wheels (data/deform.json "model"): the soil map, or the web game's dig map.
@@ -191,6 +196,12 @@ public partial class Drive : Node3D
         // One wheel's shape (all four are alike), drawn at each corner.
         var wheel = TruckMerge.Merge(src, n => WheelIndex(n) == 0);
         src.Free();
+        // Its tyre drawn with a foot that squashes under load (shaders/tyre.gdshader), set per wheel.
+        var tyreMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/tyre.gdshader") };
+        tyreMat.SetShaderParameter("tyre_r", (float)_T.wheel.radius);
+        tyreMat.SetShaderParameter("tyre_rim", (float)(Data.Pack(_t.spec).works?.wheel?.rim ?? 0.3));
+        var wm = (ArrayMesh)wheel.Mesh;
+        for (int s = 0; s < wm.GetSurfaceCount(); s++) wm.SurfaceSetMaterial(s, tyreMat);
         for (int i = 0; i < _t.wheels.Count; i++)
         {
             var holder = new Node3D { Name = $"Wheel{i}" };
@@ -200,6 +211,8 @@ public partial class Drive : Node3D
             _holders.Add(holder);
             _tyres.Add(tyre);
             _spin.Add(0);
+            _squash.Add(1 - _t.wheels[i].pressure);
+            _footLoad.Add(0);
         }
         wheel.Free();
         BuildControls(model);
@@ -707,7 +720,7 @@ public partial class Drive : Node3D
         double clunk = 0;
         foreach (var ev in _sim.events) if (ev.kind == "gear") clunk = _t.gear == 0 ? 0.4 : 1;
         _sim.events.Clear();
-        _audio.Post(_t, _sim.time, _p.Eye.GlobalTransform, clunk);
+        _audio.Post(_t, _sim.time, _p.Eye.GlobalTransform, clunk, _sim.ground.Surface(_t.pos[0], _t.pos[2]), _seated && !Chase ? 1 : 0);
         Readout();
     }
 
@@ -728,8 +741,27 @@ public partial class Drive : Node3D
             _holders[i].Position = new Vector3((float)m.x, (float)(m.y - w.length), (float)m.z);
             _holders[i].Rotation = new Vector3(0, (float)(-w.steer + (left ? Math.PI : 0)), 0);
             _tyres[i].Rotation = new Vector3((float)(left ? _spin[i] : -_spin[i]), 0, 0);
+            // Its foot (the web game's TruckView, change sets 378 and 453): let down, pressed flat by as
+            // much as the model has her hub lower; under its load, bulging and pressed flat at the ground.
+            double want = 1 - w.pressure;
+            _squash[i] += (want - _squash[i]) * Math.Min(1, dt * 4);
+            var SQ = Data.Config.tyres.squash;
+            double foot = !w.contact ? 0 : Math.Min(SQ.most, SQ.foot * Math.Min(3, w.load * _t.wheels.Count / (_T.mass * 9.81)) / Math.Max(SQ.low, w.pressure)) * _T.wheel.radius;
+            _footLoad[i] += (foot - _footLoad[i]) * Math.Min(1, dt * SQ.ease);
+            _tyres[i].SetInstanceShaderParameter("tyre_flat", (float)(_T.tyre.flatDrop * _squash[i]));
+            _tyres[i].SetInstanceShaderParameter("tyre_load", (float)_footLoad[i]);
+            _tyres[i].SetInstanceShaderParameter("tyre_spin", _tyres[i].Rotation.X);
         }
-        if (_seated && Chase && Side)
+        if (_seated && Chase && WheelView)
+        {
+            // Out to her right, a little ahead of her front right wheel, low, looking back at it.
+            var wb = _holders[1].GlobalPosition;
+            var fw = -_body.GlobalBasis.Z;
+            float yaw = MathF.Atan2(-fw.X, -fw.Z);
+            var at = wb + new Basis(Vector3.Up, yaw) * new Vector3(1.6f, 0.15f, -1.2f);
+            _p.SitAt(new Transform3D(Basis.LookingAt(wb - at, Vector3.Up), at));
+        }
+        else if (_seated && Chase && Side)
         {
             // Above and behind her right side, looking down past her at the ground her wheels leave.
             var fw = -_body.GlobalBasis.Z;
@@ -750,7 +782,7 @@ public partial class Drive : Node3D
         else if (_seated)
         {
             var eye = _body.GlobalTransform * new Vector3((float)(_T.driverEye[0] - _T.com[0]), (float)(_T.driverEye[1] - _T.com[1]), (float)(_T.driverEye[2] - _T.com[2]));
-            _p.SitAt(new Transform3D(_body.GlobalBasis, eye));
+            _p.SitAt(new Transform3D(_body.GlobalBasis, eye), steady: true);
         }
     }
 
@@ -758,7 +790,7 @@ public partial class Drive : Node3D
     {
         string wheels = $" · sunk {_t.wheels[0].sink * 100:0}/{_t.wheels[1].sink * 100:0}/{_t.wheels[2].sink * 100:0}/{_t.wheels[3].sink * 100:0} cm";
         if (_sim.dig is not SoilMap s) return $" · dig map{wheels}";
-        return $" · soil: {s.Moved:0.00} m³ moved, {s.Flung:0.00} flung, {s.Size} tiles, picture {_patch.UploadMs:0.0} ms{wheels}";
+        return $" · soil: {s.Moved:0.00} m³ moved, {s.Flung:0.00} flung, {s.Size} tiles, picture {_patch.UploadMs:0.0} ms, move {_patch.PlaceMs:0.0} ms{wheels}";
     }
 
     void Readout()

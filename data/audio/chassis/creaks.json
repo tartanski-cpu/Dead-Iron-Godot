@@ -1,0 +1,608 @@
+{
+ "leaf-metal": {
+  "for": "Spring squeak",
+  "kind": "creak",
+  "pieces": [
+   {
+    "at": 0.12,
+    "len": 0.5139,
+    "e": 0.414,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 0.7539,
+    "len": 0.3667,
+    "e": 0.504,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 1.2405,
+    "len": 0.5089,
+    "e": 0.202,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 1.8694,
+    "len": 0.5139,
+    "e": 0.669,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 2.5033,
+    "len": 0.5139,
+    "e": 0.095,
+    "src": "R16-30-Large Metal Squeak.wav"
+   },
+   {
+    "at": 3.1371,
+    "len": 0.5139,
+    "e": 0.021,
+    "src": "R16-30-Large Metal Squeak.wav"
+   },
+   {
+    "at": 3.771,
+    "len": 0.227,
+    "e": 0.024,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 4.118,
+    "len": 0.5139,
+    "e": 0.467,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 4.7518,
+    "len": 0.3143,
+    "e": 0.281,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 5.1861,
+    "len": 0.5139,
+    "e": 0.742,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 5.82,
+    "len": 0.5139,
+    "e": 0.302,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 6.4539,
+    "len": 0.5139,
+    "e": 0.486,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 7.0877,
+    "len": 0.5139,
+    "e": 0.235,
+    "src": "R16-30-Large Metal Squeak.wav"
+   },
+   {
+    "at": 7.7216,
+    "len": 0.5139,
+    "e": 0.164,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 8.3554,
+    "len": 0.5139,
+    "e": 1.0,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 8.9893,
+    "len": 0.5139,
+    "e": 0.094,
+    "src": "R16-30-Large Metal Squeak.wav"
+   },
+   {
+    "at": 9.6231,
+    "len": 0.5139,
+    "e": 0.144,
+    "src": "R16-30-Large Metal Squeak.wav"
+   },
+   {
+    "at": 10.257,
+    "len": 0.5139,
+    "e": 0.536,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 10.8908,
+    "len": 0.3043,
+    "e": 0.548,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 11.3152,
+    "len": 0.5139,
+    "e": 0.931,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 11.949,
+    "len": 0.5139,
+    "e": 0.391,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 12.5829,
+    "len": 0.5139,
+    "e": 0.584,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 13.2167,
+    "len": 0.5139,
+    "e": 0.361,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 13.8506,
+    "len": 0.5139,
+    "e": 0.227,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 14.4844,
+    "len": 0.5139,
+    "e": 0.585,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 15.1183,
+    "len": 0.1971,
+    "e": 0.0,
+    "src": "R16-30-Large Metal Squeak.wav"
+   },
+   {
+    "at": 15.4354,
+    "len": 0.5139,
+    "e": 0.065,
+    "src": "R16-30-Large Metal Squeak.wav"
+   },
+   {
+    "at": 16.0692,
+    "len": 0.0474,
+    "e": 0.902,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 16.2366,
+    "len": 0.3143,
+    "e": 0.06,
+    "src": "R16-30-Large Metal Squeak.wav"
+   },
+   {
+    "at": 16.671,
+    "len": 0.4091,
+    "e": 0.218,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 17.2,
+    "len": 0.5139,
+    "e": 0.521,
+    "src": "G27-02-Metal Squeak.wav"
+   },
+   {
+    "at": 17.8339,
+    "len": 0.5139,
+    "e": 0.498,
+    "src": "G27-02-Metal Squeak.wav"
+   }
+  ]
+ },
+ "frame-girders": {
+  "for": "Frame groan",
+  "kind": "groan",
+  "pieces": [
+   {
+    "at": 0.12,
+    "len": 1.0127,
+    "e": 0.671,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 1.2527,
+    "len": 1.0127,
+    "e": 0.068,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 2.3854,
+    "len": 1.0127,
+    "e": 0.443,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 3.5182,
+    "len": 0.7433,
+    "e": 0.105,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 4.3815,
+    "len": 1.0127,
+    "e": 0.958,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 5.5142,
+    "len": 1.0127,
+    "e": 0.006,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 6.6469,
+    "len": 1.0127,
+    "e": 1.0,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 7.7797,
+    "len": 1.0027,
+    "e": 0.143,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 8.9024,
+    "len": 1.0127,
+    "e": 0.584,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 10.0351,
+    "len": 0.4789,
+    "e": 0.008,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 10.6341,
+    "len": 0.3592,
+    "e": 0.0,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 11.1133,
+    "len": 1.0127,
+    "e": 0.833,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 12.246,
+    "len": 0.5163,
+    "e": 0.015,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 12.8823,
+    "len": 1.0127,
+    "e": 0.455,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 14.0151,
+    "len": 0.4166,
+    "e": 0.104,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   },
+   {
+    "at": 14.5516,
+    "len": 1.0127,
+    "e": 0.019,
+    "src": "METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC.wav"
+   }
+  ]
+ },
+ "bang-shed": {
+  "for": "Bang",
+  "kind": "bang",
+  "pieces": [
+   {
+    "at": 0.12,
+    "len": 1.0127,
+    "e": 0.038,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 1.2527,
+    "len": 1.0127,
+    "e": 0.012,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 2.3854,
+    "len": 1.0127,
+    "e": 0.022,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 3.5182,
+    "len": 1.0127,
+    "e": 0.017,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 4.6509,
+    "len": 1.0127,
+    "e": 0.059,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 5.7836,
+    "len": 1.0127,
+    "e": 0.0,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 6.9163,
+    "len": 0.4241,
+    "e": 1.0,
+    "src": "475221_3248005-hq.mp3"
+   },
+   {
+    "at": 7.4604,
+    "len": 1.0127,
+    "e": 0.02,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 8.5931,
+    "len": 1.0127,
+    "e": 0.026,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 9.7258,
+    "len": 1.0127,
+    "e": 0.004,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 10.8585,
+    "len": 1.0127,
+    "e": 0.0,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 11.9913,
+    "len": 1.0127,
+    "e": 0.039,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 13.124,
+    "len": 1.0127,
+    "e": 0.006,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 14.2567,
+    "len": 1.0127,
+    "e": 0.023,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 15.3894,
+    "len": 1.0127,
+    "e": 0.017,
+    "src": "264889_2291325-hq.mp3"
+   },
+   {
+    "at": 16.5222,
+    "len": 1.0127,
+    "e": 0.007,
+    "src": "264889_2291325-hq.mp3"
+   }
+  ]
+ },
+ "rattle-truck": {
+  "for": "Rattle",
+  "kind": "rattle",
+  "pieces": [
+   {
+    "at": 0.12,
+    "len": 0.6136,
+    "e": 0.824,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 0.8536,
+    "len": 0.6136,
+    "e": 0.233,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 1.5873,
+    "len": 0.6136,
+    "e": 0.504,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 2.3209,
+    "len": 0.6136,
+    "e": 0.273,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 3.0545,
+    "len": 0.6136,
+    "e": 1.0,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 3.7881,
+    "len": 0.6136,
+    "e": 0.031,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 4.5218,
+    "len": 0.6136,
+    "e": 1.0,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 5.2554,
+    "len": 0.6136,
+    "e": 0.299,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 5.989,
+    "len": 0.6136,
+    "e": 0.574,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 6.7227,
+    "len": 0.6136,
+    "e": 0.103,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 7.4563,
+    "len": 0.6136,
+    "e": 0.0,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 8.1899,
+    "len": 0.6136,
+    "e": 0.861,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 8.9235,
+    "len": 0.6136,
+    "e": 0.134,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 9.6572,
+    "len": 0.6136,
+    "e": 0.53,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 10.3908,
+    "len": 0.6136,
+    "e": 0.233,
+    "src": "199455_2320755-hq.mp3"
+   },
+   {
+    "at": 11.1244,
+    "len": 0.6136,
+    "e": 0.159,
+    "src": "199455_2320755-hq.mp3"
+   }
+  ]
+ },
+ "load-scrap": {
+  "for": "Load",
+  "kind": "rattle",
+  "pieces": [
+   {
+    "at": 0.12,
+    "len": 0.6136,
+    "e": 0.89,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 0.8536,
+    "len": 0.6136,
+    "e": 0.624,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 1.5873,
+    "len": 0.6136,
+    "e": 0.802,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 2.3209,
+    "len": 0.6136,
+    "e": 0.763,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 3.0545,
+    "len": 0.6136,
+    "e": 0.901,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 3.7881,
+    "len": 0.6136,
+    "e": 0.078,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 4.5218,
+    "len": 0.6136,
+    "e": 1.0,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 5.2554,
+    "len": 0.6136,
+    "e": 0.799,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 5.989,
+    "len": 0.6136,
+    "e": 0.875,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 6.7227,
+    "len": 0.6136,
+    "e": 0.237,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 7.4563,
+    "len": 0.6136,
+    "e": 0.0,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 8.1899,
+    "len": 0.6136,
+    "e": 0.9,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 8.9235,
+    "len": 0.6136,
+    "e": 0.354,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 9.6572,
+    "len": 0.6136,
+    "e": 0.819,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 10.3908,
+    "len": 0.6136,
+    "e": 0.648,
+    "src": "587443_5487341-hq.mp3"
+   },
+   {
+    "at": 11.1244,
+    "len": 0.6136,
+    "e": 0.577,
+    "src": "587443_5487341-hq.mp3"
+   }
+  ]
+ }
+}

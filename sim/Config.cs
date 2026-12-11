@@ -69,7 +69,9 @@ public sealed class PartsConfig { public List<string> leftOff; }
 public sealed class StarterCat { public double worn; }
 public sealed class CatalogueConfig { public StarterCat starter; }
 public sealed class Tread { public string label; public double[] grip; public double mud, rolling; public double? cut, snow, sand; }
-public sealed class TyresConfig { public Dictionary<string, Tread> treads; }
+public sealed class TyresConfig { public Dictionary<string, Tread> treads; public TyreSquash squash; }
 
 /// <summary>The trees as solid things: a trunk's radius by the tree's size, and the least size that is solid.</summary>
 public sealed class SceneryConfig { public double plantTrunk, plantAnchorSize; }
+/// <summary>Drawing only: a tyre's loaded foot (the web game's CONFIG.tyres.squash).</summary>
+public sealed class TyreSquash { public double foot, low, most, ease; }

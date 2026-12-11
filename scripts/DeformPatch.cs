@@ -38,6 +38,8 @@ public partial class DeformPatch : Node3D
     ImageTexture _mudTex, _surveyTex, _colTex, _landTex;
     ShaderMaterial _mat;
     MeshInstance3D _mesh;
+    /// <summary>Milliseconds the patch's last move took (its survey and colour made again), for the readout.</summary>
+    public double PlaceMs { get; private set; }
     /// <summary>Milliseconds the last mud picture took to make and upload (for the readout).</summary>
     public double UploadMs;
 
@@ -186,10 +188,17 @@ public partial class DeformPatch : Node3D
     {
         float half = _span / 2;
         bool moved = false;
-        if (float.IsNaN(_x0) || MathF.Abs(at.X - (_x0 + half)) > _recentre || MathF.Abs(at.Z - (_z0 + half)) > _recentre)
+        if (float.IsNaN(_x0)) { Apply(Make(MathF.Round(at.X - half), MathF.Round(at.Z - half))); moved = true; }
+        else if (_making != null)
         {
-            Place(MathF.Round(at.X - half), MathF.Round(at.Z - half));
-            moved = true;
+            // (Its survey and colour for the new place are made on a worker thread, as they read only the
+            // ground, which never changes: the frame never waits for them. Until then it stays where it was.)
+            if (_making.IsCompleted) { Apply(_making.Result); _making = null; moved = true; }
+        }
+        else if (MathF.Abs(at.X - (_x0 + half)) > _recentre || MathF.Abs(at.Z - (_z0 + half)) > _recentre)
+        {
+            float nx = MathF.Round(at.X - half), nz = MathF.Round(at.Z - half);
+            _making = System.Threading.Tasks.Task.Run(() => Make(nx, nz));
         }
         _since += dt;
         long ver = _dig is SoilMap s ? s.Version : -2;
@@ -252,26 +261,39 @@ public partial class DeformPatch : Node3D
         _dust.VisibleInstanceCount = n;
     }
 
-    /// <summary>Moves the patch so its corner is at (x0, z0) (whole metres, on the ground's own points) and makes its survey and colour again.</summary>
-    void Place(float x0, float z0)
+    /// <summary>The patch's survey and colour for a place, made apart from the scene (on a worker thread but the first time).</summary>
+    sealed class Made { public float x0, z0, baseY; public byte[] surv, col, land; public double ms; }
+    System.Threading.Tasks.Task<Made> _making;
+    float _shiftX, _shiftZ;
+
+    /// <summary>The patch's survey heights and ground colour with its corner at (x0, z0) (whole metres, on the ground's own points). Reads only the ground.</summary>
+    Made Make(float x0, float z0)
     {
-        _x0 = x0; _z0 = z0;
-        _baseY = (float)_ground.SurveyHeight(x0 + _span / 2, z0 + _span / 2);
-        Position = new Vector3(x0, 0, z0);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        float baseY = (float)_ground.SurveyHeight(x0 + _span / 2, z0 + _span / 2);
         float half = _c.NearSize / 2;
         var surv = new float[_n * _n];
         var col = new byte[_n * _n * 4];
         var land = new byte[_n * _n];
+        // The ground's colour on its own 1 m points under the patch, worked out once each (each is an
+        // average over 5 m: done for every patch point it took 70 ms a move on a desktop).
+        int gc0 = (int)MathF.Floor((x0 + half) / _c.NearStep), gr0 = (int)MathF.Floor((z0 + half) / _c.NearStep);
+        int gn = (int)MathF.Ceiling(_span / _c.NearStep) + 2;
+        var gcol = new Color[gn * gn];
+        for (int r = 0; r < gn; r++)
+            for (int c = 0; c < gn; c++)
+                gcol[r * gn + c] = _terrain.ColourAt(gc0 + c, gr0 + r);
         for (int r = 0; r < _n; r++)
             for (int c = 0; c < _n; c++)
             {
                 double x = x0 + c * _cell, z = z0 + r * _cell;
-                surv[r * _n + c] = (float)(_ground.SurveyHeight(x, z) - _baseY);
+                surv[r * _n + c] = (float)(_ground.SurveyHeight(x, z) - baseY);
                 // The ground's colour between its own 1 m points, as its vertices blend it.
                 float gx = (float)(x + half) / _c.NearStep, gz = (float)(z + half) / _c.NearStep;
                 int ic = (int)MathF.Floor(gx), ir = (int)MathF.Floor(gz);
                 float u = gx - ic, w = gz - ir;
-                var k = _terrain.ColourAt(ic, ir).Lerp(_terrain.ColourAt(ic + 1, ir), u).Lerp(_terrain.ColourAt(ic, ir + 1).Lerp(_terrain.ColourAt(ic + 1, ir + 1), u), w);
+                int a = Math.Clamp(ir - gr0, 0, gn - 2) * gn + Math.Clamp(ic - gc0, 0, gn - 2);
+                var k = gcol[a].Lerp(gcol[a + 1], u).Lerp(gcol[a + gn].Lerp(gcol[a + gn + 1], u), w);
                 int o = (r * _n + c) * 4;
                 col[o] = (byte)Math.Clamp(k.R * 255, 0, 255);
                 col[o + 1] = (byte)Math.Clamp(k.G * 255, 0, 255);
@@ -281,22 +303,81 @@ public partial class DeformPatch : Node3D
             }
         var sb = new byte[surv.Length * 4];
         Buffer.BlockCopy(surv, 0, sb, 0, sb.Length);
-        _surveyImg.SetData(_n, _n, false, Image.Format.Rf, sb);
+        return new Made { x0 = x0, z0 = z0, baseY = baseY, surv = sb, col = col, land = land, ms = clock.Elapsed.TotalMilliseconds };
+    }
+
+    /// <summary>Moves the patch to what `Make` made: its corner, its pictures, the hole in the ground under it.</summary>
+    void Apply(Made m)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        // (How far it moved, in whole points: the mud already worked out is moved with it, only the new edge made.)
+        _shiftX = float.IsNaN(_x0) ? float.NaN : m.x0 - _x0;
+        _shiftZ = float.IsNaN(_x0) ? float.NaN : m.z0 - _z0;
+        _x0 = m.x0; _z0 = m.z0; _baseY = m.baseY;
+        Position = new Vector3(_x0, 0, _z0);
+        _surveyImg.SetData(_n, _n, false, Image.Format.Rf, m.surv);
         _surveyTex.Update(_surveyImg);
-        _colImg.SetData(_n, _n, false, Image.Format.Rgba8, col);
+        _colImg.SetData(_n, _n, false, Image.Format.Rgba8, m.col);
         _colTex.Update(_colImg);
-        _landImg.SetData(_n, _n, false, Image.Format.R8, land);
+        _landImg.SetData(_n, _n, false, Image.Format.R8, m.land);
         _landTex.Update(_landImg);
         _mat.SetShaderParameter("base_y", _baseY);
         // The points are lifted in the shader: tell the culling where they may be.
         _mesh.CustomAabb = new Aabb(new Vector3(0, _baseY - 60, 0), new Vector3(_span, 120, _span));
-        _terrain.SetHole(x0, z0, x0 + _span, z0 + _span);
+        _terrain.SetHole(_x0, _z0, _x0 + _span, _z0 + _span);
+        PlaceMs = m.ms + clock.Elapsed.TotalMilliseconds;
     }
 
+    long _mark = -1, _rebuilt = -1;
+    static readonly bool _check = System.Environment.GetEnvironmentVariable("DI_MUDCHECK") == "1";
+
+    /// <summary>
+    /// The mud's picture: made again only where the soil has changed since last time (by tile), and on a
+    /// move only along the new edge (the rest moved across); the edge's fade and the upload are done whole.
+    /// </summary>
     void UploadMud()
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        if (_dig is SoilMap soil) soil.Fill(_x0, _z0, _n, _cell, _h, _churn, _dir);
+        // (The points whose picture must be made again: all of them, unless only a changed patch of soil is.)
+        int pc0 = 0, pr0 = 0, pc1 = _n, pr1 = _n;
+        if (_dig is SoilMap soil)
+        {
+            bool all = soil.Rebuilt != _rebuilt || _mark < 0;
+            _rebuilt = soil.Rebuilt;
+            if (!all && _shiftX is float sx && !float.IsNaN(sx))
+            {
+                int dc = (int)MathF.Round(sx / _cell), dr = (int)MathF.Round(_shiftZ / _cell);
+                if (Math.Abs(dc) >= _n || Math.Abs(dr) >= _n) all = true;
+                else
+                {
+                    Shift(_h, dc, dr); Shift(_churn, dc, dr); Shift(_dir, dc, dr);
+                    // The new edge: columns or rows that came in.
+                    if (dc > 0) soil.Fill(_x0, _z0, _n, _cell, _h, _churn, _dir, _n - dc, 0, _n, _n);
+                    else if (dc < 0) soil.Fill(_x0, _z0, _n, _cell, _h, _churn, _dir, 0, 0, -dc, _n);
+                    if (dr > 0) soil.Fill(_x0, _z0, _n, _cell, _h, _churn, _dir, 0, _n - dr, _n, _n);
+                    else if (dr < 0) soil.Fill(_x0, _z0, _n, _cell, _h, _churn, _dir, 0, 0, _n, -dr);
+                }
+            }
+            bool shifted = !float.IsNaN(_shiftX);
+            _shiftX = float.NaN;
+            if (all) soil.Fill(_x0, _z0, _n, _cell, _h, _churn, _dir);
+            else if (!shifted) { pc0 = pr0 = 0; pc1 = pr1 = 0; }
+            if (!all && soil.Changed(_mark, out int i0, out int j0, out int i1, out int j1))
+            {
+                // Patch points whose four soil points (and tread direction) touch a changed tile.
+                double cs = soil.Cell;
+                int c0 = Math.Max(0, (int)Math.Floor(((i0 - 0.5) * cs - _x0) / _cell));
+                int c1 = Math.Min(_n, (int)Math.Ceiling(((i1 + 1.5) * cs - _x0) / _cell) + 1);
+                int r0 = Math.Max(0, (int)Math.Floor(((j0 - 0.5) * cs - _z0) / _cell));
+                int r1 = Math.Min(_n, (int)Math.Ceiling(((j1 + 1.5) * cs - _z0) / _cell) + 1);
+                if (c1 > c0 && r1 > r0)
+                {
+                    soil.Fill(_x0, _z0, _n, _cell, _h, _churn, _dir, c0, r0, c1, r1);
+                    if (!shifted) { pc0 = c0; pr0 = r0; pc1 = c1; pr1 = r1; }
+                }
+            }
+            _mark = soil.Edits;
+        }
         else
             for (int r = 0; r < _n; r++)
                 for (int c = 0; c < _n; c++)
@@ -306,8 +387,8 @@ public partial class DeformPatch : Node3D
                     _churn[r * _n + c] = (float)Math.Clamp(Math.Abs(hh) / 0.02, 0, 1);
                 }
         float fadeCells = Math.Max(1, _fade / _cell);
-        for (int r = 0; r < _n; r++)
-            for (int c = 0; c < _n; c++)
+        for (int r = pr0; r < pr1; r++)
+            for (int c = pc0; c < pc1; c++)
             {
                 int i = r * _n + c;
                 float edge = Math.Min(Math.Min(r, c), Math.Min(_n - 1 - r, _n - 1 - c));
@@ -316,11 +397,40 @@ public partial class DeformPatch : Node3D
                 _mudRaw[4 * i + 1] = BitConverter.HalfToUInt16Bits((Half)_churn[i]);
                 _mudRaw[4 * i + 2] = BitConverter.HalfToUInt16Bits((Half)_dir[i]);
             }
+        if (_check && _dig is SoilMap sm)
+        {
+            var h = new float[_h.Length]; var ch = new float[_h.Length]; var d = new float[_h.Length];
+            sm.Fill(_x0, _z0, _n, _cell, h, ch, d);
+            int bad = 0;
+            for (int r = 0; r < _n; r++)
+                for (int c = 0; c < _n; c++)
+                {
+                    int i = r * _n + c;
+                    float keep = Math.Clamp(Math.Min(Math.Min(r, c), Math.Min(_n - 1 - r, _n - 1 - c)) / fadeCells, 0, 1);
+                    if (_mudRaw[4 * i] != BitConverter.HalfToUInt16Bits((Half)(h[i] * keep)) || _mudRaw[4 * i + 1] != BitConverter.HalfToUInt16Bits((Half)ch[i]) || _mudRaw[4 * i + 2] != BitConverter.HalfToUInt16Bits((Half)d[i])) bad++;
+                }
+            GD.Print($"[mudcheck] {bad} points differ from a whole redraw");
+        }
         Buffer.BlockCopy(_mudRaw, 0, _mudBytes, 0, _mudBytes.Length);
         _mudImg.SetData(_n, _n, false, Image.Format.Rgbah, _mudBytes);
         _mudTex.Update(_mudImg);
         UploadMs = UploadMs * 0.8 + clock.Elapsed.TotalMilliseconds * 0.2;
     }
+
+    /// <summary>Moves an n by n picture's values by (dc, dr) points toward its origin (the patch moved by that much): new[r, c] = old[r + dr, c + dc].</summary>
+    void Shift(float[] a, int dc, int dr)
+    {
+        if (_scratch == null) _scratch = new float[a.Length];
+        Array.Copy(a, _scratch, a.Length);
+        for (int r = 0; r < _n; r++)
+        {
+            int or = r + dr;
+            if (or < 0 || or >= _n) continue;
+            int c0 = Math.Max(0, -dc), c1 = Math.Min(_n, _n - dc);
+            if (c1 > c0) Array.Copy(_scratch, or * _n + c0 + dc, a, r * _n + c0, c1 - c0);
+        }
+    }
+    float[] _scratch;
 
     void Clods(float dt)
     {

@@ -1,12 +1,13 @@
-// Usage: node tools/audio/decode.cjs <web repo>/public/audio data/audio   (needs Playwright's Chromium)
-// Decode the engine's mp3s exactly as Chromium does for a 48 kHz context; write 16-bit mono PCM.
+// Usage: node tools/audio/decode.cjs <web repo>/public/audio data/audio [name...]   (needs Playwright's Chromium)
+// (No names: the engine's. The ground's: <web>/public/audio/ground data/audio/ground gravel-D earth-A ...)
+// Decode the mp3s exactly as Chromium does for a 48 kHz context; write 16-bit mono PCM.
 const { chromium } = require('/opt/node22/lib/node_modules/playwright');
 const fs = require('fs');
-const [src, out] = process.argv.slice(2);
+const [src, out, ...named] = process.argv.slice(2);
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
-  for (const n of ['idle','low','mid','high','load','starter','starterOff','gear1','gear2','gear3','gear4']) {
+  for (const n of named.length ? named : ['idle','low','mid','high','load','starter','starterOff','gear1','gear2','gear3','gear4']) {
     const b64 = fs.readFileSync(`${src}/${n}.mp3`).toString('base64');
     const r = await p.evaluate(async (b64) => {
       const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);

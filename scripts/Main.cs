@@ -31,7 +31,7 @@ public partial class Main : Node3D
     string[] _open;
     /// <summary>--view=x,y,z,yawDeg,pitchDeg: a desktop camera put there for a picture (y is above the ground).</summary>
     float[] _view;
-    bool _footcheck, _toolcheck, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side;
+    bool _footcheck, _toolcheck, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -54,6 +54,7 @@ public partial class Main : Node3D
             if (a.StartsWith("--seatlook=")) _seatLook = Array.ConvertAll(a.Substring(11).Split(','), float.Parse);
             if (a == "--chase") _chase = true;
             if (a == "--chase=side") { _chase = true; _side = true; }
+            if (a == "--chase=wheel") { _chase = true; _wheelView = true; }
             if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a.Substring(10), System.Globalization.CultureInfo.InvariantCulture);
             if (a.StartsWith("--view=")) _view = Array.ConvertAll(a.Substring(7).Split(','), float.Parse);
             if (a.StartsWith("--bayview=")) _bayView = Array.ConvertAll(a.Substring(10).Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
@@ -101,6 +102,7 @@ public partial class Main : Node3D
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
         _drive.Side = _side;
+        _drive.WheelView = _wheelView;
         _drive.Via = bogs;
         _drive.BayView = _bayView;
         if (_open != null) _drive.OpenAtStart(_open);

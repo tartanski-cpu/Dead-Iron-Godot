@@ -39,5 +39,14 @@
   "deskReach": 2.4,
   "_deskReach": "The unseen shapes round each control that the pointer and the desktop's aim find (switches, levers and the wheel), and how far the desktop's aim reaches.",
   "stickDeadzone": 0.15,
-  "stickSteerCurve": 1.7
+  "stickSteerCurve": 1.7,
+  "_ride": "In the seat your body and neck steady your head (the web game's truck.ride): it stays upright against her rocking by at most about rideLeanDeg degrees and takes up at most rideHeaveM m of her bounce, through a spring-damper of time constant rideTau s; bounce measured from a reference following her height over rideHeaveReference s; a jump of more than rideJumpM m is her being moved. Coupling 0 is that, 1 rigid to the cab. Desktop goes rigid over rideDesktopRigidTime s while the pointer is on a control.",
+  "rideVrCoupling": 0,
+  "rideDesktopCoupling": 0,
+  "rideLeanDeg": 3,
+  "rideHeaveM": 0.03,
+  "rideTau": 0.12,
+  "rideJumpM": 1,
+  "rideHeaveReference": 4,
+  "rideDesktopRigidTime": 0.4
 }
