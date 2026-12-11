@@ -25,6 +25,8 @@ public abstract class Control
     public enum Kinds { Grab, Press }
     public abstract Kinds Kind { get; }
     public readonly string Id, Channel, Label;
+    /// <summary>Its moving part's name in her export (ctl&lt;i&gt;, liv&lt;i&gt;, xct&lt;i&gt;...).</summary>
+    public readonly string Mesh;
     /// <summary>The control's frame, in her body's (it rides her).</summary>
     public readonly Node3D Root;
     /// <summary>Its moving part, in the control's frame.</summary>
@@ -45,7 +47,7 @@ public abstract class Control
 
     protected Control(ControlData d, Node3D body, MeshInstance3D mesh)
     {
-        Id = d.id; Channel = d.channel; Label = d.label;
+        Id = d.id; Channel = d.channel; Label = d.label; Mesh = d.mesh;
         Root = new Node3D { Name = "control_" + d.id, Transform = d.Root };
         body.AddChild(Root);
         Rest = d.MovingRest;
@@ -132,6 +134,7 @@ public abstract class Control
         "HandLever" => new HandLever(d, body, mesh),
         "Dipstick" => new Dipstick(d, body, mesh),
         "Tap" => new Tap(d, body, mesh),
+        "DomeLamp" => new DomeLamp(d, body, mesh),
         _ => null,
     };
 }
@@ -166,6 +169,8 @@ public sealed class ControlData
         foreach (var v in root[list_].AsGodotArray())
         {
             var c = v.AsGodotDictionary();
+            // (A control the export took beyond the main list whose intent the model does not take stays drawn still: scripts/TruckParts.cs.)
+            if (!TruckParts.Live(c["mesh"].AsString(), c["channel"].AsString())) continue;
             double N(string k) => c.ContainsKey(k) && c[k].VariantType != Variant.Type.Nil ? c[k].AsDouble() : 0;
             Vector3 V(Godot.Collections.Array a) => new((float)a[0].AsDouble(), (float)a[1].AsDouble(), (float)a[2].AsDouble());
             var e = c["root"].AsGodotArray();
@@ -561,6 +566,7 @@ public sealed class NotchLever : Control
         "handbrake" => t.handbrake ? 1 : 0,
         "handThrottle" => Math.Round(t.handThrottle * 4) / 4,
         "winch" => t.winchLever,
+        "ctis" => t.ctis,
         _ => 0,
     };
 

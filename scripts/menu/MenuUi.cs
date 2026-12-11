@@ -200,9 +200,7 @@ public partial class MenuUi : Godot.Control
     Button Card(MapInfo m)
     {
         var b = new Button { CustomMinimumSize = new Vector2(241, 150), ClipContents = true };
-        var n = Box(new Color(0.1f, 0.1f, 0.08f), 8, new Color(0, 0, 0, 0), 3);
-        var f = Box(new Color(0.1f, 0.1f, 0.08f), 8, Orange, 3);
-        Style(b, n, f, Text, Text);
+        Style(b, CardNormal, CardHover, Text, Text);
         var pic = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, MouseFilter = MouseFilterEnum.Ignore, Texture = Thumb(m) };
         Place(pic, 3, 3, 235, 144);
         if (!m.Ported) pic.Modulate = new Color(0.55f, 0.55f, 0.55f);
@@ -223,7 +221,8 @@ public partial class MenuUi : Godot.Control
             bp.AnchorLeft = bp.AnchorRight = 1; bp.OffsetRight = -9; bp.OffsetLeft = -9; bp.OffsetTop = 9; bp.GrowHorizontal = GrowDirection.Begin;
             b.AddChild(bp);
         }
-        b.FocusEntered += () => Select(m);
+        // Pointing at a card (or moving onto it with the keys) only lights its edge faintly; the map
+        // stays the one you chose until you click (or press) another.
         b.Pressed += () => { Select(m); _start.GrabFocus(); };
         _cards.Add(b);
         return b;
@@ -246,9 +245,20 @@ public partial class MenuUi : Godot.Control
         return val;
     }
 
+    static readonly StyleBoxFlat CardNormal = Box(new Color(0.1f, 0.1f, 0.08f), 8, new Color(0, 0, 0, 0), 3);
+    static readonly StyleBoxFlat CardHover = Box(new Color(0.1f, 0.1f, 0.08f), 8, new Color(Orange, 0.4f), 3);
+    static readonly StyleBoxFlat CardChosen = Box(new Color(0.16f, 0.12f, 0.07f), 8, Orange, 4);
+
     void Select(MapInfo m)
     {
         _sel = m;
+        // The chosen card keeps its orange edge whatever the pointer does.
+        for (int i = 0; i < _cards.Count && i < Maps.Count; i++)
+        {
+            bool chosen = Maps[i] == m;
+            _cards[i].AddThemeStyleboxOverride("normal", chosen ? CardChosen : CardNormal);
+            foreach (var st in new[] { "hover", "pressed", "hover_pressed", "focus" }) _cards[i].AddThemeStyleboxOverride(st, chosen ? CardChosen : CardHover);
+        }
         _selPic.Texture = Thumb(m);
         _selName.Text = m.Name;
         _selBlurb.Text = m.Blurb;

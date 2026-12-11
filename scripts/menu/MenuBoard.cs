@@ -26,9 +26,9 @@ public partial class MenuBoard : Node3D
     float _repeat;
     Vector2I _stickDir;
 
-    public void Build(MenuUi ui)
+    public void Build(Godot.Control ui)
     {
-        Ui = ui;
+        Ui = ui as MenuUi;
         Vp = new SubViewport
         {
             Size = new Vector2I(1600, 900),
@@ -77,7 +77,7 @@ public partial class MenuBoard : Node3D
             if (back && !_cancel[h]) Action("ui_cancel");
             _cancel[h] = back;
             bool grip = c.IsButtonPressed("grip_click") || c.GetFloat("grip") > 0.8f;
-            if (grip && !_grip[h]) Ui.NextTab(h == 0 ? -1 : 1);
+            if (grip && !_grip[h]) Ui?.NextTab(h == 0 ? -1 : 1);
             _grip[h] = grip;
         }
         Sticks((float)delta);

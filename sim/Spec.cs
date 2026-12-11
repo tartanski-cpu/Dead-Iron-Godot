@@ -30,7 +30,7 @@ public sealed class SlotDef { public string id; public string family; public Lis
 public sealed class VehicleSpec
 {
     /// <summary>Her cab tips forward to open the engine (the Drover's): she has no bonnet panels.</summary>
-    public System.Text.Json.JsonElement? cabTilt;
+    public CabTilt cabTilt;
     public string id, name;
     public double mass, drag;
     public double[] com;
@@ -58,9 +58,13 @@ public sealed class VehicleSpec
     public Snorkel snorkel;
     public Dictionary<string, double[]> towPoints;
     public Dictionary<string, string> slots;
-    public object trailer, deck, ctis;
+    public object trailer, deck;
     /// <summary>Her spade anchor at her tail (sim/Spade.cs), or null.</summary>
     public SpadeSpec spade;
+    /// <summary>Central tyre inflation (a big truck's own: the cab's AIR lever), null for none.</summary>
+    public Ctis ctis;
+    /// <summary>Her dials' scales and warnings (config.ts `truck.dash`).</summary>
+    public DashSpec dash;
     public bool noWinch;
     /// <summary>Her driver's eyes (design frame).</summary>
     public double[] driverEye;
@@ -157,6 +161,12 @@ public sealed class WinchSpec { public double[] fairlead, hookRest; public doubl
 /// <summary>A spade anchor (sim/Spade.cs): the arms' pivot and the blade's edge from it (design frame, folded), how far it swings down (rad), seconds to wind, what it holds (N) set from `setFrom` of that to all of it over `setLength` m ploughed, its spring, its drag going forward, its hold by softness [soft, share] and by surface.</summary>
 public sealed class SpadeSpec { public double[] pivot, tip, surface; public double down, wind, rated, setFrom, setLength, stiffness, damping, plough; public double[][] soil; }
 public sealed class Snorkel { public double[] head; }
+/// <summary>Her dials (config.ts `truck.dash`): the rev counter's top, the warning lamps' points, the tyre gauge's scale, the inclinometer's damping.</summary>
+public sealed class DashSpec { public double revMax, tempWarn, oilWarn, lit, glow, nightBelow, tyreBar, inclineEase; }
+/// <summary>Central tyre inflation: let down at `deflate` of full pressure a second to `floor`; pumped up at `inflate` a second at `ratedRpm` (config.ts `ctis`).</summary>
+public sealed class Ctis { public double inflate, deflate, floor, ratedRpm; }
+/// <summary>A cab-over's cab tipping forward off her engine: `hinge` [y, z] in her design frame, `deg` how far, `rate` deg/s (config.ts `cabTilt`).</summary>
+public sealed class CabTilt { public double[] hinge; public double deg, rate; }
 public sealed class Extend { public double most, rate; }
 public sealed class Legs { public double[] at; public double reach, drop, rate, set, stiffness, damping, mu; }
 public sealed class Crane

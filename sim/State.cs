@@ -101,6 +101,10 @@ public sealed class TruckState
     /// <summary>Her spade anchor at her tail, wound down or up (sim/Spade.cs). Made on first use.</summary>
     public SpadeState spade;
     public JibState jib;
+    /// <summary>When her cab last began to tip or come down (world time, s); null never: a press while it moves is not taken (simulation.ts `cabTilt`).</summary>
+    public double? cabMoved;
+    /// <summary>Her cab light switched on at its lens (domeLight.ts; it lights only with the master switch on).</summary>
+    public bool dome;
     public Pull pulled;
     /// <summary>Where each of her body's touching points gripped the ground (x, z), by point; null where it touches nothing.</summary>
     public List<double[]> scrape;

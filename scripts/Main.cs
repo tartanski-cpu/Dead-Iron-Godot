@@ -37,7 +37,7 @@ public partial class Main : Node3D
     string _startView;
     /// <summary>--along=m: the trucks start that far along the route from the start (to test a place's far parts without driving there).</summary>
     float _along = -1;
-    bool _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    bool _cranecheck, _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -74,6 +74,7 @@ public partial class Main : Node3D
             if (a == "--handcheck") _handcheck = true;
             if (a == "--deskcheck") _deskcheck = true;
             if (a == "--footcheck") _footcheck = true;
+            if (a == "--cranecheck") _cranecheck = true;
             if (a == "--toolcheck") _toolcheck = true;
             if (a == "--inputcheck") _inputcheck = true;
             if (a == "--showhelp") _showHelp = true;
@@ -142,7 +143,9 @@ public partial class Main : Node3D
         }
         else Trees.Build(trees, _c, _s);
         if (whole) GD.Print($"place {map}: loaded and built in {clock.ElapsedMilliseconds} ms");
-        loading?.QueueFree();
+        // (Out of the tree at once, not at the frame's end: its camera and origin were the current ones,
+        // and the player's, made next, must take over. Left in, the headset drew from a camera no longer there: grey.)
+        if (loading != null) { RemoveChild(loading); loading.QueueFree(); }
         Drive.LoadData();
         // Which truck (port goal 7: her kind names her data, shape and controls), falling back to the Ranger
         // for a kind not exported yet.
@@ -156,6 +159,7 @@ public partial class Main : Node3D
         // Stand a few metres behind the first truck, looking at her.
         var fwd = new Vector3(-MathF.Sin(_c.StartYaw), 0, -MathF.Cos(_c.StartYaw));
         _player.Setup(_c, xr, _c.Start - fwd * 9 + new Vector3(fwd.Z, 0, -fwd.X) * 2.5f, _c.StartYaw);
+        _player.Eye.MakeCurrent();
 
         if (_view != null && !xr) _player.Look(new Vector3(_view[0], _view[1], _view[2]), Mathf.DegToRad(_view[3]), Mathf.DegToRad(_view[4]));
 
@@ -164,7 +168,7 @@ public partial class Main : Node3D
         AddChild(_hud);
         _hud.Setup(_player, GetViewport());
         _hud.Visible = _s.B("readout", true);
-        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive · hold left menu: start menu" : "click: take the mouse · WASD walk · Shift run · C crouch · Space jump · E or click: use · F: get in · F1: all the controls · F3: readout · B: 60 s bench drive · hold Esc: start menu";
+        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive · left menu button: menu" : "click: take the mouse · WASD walk · Shift run · C crouch · Space jump · E or click: use · F: get in · F1: all the controls · F3: readout · B: 60 s bench drive · Esc: menu";
         if (!xr)
         {
             var help = new Help { Name = "Help" };
@@ -184,6 +188,7 @@ public partial class Main : Node3D
         _drive.HandCheck = _handcheck;
         _drive.DeskCheck = _deskcheck;
         _drive.FootCheck = _footcheck;
+        _drive.CraneCheck = _cranecheck;
         _drive.ToolCheck = _toolcheck;
         _drive.InputCheck = _inputcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
@@ -367,6 +372,7 @@ public partial class Main : Node3D
         EngineBay.PlaceAtRest(src, Drive.ControlsPath);
         // (A tracked kind's road wheels and tracks are drawn apart from her shape: put in standing, scripts/TrackGear.cs.)
         if (Sim.Data.Pack(Drive.Kind).spec.track != null && TrackGear.Exported(Drive.Kind)) src.AddChild(TrackGear.AtRest(Drive.Kind, Sim.Data.Pack(Drive.Kind).spec));
+        TruckParts.PlaceAtRest(src, Drive.ControlsPath);
         Movers.PlaceAtRest(src, Drive.ControlsPath);
         var merged = TruckMerge.Merge(src);
         src.Free();

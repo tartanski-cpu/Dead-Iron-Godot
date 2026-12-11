@@ -168,6 +168,7 @@ public partial class Player : Node3D
         {
             _origin = new XROrigin3D { Name = "Origin" };
             AddChild(_origin);
+            _origin.Current = true;
             Eye = new XRCamera3D { Name = "Head", Far = 5000, Near = 0.05f };
             _origin.AddChild(Eye);
             Left = new XRController3D { Tracker = "left_hand", Name = "Left" };

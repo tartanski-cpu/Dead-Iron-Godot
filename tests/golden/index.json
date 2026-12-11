@@ -148,5 +148,15 @@
   "id": "straight-damper-laird",
   "about": "The Laird up the hard straight with a shock absorber leaking: that corner under-damped.",
   "kind": "laird"
+ },
+ {
+  "id": "crane-drover",
+  "about": "The Drover's crane worked from her tail: legs out, the jib slewed round over her tail, raised, run out, the hook let down and wound up; then, stopped, her cab tipped forward and let down.",
+  "kind": "drover"
+ },
+ {
+  "id": "ctis-drover",
+  "about": "The Drover's tyres let down from the cab by her AIR lever, held, then pumped back up from her engine's compressor at a fast idle.",
+  "kind": "drover"
  }
 ]
