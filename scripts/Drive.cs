@@ -102,6 +102,7 @@ public partial class Drive : Node3D
     {
         _s = s;
         _p = p;
+        _p.ConfigureRide(s);
         _hud = hud;
         _c = c;
         _sim = new Simulation(LoadGround(c));
@@ -614,7 +615,7 @@ public partial class Drive : Node3D
         else if (_seated)
         {
             var eye = _body.GlobalTransform * new Vector3((float)(_T.driverEye[0] - _T.com[0]), (float)(_T.driverEye[1] - _T.com[1]), (float)(_T.driverEye[2] - _T.com[2]));
-            _p.SitAt(new Transform3D(_body.GlobalBasis, eye));
+            _p.SitAt(new Transform3D(_body.GlobalBasis, eye), steady: true);
         }
     }
 
