@@ -25,3 +25,9 @@ How they were cut (steady stretches, levelled, looped without a seam):
 `tools/audio/make_loops.py` in the game's repository. How the game plays them from the engine
 model: `src/audio/engineVoice.ts`.
 
+
+## The steering (`steering.pcm16`, new in the Godot port)
+
+"Tractor Steering Axle" by DannWillis: a tractor's wheels turned standing on concrete, the steering axle's
+resistance. Freesound [761067](https://freesound.org/s/761067/), CC0. Levelled (its turning stretches to
+-20 dB) and decoded to 48 kHz; played by `sound/SteeringSound.cs` in pieces while her wheel turns.

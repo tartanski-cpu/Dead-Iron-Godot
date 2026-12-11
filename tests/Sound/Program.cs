@@ -26,6 +26,9 @@ public static class Program
     const int RATE = 48000;
     /// <summary>0 the engine alone (the references); 1 the engine and the rest of her (`--ground`); 2 the rest of her alone (`--ground-only`).</summary>
     static int chassisMode;
+    static SteeringSound.Settings steeringSettings;
+    /// <summary>--turns: the engine start with her wheel turned standing still (for the steering's sound).</summary>
+    static bool Turns;
 
     public static int Main(string[] args)
     {
@@ -34,19 +37,22 @@ public static class Program
         var config = SoundConfig.FromConfigJson(File.ReadAllText(Path.Combine(root, "data/sim/config.json")));
         var recs = new Dictionary<string, Recording>();
         foreach (var (name, _) in EngineSound.LOOPS) recs[name] = Recording.FromPcm16(File.ReadAllBytes(Path.Combine(root, "data/audio", name + ".pcm16")), 48000);
+        recs["steering"] = Recording.FromPcm16(File.ReadAllBytes(Path.Combine(root, "data/audio/steering.pcm16")), 48000);
+        steeringSettings = SteeringSound.FromJson(File.ReadAllText(Path.Combine(root, "data/sound.json")));
         foreach (var name in EngineSound.SHOTS) recs[name] = Recording.FromPcm16(File.ReadAllBytes(Path.Combine(root, "data/audio", name + ".pcm16")), 48000);
         var ground = Proving.Load(Path.Combine(root, "data/proving"));
         var plain = args.Where(a => !a.StartsWith("--")).ToList();
         string outDir = plain.Count > 0 ? plain[0] : "sound-out";
         var ids = plain.Skip(1).ToList();
         if (ids.Count == 0) ids = new() { "engine-start", "straight-ranger" };
-        bool inside = args.Contains("--inside"), gears = args.Contains("--gears");
+        bool inside = args.Contains("--inside"), gears = args.Contains("--gears"), steering = args.Contains("--steering");
         chassisMode = args.Contains("--ground-only") ? 2 : args.Contains("--ground") ? 1 : 0;
         Directory.CreateDirectory(outDir);
+        Turns = args.Contains("--turns");
         foreach (var id in ids)
         {
             var sc = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "tests/golden", id + ".json"))).RootElement.GetProperty("scenario");
-            Render(sc, ground, config, recs, Path.Combine(outDir, $"{id}{(chassisMode == 2 ? "-ground" : chassisMode == 1 ? "-all" : "")}{(inside ? "-inside" : "")}.wav"), inside, gears);
+            Render(sc, ground, config, recs, Path.Combine(outDir, $"{id}{(chassisMode == 2 ? "-ground" : chassisMode == 1 ? "-all" : "")}{(inside ? "-inside" : "")}.wav"), inside, gears, steering);
         }
         return 0;
     }
@@ -58,7 +64,7 @@ public static class Program
         return d?.FullName ?? throw new Exception("project.godot not found");
     }
 
-    static void Render(JsonElement sc, GridGround ground, SoundConfig config, Dictionary<string, Recording> recs, string path, bool inside, bool gears)
+    static void Render(JsonElement sc, GridGround ground, SoundConfig config, Dictionary<string, Recording> recs, string path, bool inside, bool gears, bool steering)
     {
         string kind = sc.GetProperty("kind").GetString();
         var at = sc.GetProperty("at").EnumerateArray().Select(e => e.GetDouble()).ToArray();
@@ -73,12 +79,24 @@ public static class Program
                 args = e.TryGetProperty("args", out var a) ? a.EnumerateArray().Select(x => x.GetDouble()).ToArray() : null,
                 @ref = e.TryGetProperty("ref", out var r) ? r.GetString() : null,
             },
-        }).OrderBy(s => s.at).ToList();
+        }).ToList();
+        if (Turns) // Her wheel turned standing still: lock to lock and back at a hand's pace, then quickly, then slowly.
+        {
+            void Sweep(double from, double to, double start, double secs)
+            {
+                for (double u = 0; u <= secs + 1e-9; u += 0.05)
+                    steps.Add(new { at = start + u, intent = new Intent { playerId = "p1", targetId = "truck-1", control = "steer", value = from + (to - from) * u / secs } });
+            }
+            Sweep(0, -1, 3, 1.2); Sweep(-1, 1, 4.5, 2.0); Sweep(1, -1, 7, 1.0); Sweep(-1, 0, 8.5, 3.0);
+        }
+        steps = steps.OrderBy(s => s.at).ToList();
         var sim = new Simulation(ground);
         var t = sim.Add("truck-1", at[0], at[1], at[2], sc.TryGetProperty("condition", out var c) ? c.GetString() : "healthy", kind);
         var T = Data.SpecOf(t);
         var ears = new Listener();
         var sound = new EngineSound(config, T, kind, recs, RATE, ears);
+        // (Her steering, new in the port, only with --steering: the web game's references have none.)
+        if (steering) sound.steering = new SteeringSound(steeringSettings, recs["steering"], RATE);
         ChassisSound chassis = null;
         ChassisTracker tracker = null;
         ChassisConfig K = null;
@@ -120,7 +138,7 @@ public static class Program
             double clunk = 0;
             if (gears) foreach (var ev in sim.events) if (ev.kind == "gear") clunk = t.gear == 0 ? 0.4 : 1;
             sim.events.Clear();
-            sound.Update(EngineFrame.Of(t, clunk));
+            sound.Update(EngineFrame.Of(t, sim.time, clunk));
             if (chassis != null && sim.time != lastTime)
             {
                 double dt = lastTime >= 0 && sim.time > lastTime ? sim.time - lastTime : 0;

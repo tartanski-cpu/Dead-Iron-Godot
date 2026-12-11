@@ -23,6 +23,14 @@ Which voice a kind gets is the game's: a diesel the pipes over the recordings; a
 drawn (the Laird, the Brock) the pipes alone, the starter recorded. The pipes' revs stop at 4,000, as in the
 game (the Laird and the Brock rev past it: their pitch stops rising there in both).
 
+**New in the port: her steering heard** (owner, 11 Dec 2026; `sound/SteeringSound.cs`, `data/sound.json`
+`steering`). An unassisted truck's tyres scrubbed round and her steering groaning as the wheel turns, from a CC0
+recording of a tractor's wheels turned on concrete (`data/audio/CREDITS.md`; the BBC's archive was asked
+about, but its licence is for personal, educational and research use only, not a game). Overlapping pieces
+of the recording's turning stretches, chosen at random, as loud as the wheel turns fast, loudest standing
+still, a third as loud rolling. In the cab, turned at a hand's pace standing still, about 3 dB under her idle.
+`tests/Sound`: `--turns --steering` turns her wheel standing still.
+
 The rest of her (stage 3, 11 Dec 2026) is carried too: the tyres on the ground, the springs' blows, creaks and
 knocks, the wind past her. Left out of it for now: wear and grease (her joints are as new: `jointAge` 0, dry 1),
 bolts out (`loose` 0), the snow's loop (no snow map), a door's opening of the cab's walls (no doors in the model

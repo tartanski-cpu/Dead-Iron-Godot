@@ -51,6 +51,7 @@ public partial class EngineAudio : Node
         var r = new Dictionary<string, Recording>();
         foreach (var (name, _) in EngineSound.LOOPS) r[name] = Load(name);
         foreach (var name in EngineSound.SHOTS) r[name] = Load(name);
+        r["steering"] = Load("steering");
         return _recs = r;
         static Recording Load(string name) => Recording.FromPcm16(Godot.FileAccess.GetFileAsBytes($"res://data/audio/{name}.pcm16"), 48000);
     }
@@ -62,6 +63,7 @@ public partial class EngineAudio : Node
         var config = SoundConfig.FromConfigJson(Godot.FileAccess.GetFileAsString("res://data/sim/config.json"));
         _sound = new EngineSound(config, T, kind, Recordings(), rate, _ears);
         SetupChassis(config, T, rate);
+        _sound.steering = new SteeringSound(SteeringSound.FromJson(Godot.FileAccess.GetFileAsString("res://data/sound.json")), Recordings()["steering"], rate);
         var gen = new AudioStreamGenerator { MixRate = (float)rate, BufferLength = (float)Math.Max(0.05, config.latency + 0.04) };
         _player = new AudioStreamPlayer { Stream = gen, Name = "EngineSound" };
         AddChild(_player);
@@ -113,7 +115,7 @@ public partial class EngineAudio : Node
     /// (her springs are read only when it has moved on, over the world's own time between, as the web game's);
     /// `surface`: the ground under her; `inside`: 0 heard from outside .. 1 from her shut cab.
     /// </summary>
-    public void Post(TruckState t, Transform3D ears, double gearClunk = 0, double time = 0, int surface = 0, double inside = 0)
+    public void Post(TruckState t, double time, Transform3D ears, double gearClunk = 0, int surface = 0, double inside = 0)
     {
         if (_sound == null) return;
         var f = -ears.Basis.Z;
@@ -130,7 +132,7 @@ public partial class EngineAudio : Node
         }
         _posts.Enqueue(new Post_
         {
-            e = EngineFrame.Of(t, gearClunk), c = c,
+            e = EngineFrame.Of(t, time, gearClunk), c = c,
             lx = ears.Origin.X, ly = ears.Origin.Y, lz = ears.Origin.Z, fx = f.X, fy = f.Y, fz = f.Z, ux = u.X, uy = u.Y, uz = u.Z,
         });
         // (Never more than a few waiting: if the sound's thread has fallen behind, the oldest go.)
