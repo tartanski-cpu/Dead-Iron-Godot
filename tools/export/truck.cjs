@@ -35,9 +35,42 @@ const fs = require('fs');
     const wheelOf = (o) => { for (let p = o; p && p !== g; p = p.parent) { const k = tyres.indexOf(p); if (k >= 0) return k; } return -1; };
     info.wheels = tyres.length;
     const named = [];
+    // The cab's controls worked by hand (scripts/Controls.cs): each one's MOVING part (the wheel's
+    // spinner, a lever's arm, a switch's bat, a button's cap, a knob) goes out on its own, named
+    // ctl<i>_<k>, in that part's own frame; what stands still (a switch's plate, a knob's bezel)
+    // stays in her body. Where each control is and how it works goes in <out>.controls.json.
+    // (Named by number, ctl<i>_<k>: Godot's importer reads "_wheel" in a name as a vehicle wheel.)
+    const CTL_IDS = ['wheel', 'gear', 'range', 'fourWD', 'diffLock', 'handbrake', 'handThrottle', 'winch', 'master', 'lights', 'starter', 'stop'];
+    const ctls = (rig.view.controls ?? []).filter((c) => CTL_IDS.includes(c.id));
+    const ctlOf = new Map();
+    const movingOf = (c) => c.spinner ?? c.arm ?? c.bat ?? c.cap ?? c.knob;
+    ctls.forEach((c, i) => {
+      const mv = movingOf(c);
+      mv.traverse((o) => { if (o.isMesh) ctlOf.set(o, { c, mv, name: `ctl${i}` }); });
+    });
+    const ctlNamed = {};
+    const v3 = (v) => [v.x, v.y, v.z].map((x) => +x.toFixed(6));
+    const controls = ctls.map((c, i) => {
+      const mv = movingOf(c);
+      const root = new THREE.Matrix4().multiplyMatrices(inv, c.root.matrixWorld);
+      const o = c.o ?? {};
+      return {
+        id: c.id, mesh: `ctl${i}`, type: c.constructor.name, channel: c.channel, label: c.label,
+        root: root.elements.map((x) => +x.toFixed(6)),
+        moving: { position: v3(mv.position), quaternion: [mv.quaternion.x, mv.quaternion.y, mv.quaternion.z, mv.quaternion.w].map((x) => +x.toFixed(6)) },
+        grip: c.grip ? v3(c.grip.position) : null,
+        radius: c.radius, maxAngle: c.maxAngle,
+        length: c.length ?? o.length, planeAngle: c.planeAngle, depthAngle: c.depthAngle, slots: c.slots,
+        notches: o.notches, home: o.home,
+        mode: c.mode, size: c.size,
+      };
+    });
+    info.controls = controls.length;
     const seen = (o) => { for (let p = o; p; p = p.parent) { if (!p.visible) return false; if (p === g) return true; } return true; };
     g.traverse((o) => {
-      if (!o.isMesh || o.isInstancedMesh || !seen(o) || mergedOut.has(o)) return;
+      // (Not the web game's own merged copies either, `userData.merged`, nor the cel look's ink twins, `userData.inkTwin`: her parts
+      // go out instead. Taking them drew her parts twice over, a second steering wheel standing still behind the one that turns.)
+      if (!o.isMesh || o.isInstancedMesh || !seen(o) || mergedOut.has(o) || o.userData.merged || o.userData.inkTwin || o.parent?.userData.merged) return;
       // (Not the controls' unseen grab shapes: drawn with no colour, or not at all.)
       const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
       if (!m0 || m0.visible === false || m0.colorWrite === false || (m0.transparent && m0.opacity === 0)) { info.unseen = (info.unseen ?? 0) + 1; return; }
@@ -52,7 +85,8 @@ const fs = require('fs');
       // Her place on the truck baked into the points; a mirrored piece (a left wheel) has its
       // triangles turned back round so they still face out.
       const wk = wheelOf(o);
-      const mm = new THREE.Matrix4().multiplyMatrices(wk >= 0 ? tyres[wk].matrixWorld.clone().invert() : inv, o.matrixWorld);
+      const ctl = ctlOf.get(o);
+      const mm = new THREE.Matrix4().multiplyMatrices(ctl ? ctl.mv.matrixWorld.clone().invert() : wk >= 0 ? tyres[wk].matrixWorld.clone().invert() : inv, o.matrixWorld);
       geo.applyMatrix4(mm);
       if (mm.determinant() < 0) {
         if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
@@ -62,14 +96,15 @@ const fs = require('fs');
       }
       const mesh = new THREE.Mesh(geo, mats.get(src));
       // (Unique names, wheel<n>_<k>: an importer renames repeated ones its own way.)
-      mesh.name = wk >= 0 ? `wheel${wk}_${(named[wk] = (named[wk] ?? -1) + 1)}` : 'body';
+      mesh.name = ctl ? `${ctl.name}_${(ctlNamed[ctl.name] = (ctlNamed[ctl.name] ?? -1) + 1)}` : wk >= 0 ? `wheel${wk}_${(named[wk] = (named[wk] ?? -1) + 1)}` : 'body';
       copy.add(mesh);
     });
     info.exported = copy.children.length; info.hiddenLayer = 0; g.traverse((o) => { if (o.isMesh && seen(o) && !o.layers.test(new THREE.Layers())) info.hiddenLayer++; });
     const glb = await new GLTFExporter().parseAsync(copy, { binary: true, onlyVisible: true });
-    return { info, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };
+    return { info, controls, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };
   });
   fs.writeFileSync(process.env.OUT ?? '/tmp/exp/out/ranger.glb', Buffer.from(out.b64, 'base64'));
+  fs.writeFileSync((process.env.OUT ?? '/tmp/exp/out/ranger.glb').replace(/\.glb$/, '.controls.json'), JSON.stringify({ note: 'The cab controls worked by hand: tools/export/truck.cjs, read by scripts/Controls.cs. root: the control\'s place in her frame (centre of mass), column-major; moving: its moving part\'s rest place in the control.', controls: out.controls }, null, 1));
   console.log(JSON.stringify(out.info));
   await b.close();
 })();

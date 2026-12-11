@@ -12,7 +12,8 @@ namespace DeadIron;
 /// Command line (after --): --bench runs the drive at once and quits with its result;
 /// --shot=path.png saves a picture after a few frames and quits (for checks without a screen);
 /// --view=x,y,z,yaw,pitch puts the desktop camera there first (scripts/capture.sh);
-/// --autodrive drives the truck along the trail by itself, --chase views her from behind (--chase=side: from above her right rear quarter, for her ruts),
+/// --autodrive drives the truck along the trail by itself, --handcheck works her cab's controls with
+/// made-up headset hands (scripts/Drive.cs RunHandCheck), --deskcheck with made-up mouse clicks and drags, --chase views her from behind (--chase=side: from above her right rear quarter, for her ruts),
 /// --shot-at=s takes the picture once her model has run s seconds.
 /// </summary>
 public partial class Main : Node3D
@@ -27,7 +28,9 @@ public partial class Main : Node3D
     string _shot;
     /// <summary>--view=x,y,z,yawDeg,pitchDeg: a desktop camera put there for a picture (y is above the ground).</summary>
     float[] _view;
-    bool _benchThenQuit, _autodrive, _chase, _side;
+    bool _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side;
+    /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
+    float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
     double _shotAt = -1;
     int _frame;
@@ -40,6 +43,9 @@ public partial class Main : Node3D
             if (a == "--bench") _benchThenQuit = true;
             if (a.StartsWith("--shot=")) _shot = a.Substring(7);
             if (a == "--autodrive") _autodrive = true;
+            if (a == "--handcheck") _handcheck = true;
+            if (a == "--deskcheck") _deskcheck = true;
+            if (a.StartsWith("--seatlook=")) _seatLook = Array.ConvertAll(a.Substring(11).Split(','), float.Parse);
             if (a == "--chase") _chase = true;
             if (a == "--chase=side") { _chase = true; _side = true; }
             if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a.Substring(10), System.Globalization.CultureInfo.InvariantCulture);
@@ -75,11 +81,14 @@ public partial class Main : Node3D
         if (!(_hud.Refresh > 0)) _hud.Refresh = 60;
         AddChild(_hud);
         _hud.Setup(_player, GetViewport());
-        _hud.Footer = xr ? "left stick walk · right stick turn · Y: get in the truck · right trigger: 60 s bench drive" : "WASD walk · Shift run · J fly · click: mouse look · F: get in the truck · B: 60 s bench drive · H: hide";
+        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive" : "WASD walk · Shift run · J fly · click: mouse look · F: get in the truck · B: 60 s bench drive · H: hide";
         _drive = new Drive { Name = "Drive" };
         AddChild(_drive);
-        _drive.Setup(_c, _player, _hud, model, parked, _terrain, deform);
+        _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
         _drive.Auto = _autodrive;
+        _drive.HandCheck = _handcheck;
+        _drive.DeskCheck = _deskcheck;
+        if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
         _drive.Side = _side;
         _drive.Via = bogs;
@@ -156,6 +165,7 @@ public partial class Main : Node3D
         var src = scene.Instantiate<Node3D>();
         // (Her wheels come in her model on their own, for the driven truck: hung at rest for these.)
         Drive.RestWheels(src, Sim.Data.Pack("ranger").spec);
+        ControlData.PlaceAtRest(src, Drive.ControlsData());
         var merged = TruckMerge.Merge(src);
         src.Free();
         // Her model's origin is her body as the web game posed her; stand her lowest point (the

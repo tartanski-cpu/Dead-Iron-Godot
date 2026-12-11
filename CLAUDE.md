@@ -19,6 +19,8 @@ in `tartanski-cpu/Dead-Iron` (its `docs/GODOT_PORT.md` is the plan). Read `docs/
   `src/sim`** (names kept). Any change to it must keep `cd tests/Golden && dotnet run` agreeing
   with the web game's golden traces (`tests/golden/`); a new trace comes from the web repo's
   `npm run golden`.
+- **The engine's sound is the web game's, node for node** (`sound/`, `docs/SOUND.md`): change it only with
+  `tests/Sound` and `tools/audio/compare.py` still agreeing with the web game's renders.
 - Verify before reporting: `dotnet build`, then `scripts/capture.sh` for pictures (Xvfb and
   Mesa's software Vulkan: `apt-get install mesa-vulkan-drivers`), and look at them.
 - Original designs only: no real maker's name or badge on any vehicle.

@@ -24,5 +24,19 @@
   "benchSeconds": 60,
   "benchSpeed": 7,
   "_benchSpeed": "Metres a second along the trail during the bench drive (25 km/h, a truck's pace on rough track).",
-  "eyeHeightBench": 2.1
+  "eyeHeightBench": 2.1,
+  "grabRadius": 0.13,
+  "touchRadius": 0.09,
+  "_grabRadius": "Headset: a hand takes a lever or the wheel within grabRadius of its handle, touches a switch within touchRadius (the web game's interaction numbers).",
+  "rayLength": 1.5,
+  "rayTriggerFree": 0.05,
+  "raySeatSpeed": 1.5,
+  "_rayLength": "Headset: a hand's pointer beam reaches switches this far, takes one only while its trigger is under rayTriggerFree, and is off while she moves faster than raySeatSpeed m/s.",
+  "switchShape": 0.032,
+  "deskGrabShape": 0.05,
+  "deskPressShape": 0.035,
+  "deskReach": 2.4,
+  "_deskReach": "The unseen shapes round each control that the pointer and the desktop's aim find (switches, levers and the wheel), and how far the desktop's aim reaches.",
+  "stickDeadzone": 0.15,
+  "stickSteerCurve": 1.7
 }
