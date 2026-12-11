@@ -21,7 +21,8 @@ public sealed class Simulation
 {
     public readonly Ground ground;
     public readonly Dictionary<string, TruckState> trucks = new();
-    public readonly DigMap dig;
+    /// <summary>What the ground remembers of the wheels: the web game's dig map, or the soil map (give one).</summary>
+    public readonly IDig dig;
     public double time;
     public long tick;
     /// <summary>What the model said happened (a stall, a gear, the winch slipping), for sound; cleared by whoever reads it.</summary>
@@ -31,10 +32,10 @@ public sealed class Simulation
     readonly List<Obstacle> others = new();
     const double CRANE_HANG = 0.8;
 
-    public Simulation(Ground ground)
+    public Simulation(Ground ground, IDig dig = null)
     {
         this.ground = ground;
-        dig = new DigMap();
+        this.dig = dig ?? new DigMap();
     }
 
     public TruckState Add(string id, double x, double z, double yaw, string condition = "healthy", string kind = "ranger")
@@ -76,6 +77,7 @@ public sealed class Simulation
             Mend(t, wasPos, wasQuat);
         }
         about = null;
+        dig.Step(dt);
         StepOil(dt);
         time += dt;
         tick++;

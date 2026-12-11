@@ -141,7 +141,23 @@ public static class Vehicle
     /// One small step of the truck (`dt` s: a quarter of the simulation's tick). `emit` reports the
     /// engine starting, stalling and stopping, the winch slipping. `others`: the other trucks as posts.
     /// </summary>
-    public static void Step(TruckState t, double dt, Ground ground, Action<string> emit, List<Obstacle> others = null, DigMap dig = null)
+    /// <summary>How far heaped mud lifts a wheel at (x, z) (0 with the web game's dig map).</summary>
+    static double Lift(IDig dig, double x, double z) => dig != null ? dig.LiftAt(x, z) : 0;
+
+    /// <summary>The ground's up tilted by the slope of any heap on it (a berm's side pushes a tyre off it). Nothing changes where there is none.</summary>
+    static void HeapNormal(IDig dig, double x, double z, double[] n)
+    {
+        if (dig == null) return;
+        const double e = 0.1;
+        double gx = (dig.LiftAt(x + e, z) - dig.LiftAt(x - e, z)) / (2 * e);
+        double gz = (dig.LiftAt(x, z + e) - dig.LiftAt(x, z - e)) / (2 * e);
+        if (gx == 0 && gz == 0) return;
+        double ax = n[0] / n[1] - gx, az = n[2] / n[1] - gz;
+        double l = M.len3(ax, 1, az);
+        n[0] = ax / l; n[1] = 1 / l; n[2] = az / l;
+    }
+
+    public static void Step(TruckState t, double dt, Ground ground, Action<string> emit, List<Obstacle> others = null, IDig dig = null)
     {
         var T = Data.SpecOf(t);
         var kit = Kit.Of(T);
@@ -220,11 +236,12 @@ public static class Vehicle
             if (down < -T.suspension.sideways)
             {
                 // Where the ray meets the ground (lowered by how far this wheel has sunk): two rounds.
-                double ray = (hp.y - (ground.Height(hp.x, hp.z) - w.sink)) / -down;
+                // (Mud heaped on the survey, where the ground keeps it, lifts her: the soil map's berms and spoil.)
+                double ray = (hp.y - (ground.Height(hp.x, hp.z) + Lift(dig, hp.x, hp.z) - w.sink)) / -down;
                 for (int k = 0; k < 2; k++)
                 {
                     c.point.copy(hp).addScaledVector(up, -ray);
-                    ray += (c.point.y - (ground.Height(c.point.x, c.point.z) - w.sink)) / -down;
+                    ray += (c.point.y - (ground.Height(c.point.x, c.point.z) + Lift(dig, c.point.x, c.point.z) - w.sink)) / -down;
                 }
                 c.point.copy(hp).addScaledVector(up, -ray);
                 double rWheel = off ? R * RG.drum : R - TY.flatDrop * (1 - w.pressure);
@@ -253,6 +270,7 @@ public static class Vehicle
             if (!w.contact) continue;
 
             ground.Normal(c.point.x, c.point.z, nrm);
+            HeapNormal(dig, c.point.x, c.point.z, nrm);
             c.n.set(nrm[0], nrm[1], nrm[2]);
             c.f.copy(fwd).multiplyScalar(Math.Cos(w.steer)).addScaledVector(right, Math.Sin(w.steer));
             c.f.addScaledVector(c.n, -c.f.dot(c.n)).normalize();
@@ -697,17 +715,17 @@ public static class Vehicle
             double mark = Math.Max(w.sink, grass && c.load > 0 ? TF.press : 0);
             if (dig != null && mark >= DG.from)
             {
-                double churn = clamp((w.soft - DG.churnFrom) / (DG.churnFull - DG.churnFrom), 0, 1);
-                double deep = mark * (1 - DG.slump * churn);
+                double deep = dig.Mark(mark, w.soft);
+                double slip = w.omega * R - c.vx;
                 if (TR != null)
                 {
                     for (int k = 0; k < TR.press; k++)
                     {
                         double o = ((k + 0.5) / TR.press - 0.5) * (TR.width - DG.tread);
-                        dig.Press(c.point.x + c.s.x * o, c.point.z + c.s.z * o, deep);
+                        dig.Press(c.point.x + c.s.x * o, c.point.z + c.s.z * o, deep, c.f.x, c.f.z, c.vx, slip, w.soft);
                     }
                 }
-                else dig.Press(c.point.x, c.point.z, deep);
+                else dig.Press(c.point.x, c.point.z, deep, c.f.x, c.f.z, c.vx, slip, w.soft);
             }
         }
 

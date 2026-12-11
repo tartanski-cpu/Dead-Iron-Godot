@@ -56,6 +56,12 @@ public partial class Drive : Node3D
     public bool Chase;
     /// <summary>Driven by itself along the trail (--autodrive: for pictures and a check without hands).</summary>
     public bool Auto;
+    /// <summary>The view from behind and beside her, low, looking back along her wheels (--chase=side: for her ruts).</summary>
+    public bool Side;
+    DeformPatch _patch;
+    /// <summary>Places the hands-off drive goes through on its way (the test bogs beside the trail), in order.</summary>
+    public List<Vector3> Via = new();
+    int _viaAt;
     Chunk _c;
     int _routeAt;
     /// <summary>Her engine heard (stage 3: the web game's engine sound, scripts/EngineAudio.cs).</summary>
@@ -98,14 +104,22 @@ public partial class Drive : Node3D
     /// <summary>The Ranger's cab controls as exported with her model (data/ranger.controls.json).</summary>
     public static List<ControlData> ControlsData() => _controlData ??= ControlData.Load("res://data/ranger.controls.json");
 
-    public void Setup(Chunk c, Player p, Hud hud, PackedScene model, IReadOnlyList<Transform3D> parked, Settings s)
+    public void Setup(Chunk c, Player p, Hud hud, PackedScene model, IReadOnlyList<Transform3D> parked, Settings s, Terrain terrain, System.Text.Json.JsonElement deform)
     {
         _s = s;
         _p = p;
         _p.ConfigureRide(s);
         _hud = hud;
         _c = c;
-        _sim = new Simulation(LoadGround(c));
+        // What the ground remembers of her wheels (data/deform.json "model"): the soil map, or the web game's dig map.
+        var ground = LoadGround(c);
+        IDig dig = deform.GetProperty("model").GetString() == "dig"
+            ? new DigMap()
+            : new SoilMap(ground, SoilConfig.FromJson(deform.GetProperty("soil").GetRawText()));
+        _sim = new Simulation(ground, dig);
+        _patch = new DeformPatch { Name = "Soil" };
+        AddChild(_patch);
+        _patch.Setup(dig, ground, terrain, c, deform.GetProperty("patch"), terrain.Detail);
         _t = _sim.Add(ID, c.Start.X, c.Start.Z, c.StartYaw, "healthy", "ranger");
         _T = Data.SpecOf(_t);
         _kit = Kit.Of(_T);
@@ -418,6 +432,13 @@ public partial class Drive : Node3D
         int k = _routeAt;
         while (k < _c.Route.Count - 1 && new Vector2(_c.Route[k].X - pos.X, _c.Route[k].Z - pos.Z).Length() < 10) k++;
         var to = _c.Route[k] - pos;
+        // Off the trail through the next test bog, then back onto it.
+        if (_viaAt < Via.Count)
+        {
+            var v = Via[_viaAt] - pos;
+            if (new Vector2(v.X, v.Z).Length() < 4) _viaAt++;
+            else to = v;
+        }
         var f = _body.GlobalBasis.Z * -1;
         double ang = Math.Atan2(f.X * to.Z - f.Z * to.X, f.X * to.X + f.Z * to.Z);
         double steer = Math.Clamp(ang * 1.6, -1, 1);
@@ -576,6 +597,16 @@ public partial class Drive : Node3D
         if (ticks > 0) _simMs = _simMs * 0.9 + _clock.Elapsed.TotalMilliseconds / ticks * 0.1;
         foreach (var c in _controls) c.Sync(_t);
         Draw(_acc / DT, delta);
+        _patch.Follow(_body.GlobalPosition, delta);
+        // Dust off her tyres, by the ground each is on (drawing only).
+        var vel = W(_t.vel);
+        for (int i = 0; i < _holders.Count; i++)
+        {
+            var w = _t.wheels[i];
+            if (!w.contact) continue;
+            var at = _holders[i].GlobalPosition - _body.GlobalBasis.Y * (float)_kit.R;
+            _patch.Wheel(at, vel, (float)Math.Abs(w.omega * _kit.R - _t.speed), (float)delta);
+        }
         // Her sound, from the model as it now stands and your ears where they now are (her gear lever's clunk from
         // the model's `gear` event: softer into neutral, as the web game's).
         double clunk = 0;
@@ -603,7 +634,16 @@ public partial class Drive : Node3D
             _holders[i].Rotation = new Vector3(0, (float)(-w.steer + (left ? Math.PI : 0)), 0);
             _tyres[i].Rotation = new Vector3((float)(left ? _spin[i] : -_spin[i]), 0, 0);
         }
-        if (_seated && Chase)
+        if (_seated && Chase && Side)
+        {
+            // Above and behind her right side, looking down past her at the ground her wheels leave.
+            var fw = -_body.GlobalBasis.Z;
+            float yaw = MathF.Atan2(-fw.X, -fw.Z);
+            var b = new Basis(Vector3.Up, yaw + 0.22f) * new Basis(Vector3.Right, -0.5f);
+            var at = _body.GlobalPosition + new Basis(Vector3.Up, yaw) * new Vector3(3.4f, 7.0f, 10.0f);
+            _p.SitAt(new Transform3D(b, at));
+        }
+        else if (_seated && Chase)
         {
             // Behind and above her, looking at her: turned with her heading only.
             var fw = -_body.GlobalBasis.Z;
@@ -619,13 +659,20 @@ public partial class Drive : Node3D
         }
     }
 
+    string SoilLine()
+    {
+        string wheels = $" · sunk {_t.wheels[0].sink * 100:0}/{_t.wheels[1].sink * 100:0}/{_t.wheels[2].sink * 100:0}/{_t.wheels[3].sink * 100:0} cm";
+        if (_sim.dig is not SoilMap s) return $" · dig map{wheels}";
+        return $" · soil: {s.Moved:0.00} m³ moved, {s.Flung:0.00} flung, {s.Size} tiles, picture {_patch.UploadMs:0.0} ms{wheels}";
+    }
+
     void Readout()
     {
         var e = _t.engine;
         string engine = e.running ? $"running {e.rpm:0} rpm" : e.cranking ? $"cranking {e.rpm:0} rpm" : "stopped";
         string gear = _t.gear < 0 ? "R" : _t.gear == 0 ? "N" : _t.gear.ToString();
         string text = $"Ranger: engine {engine} · gear {gear} {(_t.range == 0 ? "low" : "high")}{(_t.fourWD ? " 4WD" : "")}{(_t.diffLock ? " lock" : "")} · {Math.Abs(_t.speed) * 3.6:0} km/h"
-            + $"{(_t.handbrake ? " · handbrake" : "")}{(_t.master ? "" : " · master off")}{(_t.stop ? " · stop pulled" : "")}\nmodel {_simMs:0.00} ms a tick · sound {_audio.MsPerSecond / 10:0.0} % of a core";
+            + $"{(_t.handbrake ? " · handbrake" : "")}{(_t.master ? "" : " · master off")}{(_t.stop ? " · stop pulled" : "")}\nmodel {_simMs:0.00} ms a tick · sound {_audio.MsPerSecond / 10:0.0} % of a core" + SoilLine();
         if (!_seated) text += NearDoor() ? (_p.Xr ? " · Y: get in" : " · F: get in") : "";
         else if (_p.Xr) text += "\nhands on her controls: grip takes the wheel, stick, levers · trigger presses a switch\ntriggers pedals · right stick steers · A handbrake · X out";
         else

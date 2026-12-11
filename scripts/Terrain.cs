@@ -23,6 +23,9 @@ public partial class Terrain : Node3D
     Mesh[,] _cache;
     int[] _level;
 
+    /// <summary>The tiling picture of stones and tufts (the deforming patch wears it too).</summary>
+    public Texture2D Detail { get; private set; }
+
     public static Color Grass = new(0.30f, 0.33f, 0.19f);
     public static Color Track = new(0.47f, 0.40f, 0.30f);
     public static Color Rock = new(0.46f, 0.44f, 0.41f);
@@ -34,7 +37,8 @@ public partial class Terrain : Node3D
         _tile = s.I("terrainTile", 128);
         _tiles = (int)(c.NearSize / _tile);
         _mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/ground.gdshader") };
-        _mat.SetShaderParameter("detail", DetailTexture());
+        Detail = DetailTexture();
+        _mat.SetShaderParameter("detail", Detail);
 
         _inst = new MeshInstance3D[_tiles * _tiles];
         _cache = new Mesh[_tiles * _tiles, Steps.Length];
@@ -136,6 +140,15 @@ public partial class Terrain : Node3D
         float hz = _c.NearAt(c, r + step) - _c.NearAt(c, r - step);
         return new Vector3(-hx, 2 * step * _c.NearStep, -hz).Normalized();
     }
+
+    /// <summary>
+    /// Where the finely drawn ground round the truck lies (scripts/DeformPatch.cs): the ground's own
+    /// points strictly inside this square (x0, z0, x1, z1, world m) are dropped out of sight under it.
+    /// </summary>
+    public void SetHole(float x0, float z0, float x1, float z1) => _mat.SetShaderParameter("hole", new Vector4(x0, z0, x1, z1));
+
+    /// <summary>The ground's colour at a point of its 1 m grid (linear), as its vertices carry it.</summary>
+    public Color ColourAt(int c, int r) => NearColour(c, r, NearNormal(c, r, 1));
 
     Color NearColour(int c, int r, Vector3 n)
     {
