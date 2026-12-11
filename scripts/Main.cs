@@ -26,9 +26,12 @@ public partial class Main : Node3D
     Bench _bench;
     Drive _drive;
     string _shot;
+    /// <summary>--bayview=x,y,z,yawDeg,pitchDeg: the desktop's eye on foot in her own frame (for pictures of her engine bay); --open=bonnetLeft,fuelCap,...: what is opened on her at the start.</summary>
+    float[] _bayView;
+    string[] _open;
     /// <summary>--view=x,y,z,yawDeg,pitchDeg: a desktop camera put there for a picture (y is above the ground).</summary>
     float[] _view;
-    bool _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side;
+    bool _footcheck, _toolcheck, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -45,11 +48,16 @@ public partial class Main : Node3D
             if (a == "--autodrive") _autodrive = true;
             if (a == "--handcheck") _handcheck = true;
             if (a == "--deskcheck") _deskcheck = true;
+            if (a == "--footcheck") _footcheck = true;
+            if (a == "--toolcheck") _toolcheck = true;
+            if (a.StartsWith("--fault=")) Drive.StartCondition = a.Substring(8);
             if (a.StartsWith("--seatlook=")) _seatLook = Array.ConvertAll(a.Substring(11).Split(','), float.Parse);
             if (a == "--chase") _chase = true;
             if (a == "--chase=side") { _chase = true; _side = true; }
             if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a.Substring(10), System.Globalization.CultureInfo.InvariantCulture);
             if (a.StartsWith("--view=")) _view = Array.ConvertAll(a.Substring(7).Split(','), float.Parse);
+            if (a.StartsWith("--bayview=")) _bayView = Array.ConvertAll(a.Substring(10).Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
+            if (a.StartsWith("--open=")) _open = a.Substring(7).Split(',');
         }
 
         bool xr = StartXr();
@@ -88,10 +96,14 @@ public partial class Main : Node3D
         _drive.Auto = _autodrive;
         _drive.HandCheck = _handcheck;
         _drive.DeskCheck = _deskcheck;
+        _drive.FootCheck = _footcheck;
+        _drive.ToolCheck = _toolcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
         _drive.Side = _side;
         _drive.Via = bogs;
+        _drive.BayView = _bayView;
+        if (_open != null) _drive.OpenAtStart(_open);
         _bench = new Bench { Name = "Bench" };
         AddChild(_bench);
         _bench.Setup(_player, _hud, _c, _s);
@@ -166,6 +178,7 @@ public partial class Main : Node3D
         // (Her wheels come in her model on their own, for the driven truck: hung at rest for these.)
         Drive.RestWheels(src, Sim.Data.Pack("ranger").spec);
         ControlData.PlaceAtRest(src, Drive.ControlsData());
+        EngineBay.PlaceAtRest(src, Drive.ControlsPath);
         var merged = TruckMerge.Merge(src);
         src.Free();
         // Her model's origin is her body as the web game posed her; stand her lowest point (the

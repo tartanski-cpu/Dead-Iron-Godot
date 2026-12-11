@@ -1,6 +1,7 @@
 {
   "_about": "Tuning for the stage 1 test scene. Every number here can be changed without touching code. Distances in metres.",
   "place": "res://data/rubicon",
+  "startFault": "none",
   "truckModel": "res://data/ranger.glb",
   "trucks": 7,
   "_trucks": "How many copies of the merged Ranger stand along the trail (the web game has seven or more on an estate).",

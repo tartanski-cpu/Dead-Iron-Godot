@@ -27,6 +27,8 @@ public sealed class SlotDef { public string id; public string family; public Lis
 
 public sealed class VehicleSpec
 {
+    /// <summary>Her cab tips forward to open the engine (the Drover's): she has no bonnet panels.</summary>
+    public System.Text.Json.JsonElement? cabTilt;
     public string id, name;
     public double mass, drag;
     public double[] com;
@@ -103,7 +105,8 @@ public sealed class EngineSpec
 public sealed class Flat { public double health; public double[] charge; }
 public sealed class Electrics { public double[] restVolts; public double @internal, internalPower, dropOutVolts, clickPeriod, crankDrain, chargeRate, chargeRpm, chargeVolts; public Flat flat; }
 public sealed class AirSpec { public double missBase, missLoad, spell; }
-public sealed class FuelWater { public double reach, drowned, missBase, missLoad, drain, drainFuel, drainAir; }
+public sealed class FuelWater { public double reach, drowned, missBase, missLoad, drain, drainFuel, drainAir; public double[] dealt; }
+public sealed class StopWork { public double dry, oiled; }
 public sealed class Burn { public double bsfc, idleBurn, density; }
 public sealed class FuelSystem
 {
@@ -111,6 +114,7 @@ public sealed class FuelSystem
     public double? density;
     public AirSpec air;
     public FuelWater water;
+    public StopWork stopWork;
     public Burn petrol;
 }
 public sealed class CoolDesign { public double ambient, temp, refKw; }

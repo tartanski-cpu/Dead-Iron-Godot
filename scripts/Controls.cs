@@ -31,6 +31,8 @@ public abstract class Control
     public readonly Node3D Moving;
     protected readonly Transform3D Rest;
     public bool Held, Hovered;
+    /// <summary>Can a hand work it now (not one behind a shut bonnet panel: the web game's `enabled`).</summary>
+    public bool Enabled = true;
     public virtual bool MultiGrab => false;
     /// <summary>Where its value goes (the drive's intents).</summary>
     public Action<string, double> Emit = (_, _) => { };
@@ -109,6 +111,8 @@ public abstract class Control
     public virtual void Nudge(float dx, float dy) { }
     public virtual void PressStart() { }
     public virtual void PressEnd() { }
+    /// <summary>Desktop: worked by itself each frame while the mouse's hand is on it (the web game's keyWork: a lever pumped, the dipstick held up).</summary>
+    public virtual void DeskWork(double dt) { }
 
     public static Control Make(ControlData d, Node3D body, MeshInstance3D mesh) => d.type switch
     {
@@ -118,6 +122,11 @@ public abstract class Control
         "Toggle" => new Toggle(d, body, mesh),
         "Button" => new PushButton(d, body, mesh),
         "PullKnob" => new PullKnob(d, body, mesh),
+        "HingedPanel" => new HingedPanel(d, body, mesh),
+        "Cap" => new Cap(d, body, mesh),
+        "HandLever" => new HandLever(d, body, mesh),
+        "Dipstick" => new Dipstick(d, body, mesh),
+        "Tap" => new Tap(d, body, mesh),
         _ => null,
     };
 }
@@ -138,13 +147,18 @@ public sealed class ControlData
     public string mode;
     public int? home;
     public List<(double angle, double value)> notches = new();
+    // (What is worked outside her, on foot: the bonnet's panels, caps, levers, dipstick, tap. scripts/EngineBay.cs.)
+    public Vector3? handle, aside;
+    public List<Vector3> otherHandles = new();
+    public double openAngle, max, pull, deskRate;
     public Dictionary<int, (double plane, double depth)> slots = new();
 
-    public static List<ControlData> Load(string path)
+    public static List<ControlData> Load(string path, string list_ = "controls")
     {
         var list = new List<ControlData>();
         var root = Json.ParseString(Godot.FileAccess.GetFileAsString(path)).AsGodotDictionary();
-        foreach (var v in root["controls"].AsGodotArray())
+        if (!root.ContainsKey(list_)) return list;
+        foreach (var v in root[list_].AsGodotArray())
         {
             var c = v.AsGodotDictionary();
             double N(string k) => c.ContainsKey(k) && c[k].VariantType != Variant.Type.Nil ? c[k].AsDouble() : 0;
@@ -164,6 +178,12 @@ public sealed class ControlData
                 mode = c.ContainsKey("mode") && c["mode"].VariantType != Variant.Type.Nil ? c["mode"].AsString() : null,
                 home = c.ContainsKey("home") && c["home"].VariantType != Variant.Type.Nil ? (int)c["home"].AsDouble() : null,
             };
+            bool Has(string k) => c.ContainsKey(k) && c[k].VariantType != Variant.Type.Nil;
+            if (Has("handle")) d.handle = V(c["handle"].AsGodotArray());
+            if (Has("aside")) d.aside = V(c["aside"].AsGodotArray());
+            if (Has("otherHandles")) foreach (var h in c["otherHandles"].AsGodotArray()) d.otherHandles.Add(V(h.AsGodotArray()));
+            d.openAngle = N("openAngle"); d.max = N("max"); d.pull = N("pull"); d.deskRate = N("deskRate");
+            if (Has("length")) d.length = N("length");
             if (c.ContainsKey("notches") && c["notches"].VariantType != Variant.Type.Nil)
                 foreach (var n in c["notches"].AsGodotArray()) { var nd = n.AsGodotDictionary(); d.notches.Add((nd["angle"].AsDouble(), nd["value"].AsDouble())); }
             if (c.ContainsKey("slots") && c["slots"].VariantType != Variant.Type.Nil)

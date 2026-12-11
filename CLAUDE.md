@@ -2,7 +2,7 @@
 
 Dead Iron in Godot 4 (C#), for a standalone Meta Quest 3 and PC. The port of the browser game
 in `tartanski-cpu/Dead-Iron` (its `docs/GODOT_PORT.md` is the plan). Read `docs/STAGE1.md`
-`docs/STAGE2.md` and `docs/DEFORM.md` (the ground that gives: `sim/Soil.cs`, `data/deform.json`) for where it stands.
+`docs/STAGE2.md`, `docs/DEFORM.md` (the ground that gives: `sim/Soil.cs`, `data/deform.json`) and `docs/ENGINES.md` (stage 5, find and fix: her engine bay worked by hand) for where it stands.
 
 - **The owner is a naval architect and doesn't write code.** Engineering terms are welcome;
   explain everything else in plain words. He tests in the headset and on desktop.

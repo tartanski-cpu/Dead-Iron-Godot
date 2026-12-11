@@ -76,6 +76,25 @@ public partial class Drive : Node3D
     Control _deskWas;
     Label _reticle;
     public double Time => _sim?.time ?? 0;
+    /// <summary>The condition she is found in (--fault=stop|fuel|water|batteries|abandoned; the model's Faults.cs): healthy unless asked.</summary>
+    public static string StartCondition;
+    /// <summary>
+    /// What is wrong with her at the start (data/stage1.json `startFault`): "none" (sound), one of the
+    /// web game's conditions (batteries, fuel, stop, water, abandoned), or "random": one of the three the
+    /// web game deals a new game (flat batteries, the fuel run dry, the stop lever seized).
+    /// </summary>
+    static string StartFault(string f) => f == "random" ? new[] { "batteries", "fuel", "stop" }[(int)(GD.Randi() % 3)] : f == "none" ? "healthy" : f;
+    /// <summary>Desktop on foot, for pictures: the eye in her own frame (x, y, z m from her centre of mass, yaw and pitch in degrees).</summary>
+    public float[] BayView;
+    /// <summary>Things on her opened (or worked) at the start: each an intent at 1 (--open=...; `name:value` for another value).</summary>
+    public void OpenAtStart(string[] what)
+    {
+        foreach (var w in what)
+        {
+            var kv = w.Split(':');
+            Say(kv[0], kv.Length > 1 ? double.Parse(kv[1], System.Globalization.CultureInfo.InvariantCulture) : 1);
+        }
+    }
 
     /// <summary>The model's numbers and the Ranger's pack, from res://data/sim (once, before anything asks for them).</summary>
     public static void LoadData() => Data.Load("res://data/sim", path => Godot.FileAccess.GetFileAsString(path), new[] { "ranger" });
@@ -102,7 +121,11 @@ public partial class Drive : Node3D
 
     static List<ControlData> _controlData;
     /// <summary>The Ranger's cab controls as exported with her model (data/ranger.controls.json).</summary>
-    public static List<ControlData> ControlsData() => _controlData ??= ControlData.Load("res://data/ranger.controls.json");
+    public const string ControlsPath = "res://data/ranger.controls.json";
+    public static List<ControlData> ControlsData() => _controlData ??= ControlData.Load(ControlsPath);
+    /// <summary>Her engine bay worked on foot (stage 5: scripts/EngineBay.cs).</summary>
+    EngineBay _bay;
+    Toolkit _tools;
 
     public void Setup(Chunk c, Player p, Hud hud, PackedScene model, IReadOnlyList<Transform3D> parked, Settings s, Terrain terrain, System.Text.Json.JsonElement deform)
     {
@@ -119,7 +142,7 @@ public partial class Drive : Node3D
         _patch = new DeformPatch { Name = "Soil" };
         AddChild(_patch);
         _patch.Setup(dig, ground, terrain, c, deform.GetProperty("patch"), terrain.Detail);
-        _t = _sim.Add(ID, c.Start.X, c.Start.Z, c.StartYaw, "healthy", "ranger");
+        _t = _sim.Add(ID, c.Start.X, c.Start.Z, c.StartYaw, StartCondition ?? StartFault(_s.S("startFault", "none")), "ranger");
         _T = Data.SpecOf(_t);
         _kit = Kit.Of(_T);
         // The trucks standing along the trail are solid to her: three posts along each.
@@ -162,7 +185,7 @@ public partial class Drive : Node3D
         var src = model.Instantiate<Node3D>();
         _body = new Node3D { Name = "Ranger" };
         AddChild(_body);
-        var body = TruckMerge.Merge(src, n => WheelIndex(n) < 0 && !n.Name.ToString().StartsWith("ctl"));
+        var body = TruckMerge.Merge(src, n => WheelIndex(n) < 0 && !n.Name.ToString().StartsWith("ctl") && !n.Name.ToString().StartsWith("liv"));
         body.Name = "Body";
         _body.AddChild(body);
         // One wheel's shape (all four are alike), drawn at each corner.
@@ -201,6 +224,13 @@ public partial class Drive : Node3D
         src.Free();
         _hands = new CabHands(_controls, this, _s);
         _hands.Pulse = (h, i, sec) => { if (h >= 0 && _p.Xr) (h == 0 ? _p.Left : _p.Right).TriggerHapticPulse("haptic", 0, i, sec, 0); };
+        _bay = new EngineBay(model, _body, ControlsPath, this, _s, FromControl);
+        _bay.Hands.Pulse = _hands.Pulse;
+        // The tools and supplies on a mat on the ground at her left, by her nose.
+        var matAt = W(Vehicle.DesignToWorld(_t, new[] { -1.75, 0, -2.2 }));
+        matAt.Y = _c.HeightAt(matAt.X, matAt.Z);
+        var fwd = W(Vehicle.DesignToWorld(_t, new[] { 0.0, 0, -1 })) - W(Vehicle.DesignToWorld(_t, new[] { 0.0, 0, 0 }));
+        _tools = new Toolkit(_sim, _bay, ME, this, matAt, MathF.Atan2(-fwd.X, -fwd.Z), (c, v, r) => SayRef(c, v, r));
         if (!_p.Xr)
         {
             // A small ring in the middle of the screen, in the seat: what it is on lights up.
@@ -230,6 +260,12 @@ public partial class Drive : Node3D
         if (control != "steer" && control != "throttle" && control != "brake") GD.Print($"[drive] {control} {value:0.##}");
     }
 
+    void SayRef(string control, double value, string @ref)
+    {
+        _due.Add(new Intent { playerId = ME, targetId = ID, control = control, value = value, @ref = @ref });
+        if (control != "pour") GD.Print($"[drive] {control} {value:0.##} {@ref}");
+    }
+
     Vector3 W(double[] p) => new((float)p[0], (float)p[1], (float)p[2]);
 
     /// <summary>Where her driver's door is (world), to get in by.</summary>
@@ -246,6 +282,8 @@ public partial class Drive : Node3D
     {
         if (_seated) return;
         _seated = true;
+        _bay.Hands.ReleaseAll();
+        _tools.LetGoAll();
         Say("board", 1);
     }
 
@@ -264,6 +302,7 @@ public partial class Drive : Node3D
     /// <summary>Desktop, in the seat: the mouse on her controls (before the look and the walk see it).</summary>
     public override void _Input(InputEvent e)
     {
+        if (!_p.Xr && !_seated && Input.MouseMode == Input.MouseModeEnum.Captured) { FootInput(e); return; }
         if (_p.Xr || !_seated || Chase || Input.MouseMode != Input.MouseModeEnum.Captured) return;
         if (e is InputEventMouseMotion mm && _hands.DeskHeld != null && !Input.IsMouseButtonPressed(MouseButton.Right))
         {
@@ -279,6 +318,24 @@ public partial class Drive : Node3D
         {
             _hands.DeskLetGo();
             _p.MouseOnControl = false;
+        }
+    }
+
+    /// <summary>Desktop, on foot: a click on what is under the ring in her engine bay (a panel, a cap, the tap pressed; a hand put on a lever or the dipstick, which then works by itself until another click or Q).</summary>
+    void FootInput(InputEvent e)
+    {
+        var h = _bay.Hands;
+        if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
+        {
+            // (A thing in hand is used where you look; else the hand goes on what the ring is on.)
+            if (_tools.DeskButton(mb.Pressed)) { GetViewport().SetInputAsHandled(); return; }
+            if (mb.Pressed) { if (h.DeskDown()) GetViewport().SetInputAsHandled(); }
+            else h.DeskUp();
+        }
+        else if (e is InputEventKey k && k.Pressed && !k.Echo)
+        {
+            if (_tools.DeskKey(k.Keycode)) { GetViewport().SetInputAsHandled(); return; }
+            if (k.Keycode == Key.Q) h.DeskLetGo();
         }
     }
 
@@ -320,12 +377,13 @@ public partial class Drive : Node3D
         if (Auto) { AutoDrive(); return; }
         if (HandCheck) { RunHandCheck(); return; }
         if (DeskCheck) RunDeskCheck();
+        if (FootCheck) { RunFootCheck(); FootAim(dt); return; }
+        if (ToolCheck) { RunToolCheck(dt); FootAim(dt); return; }
         if (_p.Xr)
         {
             // Y or X: in by her door, out from the seat.
             bool inOut = Pressed(_p.Left, "by_button") | Pressed(_p.Left, "ax_button");
             if (inOut) { if (_seated) Leave(); else if (NearDoor()) Board(); }
-            if (!_seated) { _was.Clear(); return; }
             var frames = new CabHands.Frame[2];
             for (int h = 0; h < 2; h++)
             {
@@ -340,6 +398,16 @@ public partial class Drive : Node3D
                     Trigger = aim.GetFloat("trigger"),
                     TriggerDown = aim.GetFloat("trigger") > 0.6f,
                 };
+            }
+            // On foot: her engine bay's hands (the stick walks, as before).
+            if (!_seated)
+            {
+                // A hand with a tool or a can in it is the toolkit's; the other works her engine bay.
+                var mine = _tools.UpdateXR(frames, HandBases(), _t, dt);
+                for (int h = 0; h < 2; h++) if (mine[h]) frames[h] = new CabHands.Frame { Tracked = false };
+                _bay.Hands.UpdateXR(frames);
+                _was.Clear();
+                return;
             }
             // The pointer is for a truck standing or crawling: under way the triggers are only pedals.
             _hands.RayOn = Math.Abs(_t.speed) < _s.F("raySeatSpeed", 1.5f);
@@ -375,7 +443,7 @@ public partial class Drive : Node3D
         }
         else
         {
-            if (!_seated) return;
+            if (!_seated) { FootAim(dt); return; }
             throttle = Input.IsKeyPressed(Key.W) ? 1 : 0;
             brake = Input.IsKeyPressed(Key.S) ? 1 : 0;
             starter = Input.IsKeyPressed(Key.E);
@@ -397,6 +465,26 @@ public partial class Drive : Node3D
     }
 
     bool _snapReady = true;
+
+    /// <summary>The headset's hands' turns (their grips), for a thing held in them.</summary>
+    Basis[] HandBases() => _p.Xr && _p.LeftGrip != null ? new[] { _p.LeftGrip.GlobalBasis, _p.RightGrip.GlobalBasis } : new[] { Basis.Identity, Basis.Identity };
+
+    /// <summary>Desktop, on foot: what in her engine bay the middle of the screen is on, the ring that shows it, and a lever worked by the hand on it.</summary>
+    void FootAim(double dt)
+    {
+        bool on = Input.MouseMode == Input.MouseModeEnum.Captured;
+        var h = _bay.Hands;
+        // (With a thing in hand, the ring follows its place on her, not her controls.)
+        if (on && !_tools.Holding) h.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z);
+        else h.UpdateDesk(Vector3.Zero, Vector3.Up * 1e-3f);
+        h.DeskTick(dt);
+        _tools.UpdateDesk(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis, _t, dt);
+        if (_reticle != null)
+        {
+            _reticle.Visible = on;
+            _reticle.Modulate = (h.DeskHeld ?? h.DeskHover) != null ? new Color(0.6f, 1f, 0.6f) : Colors.White;
+        }
+    }
 
     /// <summary>Desktop, in the seat: what the middle of the screen is on, and the ring that shows it.</summary>
     void DeskAim()
@@ -580,7 +668,7 @@ public partial class Drive : Node3D
     {
         if (_sim == null) return;
         Controls(delta);
-        if (!_seated && _reticle != null) _reticle.Visible = false;
+        if (!_seated && _reticle != null && (_p.Xr || Input.MouseMode != Input.MouseModeEnum.Captured)) _reticle.Visible = false;
         _acc += Math.Min(delta, 0.1);
         _clock.Restart();
         int ticks = 0;
@@ -595,6 +683,14 @@ public partial class Drive : Node3D
         }
         if (ticks > 0) _simMs = _simMs * 0.9 + _clock.Elapsed.TotalMilliseconds / ticks * 0.1;
         foreach (var c in _controls) c.Sync(_t);
+        _bay.Sync(_t, delta);
+        _tools.Draw(_t, _p.Eye, _p.Xr, HandBases(), new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
+        if (BayView != null && !_seated && !_p.Xr)
+        {
+            var at = _body.GlobalTransform * new Vector3(BayView[0], BayView[1], BayView[2]);
+            var fw = -_body.GlobalBasis.Z;
+            _p.Look(new Vector3(at.X, at.Y - _c.HeightAt(at.X, at.Z), at.Z), MathF.Atan2(-fw.X, -fw.Z) + Mathf.DegToRad(BayView[3]), Mathf.DegToRad(BayView[4]));
+        }
         Draw(_acc / DT, delta);
         _patch.Follow(_body.GlobalPosition, delta);
         // Dust off her tyres, by the ground each is on (drawing only).
@@ -672,7 +768,13 @@ public partial class Drive : Node3D
         string gear = _t.gear < 0 ? "R" : _t.gear == 0 ? "N" : _t.gear.ToString();
         string text = $"Ranger: engine {engine} · gear {gear} {(_t.range == 0 ? "low" : "high")}{(_t.fourWD ? " 4WD" : "")}{(_t.diffLock ? " lock" : "")} · {Math.Abs(_t.speed) * 3.6:0} km/h"
             + $"{(_t.handbrake ? " · handbrake" : "")}{(_t.master ? "" : " · master off")}{(_t.stop ? " · stop pulled" : "")}\nmodel {_simMs:0.00} ms a tick · sound {_audio.MsPerSecond / 10:0.0} % of a core" + SoilLine();
-        if (!_seated) text += NearDoor() ? (_p.Xr ? " · Y: get in" : " · F: get in") : "";
+        if (!_seated)
+        {
+            text += NearDoor() ? (_p.Xr ? " · Y: get in" : " · F: get in") : "";
+            var c = _p.Xr ? (_bay.Hands.OnControl(0) ?? _bay.Hands.OnControl(1)) : (_bay.Hands.DeskHeld ?? _bay.Hands.DeskHover);
+            if (c != null) text += _p.Xr ? $"\n{c.Label}" : _bay.Hands.DeskHeld != null ? $"\n{c.Label}: working it · click or Q: let go" : $"\n{c.Label}: click";
+            text += _tools.Line(_p.Xr);
+        }
         else if (_p.Xr) text += "\nhands on her controls: grip takes the wheel, stick, levers · trigger presses a switch\ntriggers pedals · right stick steers · A handbrake · X out";
         else
         {

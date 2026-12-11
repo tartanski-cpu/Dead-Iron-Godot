@@ -19,7 +19,25 @@ public sealed class SimConfig
     public CatalogueConfig catalogue;
     public TyresConfig tyres;
     public SceneryConfig scenery;
+    public AudioConfig audio;
+    public ToolsConfig tools;
 }
+
+/// <summary>Tools and supplies (the web game's CONFIG.tools: cans' litres and pour rates, reaches).</summary>
+public sealed class ToolsConfig
+{
+    public Cans cans;
+    public double reach, fitReach, pourReach, pourTilt, sprayReach, boosterSlipSpeed;
+    public SpannerReach spanner;
+}
+public sealed class Cans { public double jerry, water, engineOil, radiator, sump; public CanPour pour; }
+public sealed class CanPour { public double jerry, water, engineOil; }
+public sealed class SpannerReach { public double reach, turnDeg; }
+
+/// <summary>The sounds' thresholds the model itself reads (a primer stroke's worth, a seized lever's creak).</summary>
+public sealed class AudioConfig { public AudioLayers layers; }
+public sealed class AudioLayers { public FuelSounds fuel; }
+public sealed class FuelSounds { public double stroke, creak; }
 
 public sealed class Tick { public double rate, sleepAfter; public int substeps; }
 public sealed class Surface { public double grip, side, angle, slide; }

@@ -38,6 +38,44 @@ public static class Systems
         return s;
     }
 
+    /// <summary>
+    /// A stroke of the lift pump's hand primer (`amount`: of a full stroke). With the bleed screw
+    /// open, fuel is pushed up through the filter and the air goes out of the screw; shut, the air
+    /// has nowhere to go and the primer goes hard after a few strokes. Tank empty: nothing.
+    /// </summary>
+    public static void PrimerStroke(VehicleSpec T, SystemsState s, double amount)
+    {
+        var F = T.fuelSystem;
+        double moved = Math.Min(s.tank, F.stroke * clamp(amount, 0, 1));
+        if (s.bleedOpen) s.bleedStrokes++;
+        if (moved <= 0)
+        {
+            if (s.bleedOpen) s.bleedFlow = 0;
+            return;
+        }
+        if (s.bleedOpen)
+        {
+            s.primed = Math.Min(1, s.primed + moved / F.line);
+            s.tank -= moved;
+            s.bleedFlow = s.primed;
+        }
+        else if (s.primed < F.shutLimit)
+        {
+            double gain = Math.Min(F.shutLimit - s.primed, moved / F.line * 0.3);
+            s.primed += gain;
+            s.tank -= gain * F.line;
+        }
+    }
+
+    /// <summary>Working the seized stop lever by hand (`amount`: of a full push or pull). It only gives with penetrating oil on it.</summary>
+    public static void WorkStopLever(VehicleSpec T, SystemsState s, double amount)
+    {
+        if (!s.stopSeized) return;
+        var F = T.fuelSystem;
+        s.stopFree = Math.Min(1, s.stopFree + Math.Abs(amount) * (s.stopOiled ? F.stopWork.oiled : F.stopWork.dry));
+        if (s.stopFree >= 1) s.stopSeized = false;
+    }
+
     static double Supply(SystemsState s) => s.boost ? 1 : clamp(s.charge, 0.01, 1);
 
     public static double RestVolts(VehicleSpec T, SystemsState s)
