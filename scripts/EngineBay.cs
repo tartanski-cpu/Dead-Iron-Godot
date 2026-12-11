@@ -59,7 +59,7 @@ public sealed class HingedPanel : Control
 
     public override void Sync(TruckState t)
     {
-        bool want = Id switch { "bonnetLeft" => t.bonnet[0], "bonnetRight" => t.bonnet[1], _ => t.parts.Get(Id) };
+        bool want = Id switch { "bonnetLeft" => t.bonnet[0], "bonnetRight" => t.bonnet[1], "bonnetLid" => t.bonnet[0], "gate" => t.gate, _ => t.parts.Get(Id) };
         if (!Awaiting(want == _open)) _open = want;
         // It swings over about half a second (a heavy sheet on a stiff hinge).
         ulong now = Time.GetTicksMsec();

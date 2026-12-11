@@ -1,0 +1,1282 @@
+{
+ "note": "The cab controls worked by hand: tools/export/truck.cjs, read by scripts/Controls.cs. root: the control's place in her frame (centre of mass), column-major; moving: its moving part's rest place in the control.",
+ "controls": [
+  {
+   "id": "wheel",
+   "mesh": "ctl0",
+   "type": "Wheel",
+   "channel": "steer",
+   "label": "Steering wheel",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.00256,
+    0.682533,
+    -0.73085,
+    0,
+    -0.002694,
+    0.730845,
+    0.682538,
+    0,
+    -0.42447,
+    0.50841,
+    0.040644,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "grip": [
+    0.14142,
+    0.14142,
+    0.022
+   ],
+   "radius": 0.2,
+   "maxAngle": 10.995574287564276
+  },
+  {
+   "id": "gear",
+   "mesh": "ctl1",
+   "type": "GearStick",
+   "channel": "gear",
+   "label": "Gear stick (H: R | 1 2 | 3 4 | 5)",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    -0.082727,
+    0.039694,
+    0.000429,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "grip": [
+    0,
+    0.32,
+    0
+   ],
+   "length": 0.32,
+   "planeAngle": 0.16,
+   "depthAngle": 0.19,
+   "slots": {
+    "0": {
+     "plane": 0,
+     "depth": 0
+    },
+    "1": {
+     "plane": 0,
+     "depth": 1
+    },
+    "2": {
+     "plane": 0,
+     "depth": -1
+    },
+    "3": {
+     "plane": 1,
+     "depth": 1
+    },
+    "4": {
+     "plane": 1,
+     "depth": -1
+    },
+    "5": {
+     "plane": 2,
+     "depth": 1
+    },
+    "-1": {
+     "plane": -1,
+     "depth": 1
+    }
+   }
+  },
+  {
+   "id": "range",
+   "mesh": "ctl2",
+   "type": "NotchLever",
+   "channel": "range",
+   "label": "Range: forward HIGH, back LOW (in neutral or stopped)",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    0.077276,
+    0.040237,
+    0.120424,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     -0.174108,
+     0,
+     0,
+     0.984727
+    ]
+   },
+   "grip": [
+    0,
+    0.3,
+    0
+   ],
+   "length": 0.3,
+   "notches": [
+    {
+     "angle": -0.35,
+     "value": 1
+    },
+    {
+     "angle": 0.35,
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": "fourWD",
+   "mesh": "ctl3",
+   "type": "NotchLever",
+   "channel": "fourWD",
+   "label": "Front axle: forward rear-wheel drive, back FOUR-WHEEL DRIVE",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    0.177276,
+    0.040608,
+    0.120421,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     -0.174108,
+     0,
+     0,
+     0.984727
+    ]
+   },
+   "grip": [
+    0,
+    0.3,
+    0
+   ],
+   "length": 0.3,
+   "notches": [
+    {
+     "angle": -0.35,
+     "value": 0
+    },
+    {
+     "angle": 0.35,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": "diffLock",
+   "mesh": "ctl4",
+   "type": "NotchLever",
+   "channel": "diffLock",
+   "label": "Differentials, front and rear: forward open, back LOCKED",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    0.277275,
+    0.04098,
+    0.120417,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     -0.174108,
+     0,
+     0,
+     0.984727
+    ]
+   },
+   "grip": [
+    0,
+    0.26,
+    0
+   ],
+   "length": 0.26,
+   "notches": [
+    {
+     "angle": -0.35,
+     "value": 0
+    },
+    {
+     "angle": 0.35,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": "handbrake",
+   "mesh": "ctl5",
+   "type": "NotchLever",
+   "channel": "handbrake",
+   "label": "Handbrake: back ON",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    -0.002715,
+    0.039835,
+    0.360426,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0.247404,
+     0,
+     0,
+     0.968912
+    ]
+   },
+   "grip": [
+    0,
+    0.3,
+    0
+   ],
+   "length": 0.3,
+   "notches": [
+    {
+     "angle": -0.15,
+     "value": 0
+    },
+    {
+     "angle": 0.5,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": "handThrottle",
+   "mesh": "ctl6",
+   "type": "NotchLever",
+   "channel": "handThrottle",
+   "label": "Hand throttle: back for more revs",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    0.216299,
+    0.300889,
+    -0.189468,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     -0.198669,
+     0,
+     0,
+     0.980067
+    ]
+   },
+   "grip": [
+    0,
+    0.12,
+    0
+   ],
+   "length": 0.12,
+   "notches": [
+    {
+     "angle": -0.4,
+     "value": 0
+    },
+    {
+     "angle": -0.2,
+     "value": 0.25
+    },
+    {
+     "angle": 0,
+     "value": 0.5
+    },
+    {
+     "angle": 0.20000000000000007,
+     "value": 0.75
+    },
+    {
+     "angle": 0.4,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": "winch",
+   "mesh": "ctl7",
+   "type": "NotchLever",
+   "channel": "winch",
+   "label": "Winch: back to WIND IN, forward to pay out (hold)",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    0.336298,
+    0.301335,
+    -0.189472,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "grip": [
+    0,
+    0.13,
+    0
+   ],
+   "length": 0.13,
+   "notches": [
+    {
+     "angle": -0.4,
+     "value": -1
+    },
+    {
+     "angle": 0,
+     "value": 0
+    },
+    {
+     "angle": 0.4,
+     "value": 1
+    }
+   ],
+   "home": 1
+  },
+  {
+   "id": "master",
+   "mesh": "ctl8",
+   "type": "Toggle",
+   "channel": "master",
+   "label": "Battery master switch",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.000778,
+    0.217805,
+    0.975992,
+    0,
+    0.003634,
+    -0.975985,
+    0.217807,
+    0,
+    -0.804399,
+    0.485927,
+    -0.270264,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0.0084,
+     0
+    ],
+    "quaternion": [
+     0.223106,
+     0,
+     0,
+     0.974794
+    ]
+   },
+   "grip": null
+  },
+  {
+   "id": "lights",
+   "mesh": "ctl9",
+   "type": "Toggle",
+   "channel": "lights",
+   "label": "Headlamps",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.000778,
+    0.217805,
+    0.975992,
+    0,
+    0.003634,
+    -0.975985,
+    0.217807,
+    0,
+    -0.803963,
+    0.368809,
+    -0.244128,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0.0084,
+     0
+    ],
+    "quaternion": [
+     0.223106,
+     0,
+     0,
+     0.974794
+    ]
+   },
+   "grip": null
+  },
+  {
+   "id": "starter",
+   "mesh": "ctl10",
+   "type": "Button",
+   "channel": "starter",
+   "label": "Starter (hold)",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.000778,
+    0.217805,
+    0.975992,
+    0,
+    0.003634,
+    -0.975985,
+    0.217807,
+    0,
+    0.096031,
+    0.372154,
+    -0.244157,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0.0156,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "grip": null,
+   "mode": "momentary",
+   "size": 0.65
+  },
+  {
+   "id": "stop",
+   "mesh": "ctl11",
+   "type": "PullKnob",
+   "channel": "stop",
+   "label": "Choke: pull out to start her cold, push in once she is warm",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.000778,
+    0.217805,
+    0.975992,
+    0,
+    0.003634,
+    -0.975985,
+    0.217807,
+    0,
+    -0.003968,
+    0.371782,
+    -0.244154,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0.045,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "grip": [
+    0,
+    0.036,
+    0
+   ]
+  }
+ ],
+ "outside": [
+  {
+   "id": "bonnetLid",
+   "mesh": "liv0",
+   "type": "HingedPanel",
+   "channel": "bonnetLid",
+   "label": "Bonnet: lift / shut",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    -0.004069,
+    0.395272,
+    -0.65442,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "handle": [
+    0,
+    -0.04,
+    -1.165
+   ],
+   "otherHandles": [
+    [
+     -0.9,
+     -0.055,
+     -0.785
+    ],
+    [
+     0.9,
+     -0.055,
+     -0.785
+    ]
+   ],
+   "openAngle": 1.1,
+   "aside": null,
+   "length": null,
+   "max": null,
+   "deskRate": null,
+   "pull": null
+  },
+  {
+   "id": "winchBox-hoistIn",
+   "mesh": "liv1",
+   "type": "Button",
+   "channel": "hoistIn",
+   "label": "Winch: wind in (hold; the engine must be running)",
+   "root": [
+    -0.999993,
+    -0.003716,
+    0.000033,
+    0,
+    -0.000034,
+    0.000433,
+    -1,
+    0,
+    0.003716,
+    -0.999993,
+    -0.000433,
+    0,
+    0.588108,
+    -0.200959,
+    -1.975698,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0.0156,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "handle": null,
+   "otherHandles": [],
+   "openAngle": null,
+   "aside": null,
+   "length": null,
+   "max": null,
+   "deskRate": null,
+   "pull": null
+  },
+  {
+   "id": "winchBox-hoistOut",
+   "mesh": "liv2",
+   "type": "Button",
+   "channel": "hoistOut",
+   "label": "Winch: pay out (hold)",
+   "root": [
+    -0.999993,
+    -0.003716,
+    0.000033,
+    0,
+    -0.000034,
+    0.000433,
+    -1,
+    0,
+    0.003716,
+    -0.999993,
+    -0.000433,
+    0,
+    0.508108,
+    -0.201256,
+    -1.975696,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0.0156,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "handle": null,
+   "otherHandles": [],
+   "openAngle": null,
+   "aside": null,
+   "length": null,
+   "max": null,
+   "deskRate": null,
+   "pull": null
+  },
+  {
+   "id": "gate",
+   "mesh": "liv3",
+   "type": "HingedPanel",
+   "channel": "gate",
+   "label": "Tail: open / shut",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    -0.001899,
+    -0.161077,
+    2.47034,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "handle": [
+    0,
+    0.535,
+    0.01
+   ],
+   "otherHandles": [
+    [
+     -0.5,
+     0.62,
+     0
+    ],
+    [
+     0.5,
+     0.62,
+     0
+    ]
+   ],
+   "openAngle": 1.5707963267948966,
+   "aside": null,
+   "length": null,
+   "max": null,
+   "deskRate": null,
+   "pull": null
+  },
+  {
+   "id": "gate",
+   "mesh": "liv4",
+   "type": "HingedPanel",
+   "channel": "gate",
+   "label": "Tail: open / shut",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    -0.00648,
+    1.069036,
+    2.190872,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "handle": [
+    0,
+    -0.57,
+    0.28
+   ],
+   "otherHandles": [
+    [
+     -0.79,
+     -0.57,
+     0.28
+    ],
+    [
+     0.79,
+     -0.57,
+     0.28
+    ]
+   ],
+   "openAngle": -1.3962634015954636,
+   "aside": null,
+   "length": null,
+   "max": null,
+   "deskRate": null,
+   "pull": null
+  },
+  {
+   "id": "locker",
+   "mesh": "liv5",
+   "type": "HingedPanel",
+   "channel": "locker",
+   "label": "Battery locker: open / shut",
+   "root": [
+    -0.000034,
+    0.000433,
+    -1,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    0.838251,
+    -0.217106,
+    0.510286,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "handle": [
+    0.225,
+    0.07,
+    0.02
+   ],
+   "otherHandles": [],
+   "openAngle": 2.2,
+   "aside": null,
+   "length": null,
+   "max": null,
+   "deskRate": null,
+   "pull": null
+  },
+  {
+   "id": "fuelCap",
+   "mesh": "liv6",
+   "type": "Cap",
+   "channel": "fuelCap",
+   "label": "Fuel filler cap: take off / put on",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    -0.933676,
+    0.312598,
+    2.160577,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "handle": null,
+   "otherHandles": [],
+   "openAngle": null,
+   "aside": [
+    0,
+    0.06,
+    0.15
+   ],
+   "length": null,
+   "max": null,
+   "deskRate": null,
+   "pull": null
+  },
+  {
+   "id": "radCap",
+   "mesh": "liv7",
+   "type": "Cap",
+   "channel": "radCap",
+   "label": "Radiator cap: take off / put on",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    -0.003886,
+    0.335777,
+    -1.819446,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "handle": null,
+   "otherHandles": [],
+   "openAngle": null,
+   "aside": [
+    0.14,
+    0.05,
+    0
+   ],
+   "length": null,
+   "max": null,
+   "deskRate": null,
+   "pull": null
+  },
+  {
+   "id": "oilCap",
+   "mesh": "liv8",
+   "type": "Cap",
+   "channel": "oilCap",
+   "label": "Oil filler cap: take off / put on",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    -0.223816,
+    0.321709,
+    -1.239444,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "handle": null,
+   "otherHandles": [],
+   "openAngle": null,
+   "aside": [
+    0,
+    0.05,
+    0.12
+   ],
+   "length": null,
+   "max": null,
+   "deskRate": null,
+   "pull": null
+  },
+  {
+   "id": "primer",
+   "mesh": "liv9",
+   "type": "HandLever",
+   "channel": "prime",
+   "label": "Lift pump priming lever: pump it",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    -0.342535,
+    -0.020856,
+    -0.959588,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "handle": null,
+   "otherHandles": [],
+   "openAngle": null,
+   "aside": null,
+   "length": 0.15,
+   "max": 0.95,
+   "deskRate": 1.1,
+   "pull": null
+  },
+  {
+   "id": "dipstick",
+   "mesh": "liv10",
+   "type": "Dipstick",
+   "channel": "dipstick",
+   "label": "Oil dipstick: draw it out to read it",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    -0.33349,
+    0.239041,
+    -0.639476,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "handle": null,
+   "otherHandles": [],
+   "openAngle": null,
+   "aside": null,
+   "length": null,
+   "max": null,
+   "deskRate": null,
+   "pull": 0.4
+  },
+  {
+   "id": "drainTap",
+   "mesh": "liv11",
+   "type": "Tap",
+   "channel": "drainTap",
+   "label": "Drain tap under the fuel filter bowl: open / shut",
+   "root": [
+    0.999993,
+    0.003716,
+    -0.000033,
+    0,
+    -0.003716,
+    0.999993,
+    0.000433,
+    0,
+    0.000034,
+    -0.000433,
+    1,
+    0,
+    -0.422883,
+    0.076647,
+    -0.499543,
+    1
+   ],
+   "moving": {
+    "position": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0,
+     0.707107,
+     0,
+     0.707107
+    ]
+   },
+   "handle": null,
+   "otherHandles": [],
+   "openAngle": null,
+   "aside": null,
+   "length": null,
+   "max": null,
+   "deskRate": null,
+   "pull": null
+  }
+ ],
+ "places": {
+  "filler": [
+   -0.93,
+   0.3,
+   2.16
+  ],
+  "radiatorCap": [
+   0,
+   0.335,
+   -1.82
+  ],
+  "oilFiller": [
+   -0.22,
+   0.31,
+   -1.24
+  ],
+  "bleedScrew": [
+   -0.42,
+   0.36,
+   -0.5
+  ],
+  "bowl": [
+   -0.42,
+   0.16,
+   -0.5
+  ],
+  "radiatorFoot": [
+   0.3,
+   -0.21,
+   -1.8
+  ],
+  "designToBody": [
+   0,
+   -0.76,
+   0.16
+  ]
+ },
+ "movers": {}
+}

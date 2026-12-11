@@ -145,7 +145,9 @@ public sealed class TyreSpec { public double mu, slipPeak, anglePeak, lowSpeed, 
 public sealed class Chew { public double from, rate; }
 public sealed class Puncture { public double leak, hit, soft, span, give, pull, pullFull, angle, side; public double[] hole, stony, fast; public Chew chew; }
 public sealed class Broken { public double drop, stiffer; }
-public sealed class Coils { public double sag, wearSag, damperGone, leaking, damperWear; public Broken broken; }
+public sealed class Coils { public double sag, wearSag, damperGone, leaking, damperWear; public Broken broken; public CoilsDealt dealt; }
+/// <summary>How bad a sagged spring or a leaking shock absorber is dealt (between the two numbers).</summary>
+public sealed class CoilsDealt { public double[] sagged, leaking; }
 public sealed class Running { public double perishedLeak, drum, drumGrip; public Puncture puncture; public Coils coils; }
 public sealed class Rub { public double[] ends; public double half, sides, length, mid, y; }
 public sealed class AxleEnd { public double inboard, tube; }

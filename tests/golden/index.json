@@ -118,5 +118,35 @@
   "id": "brock-spade-winch",
   "about": "The same with her spade anchor wound down first: it bites and holds her against her own winch.",
   "kind": "brock"
+ },
+ {
+  "id": "engine-start-laird",
+  "about": "The Laird's petrol V8 started cold with her choke out, revved, the choke pushed in: spark, carburettor, choke, governor.",
+  "kind": "laird"
+ },
+ {
+  "id": "engine-choke-laird",
+  "about": "The Laird started with her choke in, cranked again while running, then the choke pulled out as she idles: her mixture against her choke.",
+  "kind": "laird"
+ },
+ {
+  "id": "split-diff-lock-laird",
+  "about": "The Laird on lane C's split strip in four-wheel drive, then her lock put in: front AND rear axles locked.",
+  "kind": "laird"
+ },
+ {
+  "id": "hill-sagged-laird",
+  "about": "The Laird up lane B's climb in low range with her right rear coil spring sagged: her coil springs, the sag and the bump stop.",
+  "kind": "laird"
+ },
+ {
+  "id": "straight-snapped-laird",
+  "about": "The Laird up the hard straight with a coil spring snapped: that corner down and riding hard.",
+  "kind": "laird"
+ },
+ {
+  "id": "straight-damper-laird",
+  "about": "The Laird up the hard straight with a shock absorber leaking: that corner under-damped.",
+  "kind": "laird"
  }
 ]

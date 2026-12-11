@@ -223,6 +223,11 @@ public sealed class Simulation
             case "lights": t.lights = on; break;
             case "starter": t.starter = on; break;
             case "stop": t.stop = on; break;
+            case "gate": // her tail opened or shut (the web's simulation.ts; not if her tailgate is off her)
+                if (t.gone.Contains("tailgate")) break;
+                if (t.gate != on) Emit("lever");
+                t.gate = on;
+                break;
             case "winch": t.winchLever = M.sign(M.round(v)); break;
             case "hoistIn":
             case "hoistOut":
@@ -267,6 +272,10 @@ public sealed class Simulation
                 t.bonnet[side] = on;
                 break;
             }
+            case "bonnetLid": // a one-piece bonnet (the Scout's, the Laird's clamshell): both sides open and shut together
+                if (t.bonnet[0] != on) Emit("lever");
+                t.bonnet[0] = on; t.bonnet[1] = on;
+                break;
             // work on the engine's systems
             case "boost": t.systems.boost = on; break; // a booster pack's leads on, or off
             case "fitBatteries": t.systems.health = 1; t.systems.charge = 1; break; // the charged pair from the workbench

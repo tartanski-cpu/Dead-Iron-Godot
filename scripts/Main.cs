@@ -33,6 +33,8 @@ public partial class Main : Node3D
     string[] _open;
     /// <summary>--view=x,y,z,yawDeg,pitchDeg: a desktop camera put there for a picture (y is above the ground).</summary>
     float[] _view;
+    /// <summary>--camera=behind|orbit|flyby|foot: the desktop view to start in (for pictures).</summary>
+    string _startView;
     /// <summary>--along=m: the trucks start that far along the route from the start (to test a place's far parts without driving there).</summary>
     float _along = -1;
     bool _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
@@ -49,6 +51,7 @@ public partial class Main : Node3D
 
     public override void _Ready()
     {
+        MenuPrefs.ApplyGlobal();
         _s = Settings.Load("res://data/stage1.json");
         // The web game's keys and controller (scripts/Keys.cs, Pad.cs; F1 shows them).
         Keys.Register();
@@ -68,6 +71,7 @@ public partial class Main : Node3D
             if (a == "--showhelp") _showHelp = true;
             if (a.StartsWith("--fault=")) Drive.StartCondition = a.Substring(8);
             if (a.StartsWith("--seatlook=")) _seatLook = Array.ConvertAll(a.Substring(11).Split(','), float.Parse);
+            if (a.StartsWith("--camera=")) _startView = a.Substring(9);
             if (a == "--chase") _chase = true;
             if (a == "--chase=side") { _chase = true; _side = true; }
             if (a == "--chase=wheel") { _chase = true; _wheelView = true; }
@@ -82,7 +86,8 @@ public partial class Main : Node3D
 
         bool xr = StartXr();
         // A whole place of the web game's (data/places/), else the stage 1 square.
-        string map = PlaceId ?? _s.S("map");
+        // (--place= wins, then the start menu's choice, then data/stage1.json "map".)
+        string map = PlaceId ?? GameStart.MapId ?? _s.S("map");
         bool whole = map != null && map != "chunk" && Place.Exists(map);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _c = whole ? Chunk.FromPlace(Place.Load(map)) : Chunk.Load(_s.S("place"));
@@ -127,7 +132,8 @@ public partial class Main : Node3D
         if (!(_hud.Refresh > 0)) _hud.Refresh = 60;
         AddChild(_hud);
         _hud.Setup(_player, GetViewport());
-        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive" : "click: take the mouse · WASD walk · Shift run · C crouch · Space jump · E or click: use · F: get in · F1: all the controls · F3: readout · B: 60 s bench drive";
+        _hud.Visible = _s.B("readout", true);
+        _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive · hold left menu: start menu" : "click: take the mouse · WASD walk · Shift run · C crouch · Space jump · E or click: use · F: get in · F1: all the controls · F3: readout · B: 60 s bench drive · hold Esc: start menu";
         if (!xr)
         {
             var help = new Help { Name = "Help" };
@@ -146,9 +152,11 @@ public partial class Main : Node3D
         _drive.InputCheck = _inputcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
+        _drive.StartView = _startView;
         _drive.Side = _side;
         _drive.WheelView = _wheelView;
         _drive.Via = bogs;
+        AddChild(new MenuReturn { Name = "MenuReturn", Player = _player });
         _drive.BayView = _bayView;
         if (_open != null) _drive.OpenAtStart(_open);
         _bench = new Bench { Name = "Bench" };

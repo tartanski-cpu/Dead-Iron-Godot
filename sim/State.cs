@@ -94,6 +94,8 @@ public sealed class TruckState
     public PartsOpen parts = new();
     /// <summary>The bonnet's two lift-up side panels, open or shut: her left (the fuel side), her right.</summary>
     public bool[] bonnet = new bool[2];
+    /// <summary>Her tail open (the Ranger's tailgate let down, the Scout's tail door, the Laird's drop door and lifting window together).</summary>
+    public bool gate;
     public List<WheelState> wheels = new();
     public WinchState winch;
     /// <summary>Her spade anchor at her tail, wound down or up (sim/Spade.cs). Made on first use.</summary>
