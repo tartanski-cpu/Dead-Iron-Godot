@@ -15,11 +15,18 @@ uniform float forest_from = 1e9;
 uniform float forest_full = 2e9;
 
 varying vec2 world_xz;
+varying vec3 world_p;
+varying vec3 world_n;
 varying float away;
+// 1: the land class drawn per pixel (pass 1, scripts/PlaceTerrain.cs Land; the mesh's colours then hold
+// only the hill's own cover); 0: the old way, the made ground in the mesh's colours and UV.
+uniform float per_pixel = 0.0;
 
 void vertex() {
-	world_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
-	away = length((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD);
+	world_p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_xz = world_p.xz;
+	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	away = length(world_p - CAMERA_POSITION_WORLD);
 }
 
 // The barn's inspection pit's mouth (scripts/Barn.cs): the barn's middle and turn (x, z, cos, sin), the mouth in its frame (x0, z0, x1, z1). Not drawn there: you look down into the pit.
@@ -41,7 +48,13 @@ void fragment() {
 	float near = texture(detail, world_xz * 0.35).r;
 	float wide = texture(detail, world_xz * 0.023).r;
 	vec3 c = COLOR.rgb * (0.55 + 0.6 * near) * (0.75 + 0.5 * wide);
-	c = place_layers(c, world_xz, away, UV, COLOR.a);
+	if (per_pixel > 0.5) {
+		vec3 n;
+		c = place_land(c, world_p, away, normalize(world_n), COLOR.a, n);
+		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	} else {
+		c = place_layers(c, world_xz, away, UV, COLOR.a);
+	}
 	ALBEDO = mix(c, forest_colour, COLOR.a * smoothstep(forest_from, forest_full, away));
 	ROUGHNESS = 0.95;
 }

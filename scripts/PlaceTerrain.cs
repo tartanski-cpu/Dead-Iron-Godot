@@ -62,6 +62,8 @@ public partial class PlaceTerrain : Terrain
     // Footpaths by 64 m square (segments: x0, z0, x1, z1 in the scene's frame).
     readonly Dictionary<(int, int), List<Vector4>> _paths = new();
     const float PathCell = 64, PathHalf = 0.8f;
+    /// <summary>Pass 1 (docs/MAPS.md): the land class drawn per pixel from Land()'s picture.</summary>
+    bool _perPixel;
 
     public int Tiles => _shown.Count;
 
@@ -99,6 +101,8 @@ public partial class PlaceTerrain : Terrain
             _mat.SetShaderParameter("has_layers", 1.0f);
             _mat.SetShaderParameter("tex_shade", s.F("placeTexShade", 0.8f));
         }
+        _perPixel = s.B("groundPerPixel", true);
+        if (_perPixel) Land(s);
         _mat.SetShaderParameter("forest_colour", _forestFar);
         _mat.SetShaderParameter("forest_from", s.F("treeRange", 650) * 0.55f);
         _mat.SetShaderParameter("forest_full", s.F("treeRange", 650) * 0.95f);
@@ -161,25 +165,81 @@ public partial class PlaceTerrain : Terrain
         return Commit(v, nor, col, idx);
     }
 
-    /// <summary>The place's six photo layers (data/places/id/tex: track-0..2, verge-0..2, the web game's
-    /// public/tracks and public/verges pictures) as one texture array; null if it has none.</summary>
+    /// <summary>The place's photo layers as one texture array, null if it has none: 0..5 its six pictures
+    /// (data/places/id/tex: track-0..2, verge-0..2, the web game's public/tracks and public/verges), each
+    /// with its height picture (-h) in alpha, and 6 the shared rock picture (data/textures/rock-face, a
+    /// grey detail of mean 128 multiplying the ground's own rock colour).</summary>
     static Texture2DArray Layers(string id)
     {
         var images = new Godot.Collections.Array<Image>();
-        foreach (var name in new[] { "track-0", "track-1", "track-2", "verge-0", "verge-1", "verge-2" })
+        Image Read(string path)
         {
-            string path = $"res://data/places/{id}/tex/{name}.jpg";
             if (!ResourceLoader.Exists(path)) return null;
             var img = GD.Load<Texture2D>(path).GetImage();
             if (img.IsCompressed()) img.Decompress();
-            img.Convert(Image.Format.Rgb8);
-            if (images.Count > 0 && img.GetSize() != images[0].GetSize()) img.Resize(images[0].GetWidth(), images[0].GetHeight());
+            return img;
+        }
+        var names = new[] { $"places/{id}/tex/track-0", $"places/{id}/tex/track-1", $"places/{id}/tex/track-2",
+            $"places/{id}/tex/verge-0", $"places/{id}/tex/verge-1", $"places/{id}/tex/verge-2", "textures/rock-face" };
+        foreach (var name in names)
+        {
+            var img = Read($"res://data/{name}.jpg");
+            if (img == null) return null;
+            img.Convert(Image.Format.Rgba8);
+            int w = images.Count > 0 ? images[0].GetWidth() : img.GetWidth(), h = images.Count > 0 ? images[0].GetHeight() : img.GetHeight();
+            if (img.GetSize() != new Vector2I(w, h)) img.Resize(w, h);
+            // Its heights in alpha (mid grey where it has none).
+            var hi = Read($"res://data/{name}-h.jpg");
+            if (hi != null) { hi.Convert(Image.Format.L8); if (hi.GetSize() != img.GetSize()) hi.Resize(w, h); }
+            var px = img.GetData();
+            var hp = hi?.GetData();
+            for (int i = 0; i < w * h; i++) px[i * 4 + 3] = hp != null ? hp[i] : (byte)128;
+            img = Image.CreateFromData(w, h, false, Image.Format.Rgba8, px);
             img.GenerateMipmaps();
             images.Add(img);
         }
         var t = new Texture2DArray();
         t.CreateFromImages(images);
         return t;
+    }
+
+    /// <summary>Pass 1: the land class picture, one texel per point of the web game's softness grid (R
+    /// gravel, G a track's earth, B concrete, A softness), and the numbers the ground's shader draws it by
+    /// (data/stage1.json, laid over by the device's detail level, data/detail.json).</summary>
+    void Land(Settings s)
+    {
+        int nx = _g.SoftNx, nz = _g.SoftNz;
+        var surf = _g.SurfaceGrid; var soft = _g.SoftGrid;
+        var px = new byte[nx * nz * 4];
+        for (int i = 0; i < nx * nz; i++)
+        {
+            int k = surf[i];
+            px[i * 4] = k == 1 ? (byte)255 : (byte)0;
+            px[i * 4 + 1] = k == 3 ? (byte)255 : (byte)0;
+            px[i * 4 + 2] = k == 2 ? (byte)255 : (byte)0;
+            px[i * 4 + 3] = soft[i];
+        }
+        var tex = ImageTexture.CreateFromImage(Image.CreateFromData(nx, nz, false, Image.Format.Rgba8, px));
+        float cell = (float)_g.SoftCell;
+        void P(string k, Variant v) { _mat.SetShaderParameter(k, v); }
+        P("per_pixel", 1.0f);
+        P("land", tex);
+        P("land_at", new Vector4((float)(-_g.HalfX - _g.ox), (float)(-_g.HalfZ - _g.oz), cell, cell));
+        P("land_size", new Vector2(nx, nz));
+        P("gravel_colour", new Vector3(_gravel.R, _gravel.G, _gravel.B) * _ground);
+        P("earth_colour", new Vector3(_earth.R, _earth.G, _earth.B) * _ground);
+        P("bog_colour", new Vector3(_bog.R, _bog.G, _bog.B) * _ground);
+        P("concrete_colour", new Vector3(_concrete.R, _concrete.G, _concrete.B) * _ground);
+        P("mud_soft", new Vector2(_mudFrom, _mudFull));
+        P("hill_soft", new Vector2(_hillFrom, _hillFull));
+        P("rock_slope", new Vector2(_rockFrom, _rockFull));
+        P("edge_rag", s.F("groundEdgeRag", 0.6f));
+        P("edge_height", s.F("groundEdgeHeight", 0.6f));
+        P("bump", s.F("groundBump", 1));
+        P("bump_far", s.F("groundBumpFar", 40));
+        P("rock_detail", s.F("groundRock", 1));
+        P("rock_far", s.F("groundRockFar", 200));
+        P("verge_far", s.F("groundVergeFar", 110));
     }
 
     bool HasFine() => _p.Meta.GetProperty("fine").ValueKind == JsonValueKind.Object;
@@ -459,8 +519,9 @@ public partial class PlaceTerrain : Terrain
     }
 
     /// <summary>The ground's colour (linear) at a point of the scene, its up being `n`.</summary>
-    Color Colour(float x, float z, Vector3 n, List<Vector4> segs)
+    Color Colour(float x, float z, Vector3 n, List<Vector4> segs, bool ways = false)
     {
+        ways |= !_perPixel;
         double wx = x + _g.ox, wz = z + _g.oz;
         // The surface on the softness grid: each kind's share blended between its four nearest points,
         // then sharpened, so a track one grid square wide is a band with a clean edge, not a row of blobs.
@@ -476,6 +537,8 @@ public partial class PlaceTerrain : Terrain
             if (s == 1) gravel += w; else if (s == 2) concrete += w; else if (s == 3) earth += w;
         }
         gravel = Smooth(_edgeFrom, _edgeTo, gravel); concrete = Smooth(_edgeFrom, _edgeTo, concrete); earth = Smooth(_edgeFrom, _edgeTo, earth);
+        // (Drawn per pixel, the made ground is the shader's, from the land class picture: the mesh holds the hill.)
+        if (!ways) gravel = concrete = earth = 0;
         float soft = (float)_g.WebSoftness(wx, wz);
         Color c = _g.WebPlants(wx, wz) ? _grass : _dry;
         // Wet ground: a track's earth goes to mud early, the open hill only when truly wet (the web's bareSoft off).
@@ -526,7 +589,7 @@ public partial class PlaceTerrain : Terrain
     {
         float x = -512 + c, z = -512 + r;
         float hx = (float)(_g.SurveyHeight(x - 1, z) - _g.SurveyHeight(x + 1, z)), hz = (float)(_g.SurveyHeight(x, z - 1) - _g.SurveyHeight(x, z + 1));
-        return Colour(x, z, new Vector3(hx, 2, hz).Normalized(), PathsNear(x - 2, z - 2, 4));
+        return Colour(x, z, new Vector3(hx, 2, hz).Normalized(), PathsNear(x - 2, z - 2, 4), true);
     }
 
     // ---- footpaths ----
