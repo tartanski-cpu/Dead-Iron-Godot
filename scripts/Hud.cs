@@ -32,10 +32,11 @@ public partial class Hud : Node
         {
             _l3 = new Label3D
             {
-                // Centred under the line of sight and small enough that every line sits
-                // within about 15 degrees each side (it ran off to the right before).
-                Position = new Vector3(0, -0.24f, -0.7f),
-                PixelSize = 0.00042f,
+                // Low and to the left, out of the way of what you look at, turned to face the eye
+                // (13 Dec: it sat right in front of you); small, read by glancing down-left.
+                Position = new Vector3(-0.28f, -0.34f, -0.7f),
+                Rotation = new Vector3(-0.45f, 0.38f, 0),
+                PixelSize = 0.00026f,
                 FontSize = 30,
                 OutlineSize = 6,
                 NoDepthTest = true,
