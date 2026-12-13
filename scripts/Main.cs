@@ -169,7 +169,7 @@ public partial class Main : Node3D
         await Breathe("barn");
         // A game starts in the barn, as the web game's: her in its third bay, nose out, and you by the bench
         // (data/stage1.json "startAt": "barn" or "trail"; the drives and clips for the tests keep the trail's start).
-        bool inBarn = barn != null && (_startAt ?? _s.S("startAt", "barn")) == "barn" && _along < 0 && !_autodrive && !_chase && !_benchThenQuit;
+        bool inBarn = barn != null && (_startAt ?? (xr ? _s.S("startAtHeadset", _s.S("startAt", "barn")) : _s.S("startAt", "barn"))) == "barn" && _along < 0 && !_autodrive && !_chase && !_benchThenQuit;
         Vector3 footStart = default;
         float footYaw = 0;
         if (inBarn)
