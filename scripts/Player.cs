@@ -206,7 +206,7 @@ public partial class Player : Node3D
         at.Y = _c.HeightAt(at.X, at.Z);
         if (Xr)
         {
-            _origin.GlobalPosition = at;
+            _origin.GlobalPosition = at + Vector3.Up * _lift;
             _origin.Rotation = new Vector3(0, yaw, 0);
             HandsWithOrigin();
         }
@@ -335,7 +335,12 @@ public partial class Player : Node3D
     // where the game puts you whatever your boundary is. (The tracking origin is the boundary's middle:
     // sitting at the PC some 6 m from a drawn room boundary, you started 6 m off, inside the barn's wall
     // or down its pit, and saw grey.) Height is kept: the floor stays the floor.
-    bool _centred;
+    // A frame later your head's height over the tracking floor is read: if it is under standing height
+    // (seated, or a floor the headset has wrong: one started David under the ground) the world's floor is
+    // lowered by the difference while on foot, so your eyes are at a standing person's (the web game's seated lift).
+    bool _centred, _lifted;
+    float _lift;
+    const float StandEye = 1.65f;
 
     public override void _Process(double delta)
     {
@@ -344,6 +349,13 @@ public partial class Player : Node3D
             XRServer.CenterOnHmd(XRServer.RotationMode.ResetButKeepTilt, true);
             _centred = true;
             GD.Print($"headset centred (head was at {Eye.Position} in the tracking space)");
+        }
+        else if (Xr && _centred && !_lifted)
+        {
+            _lifted = true;
+            _lift = Mathf.Max(0, StandEye - Eye.Position.Y);
+            _origin.GlobalPosition += Vector3.Up * _lift;
+            GD.Print($"headset: head {Eye.Position.Y:0.00} m over the floor, lifted {_lift:0.00} m");
         }
         if (Xr) { GripAt(0); GripAt(1); }
         if (!Xr) PadLook((float)delta);
@@ -427,10 +439,10 @@ public partial class Player : Node3D
                 var moved = feet + (p - _origin.GlobalPosition);
                 p += Barn.I.KeepOut(feet, moved) - moved;
                 // (Down in the pit, kept between its walls: the head, as the feet.)
-                var kept = Barn.I.Feet(Eye.GlobalPosition, new Vector3(Eye.GlobalPosition.X, 0, Eye.GlobalPosition.Z) + (p - _origin.GlobalPosition), _origin.GlobalPosition.Y);
+                var kept = Barn.I.Feet(Eye.GlobalPosition, new Vector3(Eye.GlobalPosition.X, 0, Eye.GlobalPosition.Z) + (p - _origin.GlobalPosition), _origin.GlobalPosition.Y - _lift);
                 p += kept - (new Vector3(Eye.GlobalPosition.X, 0, Eye.GlobalPosition.Z) + (p - _origin.GlobalPosition));
             }
-            p.Y = _c.FeetAt(Eye.GlobalPosition.X + p.X - _origin.GlobalPosition.X, Eye.GlobalPosition.Z + p.Z - _origin.GlobalPosition.Z);
+            p.Y = _c.FeetAt(Eye.GlobalPosition.X + p.X - _origin.GlobalPosition.X, Eye.GlobalPosition.Z + p.Z - _origin.GlobalPosition.Z) + _lift;
             _origin.GlobalPosition = p;
             HandsWithOrigin();
         }
