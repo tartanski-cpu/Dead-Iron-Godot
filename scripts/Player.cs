@@ -389,7 +389,9 @@ public partial class Player : Node3D
             _hopV -= _gravity * dt;
             if (_hop <= 0) { _hop = 0; _hopV = 0; }
         }
-        p.Y = _c.HeightAt(p.X, p.Z) + _eyeNow + _hop;
+        // (Not through the barn's walls: scripts/Barn.cs.)
+        if (Barn.I != null) p = Barn.I.Feet(Eye.GlobalPosition, Barn.I.KeepOut(Eye.GlobalPosition, p), Eye.GlobalPosition.Y - _eyeNow - _hop);
+        p.Y = _c.FeetAt(p.X, p.Z) + _eyeNow + _hop;
         Eye.GlobalPosition = p;
     }
 
@@ -397,18 +399,30 @@ public partial class Player : Node3D
 
     void XrMove(float dt)
     {
-        var stick = Left.GetVector2("primary");
+        // (A hand holding the barn crane's pendant: its stick runs the crane, scripts/BarnCrane.cs.)
+        int pend = Barn.I?.PendantHand ?? -1;
+        var stick = pend == 0 ? Vector2.Zero : Left.GetVector2("primary");
         if (stick.LengthSquared() > 0.04f)
         {
             var head = Eye.GlobalBasis;
             var fwd = new Vector3(-head.Z.X, 0, -head.Z.Z).Normalized();
             var right = new Vector3(head.X.X, 0, head.X.Z).Normalized();
             var p = _origin.GlobalPosition + (fwd * stick.Y + right * stick.X) * WalkSpeed * 1.5f * dt;
-            p.Y = _c.HeightAt(p.X, p.Z);
+            // (The head, not the origin, is kept out of the barn's walls: scripts/Barn.cs.)
+            if (Barn.I != null)
+            {
+                var feet = new Vector3(Eye.GlobalPosition.X, 0, Eye.GlobalPosition.Z);
+                var moved = feet + (p - _origin.GlobalPosition);
+                p += Barn.I.KeepOut(feet, moved) - moved;
+                // (Down in the pit, kept between its walls: the head, as the feet.)
+                var kept = Barn.I.Feet(Eye.GlobalPosition, new Vector3(Eye.GlobalPosition.X, 0, Eye.GlobalPosition.Z) + (p - _origin.GlobalPosition), _origin.GlobalPosition.Y);
+                p += kept - (new Vector3(Eye.GlobalPosition.X, 0, Eye.GlobalPosition.Z) + (p - _origin.GlobalPosition));
+            }
+            p.Y = _c.FeetAt(Eye.GlobalPosition.X + p.X - _origin.GlobalPosition.X, Eye.GlobalPosition.Z + p.Z - _origin.GlobalPosition.Z);
             _origin.GlobalPosition = p;
             HandsWithOrigin();
         }
-        float turn = Right.GetVector2("primary").X;
+        float turn = pend == 1 ? 0 : Right.GetVector2("primary").X;
         if (Mathf.Abs(turn) < 0.3f) _snapReady = true;
         else if (_snapReady && Mathf.Abs(turn) > 0.7f)
         {

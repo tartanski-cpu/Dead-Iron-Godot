@@ -101,6 +101,8 @@ public static class Vehicle
 
     /// <summary>The velocity of a point fixed to the chassis (world).</summary>
     static readonly V3 spadeV = new(), spadeBack = new();
+    // (The overhead crane's wire on a slung truck: sim/Gantry.cs.)
+    static readonly V3 slungV = new(), slungD = new();
     static readonly double[] spadeAt = new double[3];
     static V3 PointVelocity(V3 at, V3 o) => o.subVectors(at, pos).cross(angVel).negate().add(vel);
 
@@ -194,6 +196,38 @@ public static class Vehicle
         double cargo = t.cargo ?? 0;
         // Another truck's winch cable on her: its pull, where it is hooked.
         if (t.pulled != null) Push(tmp.set(t.pulled.f[0], t.pulled.f[1], t.pulled.f[2]), hp.set(t.pulled.at[0], t.pulled.at[1], t.pulled.at[2]));
+        // THE BARN'S OVERHEAD CRANE'S HOOK on her (sim/Gantry.cs, the web game's change set 361): the wire
+        // from its drum to where it takes her, a stiff spring that only pulls (it stretches `gantry.stretch`
+        // m at its rated load), damped by a share of critical for her mass (so a Scout and a Colossus hang
+        // alike). Worked out in each of her small steps, as stiff as it is. Hanging, the slings' rub and
+        // the hook's swivel steady her swing (against the trolley's own motion) and her turning (`gantry.swing`).
+        if (t.slung != null)
+        {
+            var SL = t.slung;
+            var GY = Data.Config.gantry;
+            hp.set(SL.at[0], SL.at[1], SL.at[2]).sub(COM).applyQuaternion(quat).add(pos);
+            PointVelocity(hp, slungV).sub(tmp2.set(SL.topVel[0], SL.topVel[1], SL.topVel[2]));
+            slungD.set(SL.top[0] - hp.x, SL.top[1] - hp.y, SL.top[2] - hp.z);
+            double d = slungD.length();
+            if (d > SL.cable && d > 1e-6)
+            {
+                slungD.multiplyScalar(1 / d);
+                double k = GY.rated * G / GY.stretch;
+                double c = GY.damping * 2 * Math.Sqrt(k * Math.Max(50, own));
+                // (How fast the gap from the drum grows: her point going away from it.)
+                double opening = -slungV.dot(slungD);
+                double f = Math.Max(0, k * (d - SL.cable) + c * opening);
+                if (f > 0)
+                {
+                    Push(tmp.copy(slungD).multiplyScalar(f), hp);
+                    SL.tension = Math.Max(SL.tension, f);
+                    // (Her swing, across the wire, and her turning about the upright.)
+                    slungV.addScaledVector(slungD, -slungV.dot(slungD));
+                    Push(tmp.copy(slungV).multiplyScalar(-GY.swing * own), hp);
+                    angVel.y *= Math.Exp(-GY.swing * dt);
+                }
+            }
+        }
         // HER SPADE ANCHOR (sim/Spade.cs): wound down by its button, its blade bites the ground at her
         // tail. Pulled back (her own winch hauling a casualty in pulls her tail-first), it is a stiff
         // spring and damper from where it bit, up to what the ground holds; past that it ploughs back,

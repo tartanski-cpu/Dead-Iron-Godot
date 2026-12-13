@@ -508,6 +508,13 @@ public partial class PlaceTerrain : Terrain
         return new Vector3(_lastUv.X, _lastUv.Y, k.A);
     }
 
+    public override void SetPit(Vector4 at, Vector4 rect)
+    {
+        base.SetPit(at, rect);
+        _farMat?.SetShaderParameter("pit_at", at);
+        _farMat?.SetShaderParameter("pit_rect", rect);
+    }
+
     public override void ShareLayers(ShaderMaterial m)
     {
         foreach (var k in new[] { "layers", "has_layers", "tex_shade" }) m.SetShaderParameter(k, _mat.GetShaderParameter(k));

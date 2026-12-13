@@ -25,6 +25,8 @@ public sealed class Simulation
     public readonly Dictionary<string, ItemState> items = Items.NewItems();
     /// <summary>What the ground remembers of the wheels: the web game's dig map, or the soil map (give one).</summary>
     public readonly IDig dig;
+    /// <summary>The barn's overhead crane (sim/Gantry.cs), if the place has a barn: give one.</summary>
+    public Gantry gantry;
     public double time;
     public long tick;
     /// <summary>What the model said happened (a stall, a gear, the winch slipping), for sound; cleared by whoever reads it.</summary>
@@ -58,6 +60,9 @@ public sealed class Simulation
             Apply(i);
             still.Remove(i.targetId);
         }
+        // The barn's overhead crane (sim/Gantry.cs): its motors, and its wire on whatever truck is on its hook.
+        gantry?.Step(this, dt);
+        if (gantry?.hook != null) still[gantry.hook.truck] = 0;
         int n = Data.Config.tick.substeps;
         foreach (var t in trucks.Values)
         {
@@ -140,6 +145,8 @@ public sealed class Simulation
         var y = t.systems;
         var T = Data.SpecOf(t);
         if (t.driver != null || t.passenger != null || t.pulled != null) return false;
+        // (On the barn's overhead crane's hook: sim/Gantry.cs.)
+        if (t.slung != null) return false;
         if (t.jib != null && (t.jib.turn != 0 || t.jib.raise != 0 || t.jib.brace != 0 || t.jib.tele != 0 || t.winchLever != 0)) return false;
         // (Her spade anchor winding, or holding against a pull: sim/Spade.cs.)
         if (Spade.Busy(t)) return false;
@@ -164,6 +171,25 @@ public sealed class Simulation
 
     public void Apply(Intent i)
     {
+        // ---- the barn's overhead crane (sim/Gantry.cs): no truck needed ----
+        if (gantry != null)
+            switch (i.control)
+            {
+                case "pendant": // value 1: its remote taken in hand args[0] (0 left, 1 right); 0: let go (it goes back on its hook)
+                    about = null;
+                    if (gantry.TakePendant(i.playerId, i.value > 0.5, (int)(i.args != null && i.args.Length > 0 ? i.args[0] : 1))) Emit("click");
+                    return;
+                case "gantry": // args: the pendant's buttons, bridge, trolley, hoist (each -1..1; hoist + winds in)
+                    if (i.args != null && i.args.Length >= 3) gantry.Drive(this, i.playerId, i.args[0], i.args[1], i.args[2]);
+                    return;
+                case "gantryHook": // the pendant's latch: the hook on what is within reach of it, or off what it holds
+                {
+                    var did = gantry.Latch(this, i.playerId);
+                    about = gantry.hook?.truck;
+                    if (did != null) Emit("clunk");
+                    return;
+                }
+            }
         if (i.targetId == null || !trucks.TryGetValue(i.targetId, out var t)) return;
         var T = Data.SpecOf(t);
         double v = i.value;

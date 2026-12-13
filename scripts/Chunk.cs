@@ -118,6 +118,9 @@ public sealed class Chunk
     }
 
     /// <summary>The ground's height under (x, z): the near grid where it reaches, else the far one. Bilinear.</summary>
+    /// <summary>What feet stand on: the ground with the barn's pit in it (sim Ground.Height), else HeightAt.</summary>
+    public float FeetAt(float x, float z) => Place != null ? (float)Place.Ground.Height(x, z) : HeightAt(x, z);
+
     public float HeightAt(float x, float z)
     {
         if (Place != null) return Place.HeightAt(x, z);

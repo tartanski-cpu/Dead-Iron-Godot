@@ -72,6 +72,15 @@ public sealed class PlaceGround : Ground
     /// <summary>Ground reshaped in the scene's frame after loading (the test water's pools, scripts/Water.cs LayPools): given the point and the survey's height there, the height to use. Null: the survey as it is.</summary>
     public Func<double, double, double, double> Reshape;
 
+    /// <summary>The barn's inspection pit (sim/Pit.cs), or null: what stands and rolls reads it (the web game's groundHeight).</summary>
+    public Pit Pit;
+
+    public override double Height(double x, double z)
+    {
+        if (Pit != null) { double h = Pit.HeightAt(x, z); if (!double.IsNaN(h)) return h; }
+        return SurveyHeight(x, z);
+    }
+
     public override double SurveyHeight(double x, double z)
     {
         double h = WebHeight(x + ox, z + oz);

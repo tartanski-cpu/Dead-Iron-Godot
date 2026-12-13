@@ -294,6 +294,12 @@ public partial class DeformPatch : Node3D
     System.Threading.Tasks.Task<Made> _making;
     float _shiftX, _shiftZ;
 
+    /// <summary>The barn's pit's mouth cut out of the patch's drawing (as Terrain.SetPit).</summary>
+    public void SetPit(Vector4 at, Vector4 rect) { _mat.SetShaderParameter("pit_at", at); _mat.SetShaderParameter("pit_rect", rect); }
+
+    /// <summary>How far the patch's drawing is let down under a floor laid over the ground (the barn's slab: scripts/Barn.cs), by place; null: nowhere. Drawing only: the wheels read the model.</summary>
+    public static Func<double, double, float> Sunk;
+
     /// <summary>The patch's survey heights and ground colour with its corner at (x0, z0) (whole metres, on the ground's own points). Reads only the ground.</summary>
     Made Make(float x0, float z0)
     {
@@ -319,7 +325,7 @@ public partial class DeformPatch : Node3D
             for (int c = 0; c < _n; c++)
             {
                 double x = x0 + c * _cell, z = z0 + r * _cell;
-                surv[r * _n + c] = (float)(_ground.SurveyHeight(x, z) - baseY);
+                surv[r * _n + c] = (float)(_ground.SurveyHeight(x, z) - baseY) - (Sunk?.Invoke(x, z) ?? 0);
                 // The ground's colour between its own 1 m points, as its vertices blend it.
                 float gx = (float)(x + half) / _c.NearStep - pc0, gz = (float)(z + half) / _c.NearStep - pr0;
                 int ic = Math.Clamp((int)MathF.Floor(gx), 0, pn - 2), ir = Math.Clamp((int)MathF.Floor(gz), 0, pn - 2);

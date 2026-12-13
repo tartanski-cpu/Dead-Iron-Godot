@@ -401,7 +401,8 @@ public static class PlaceThings
         }
 
         // The barn (the web game's home base: world/barnPlan.ts), as a plain open-fronted shed for now.
-        if (p.Meta.GetProperty("barn").ValueKind == JsonValueKind.Object)
+        // (Where the web game's whole barn is exported, scripts/Barn.cs draws it instead.)
+        if (p.Meta.GetProperty("barn").ValueKind == JsonValueKind.Object && !Barn.Exported)
         {
             var bn = p.Meta.GetProperty("barn");
             var size = p.Meta.GetProperty("barnSize");

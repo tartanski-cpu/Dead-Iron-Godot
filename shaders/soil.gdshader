@@ -61,7 +61,16 @@ float lugs(vec2 xz, float heading) {
 	return smoothstep(0.30, 0.42, v) * (1.0 - smoothstep(0.78, 0.9, v));
 }
 
+// The barn's inspection pit's mouth (scripts/Barn.cs): the barn's middle and turn (x, z, cos, sin), the mouth in its frame (x0, z0, x1, z1). Not drawn there: you look down into the pit.
+uniform vec4 pit_at = vec4(0.0, 0.0, 1.0, 0.0);
+uniform vec4 pit_rect = vec4(1e9, 1e9, -1e9, -1e9);
+
 void fragment() {
+	{
+		vec2 o = world_xz - pit_at.xy;
+		vec2 l = vec2(o.x * pit_at.z - o.y * pit_at.w, o.x * pit_at.w + o.y * pit_at.z);
+		if (l.x > pit_rect.x && l.x < pit_rect.z && l.y > pit_rect.y && l.y < pit_rect.w) discard;
+	}
 	vec4 g = texture(ground_col, UV);
 	vec4 m = texture(mud, UV);
 	float worked = clamp(m.g, 0.0, 1.0);

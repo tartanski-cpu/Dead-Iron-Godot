@@ -158,5 +158,10 @@
   "id": "ctis-drover",
   "about": "The Drover's tyres let down from the cab by her AIR lever, held, then pumped back up from her engine's compressor at a fast idle.",
   "kind": "drover"
+ },
+ {
+  "id": "gantry-lift",
+  "about": "The barn overhead crane: hook let down, latched on her lifting beam, wound in (she rises off her springs), carried 2.5 m along the barn (she swings), let down onto her wheels and unhooked.",
+  "kind": "ranger"
  }
 ]

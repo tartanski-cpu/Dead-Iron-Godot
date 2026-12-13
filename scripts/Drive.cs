@@ -88,6 +88,11 @@ public partial class Drive : Node3D
     /// <summary>The view low beside her front right tyre, looking at its foot (--chase=wheel).</summary>
     public bool WheelView;
     DeformPatch _patch;
+    public DeformPatch Patch => _patch;
+    /// <summary>The world's model (the barn's crane is put into it: scripts/BarnCrane.cs).</summary>
+    public Simulation Sim => _sim;
+    /// <summary>An intent for something not hers (the barn's crane): said as her own are.</summary>
+    public void SayWorld(string control, double value, double[] args) => Say(control, value, args);
     /// <summary>Places the hands-off drive goes through on its way (the test bogs beside the trail), in order.</summary>
     public List<Vector3> Via = new();
     /// <summary>The test pools laid on the trail (scripts/Water.cs LayPools), given before Setup: with the place's rivers and lakes, the model's water.</summary>
@@ -476,6 +481,8 @@ public partial class Drive : Node3D
     {
         // (A thing in hand is used where you look; else the hand goes on what the ring is on.)
         if (_tools.DeskButton(down)) return true;
+        // (The barn's light switch, looked at within reach: scripts/Barn.cs.)
+        if (down && Barn.I != null && Barn.I.DeskUse()) return true;
         if (down) return _bay.Hands.DeskDown();
         _bay.Hands.DeskUp();
         return false;
@@ -503,7 +510,7 @@ public partial class Drive : Node3D
             if (e.IsActionReleased("k_use")) { FootClick(false); GetViewport().SetInputAsHandled(); return; }
             if (!k.Pressed) return;
             if (_tools.DeskKey(e)) { GetViewport().SetInputAsHandled(); return; }
-            if (Keys.Hit(e, "putDown")) h.DeskLetGo();
+            if (Keys.Hit(e, "putDown")) { if (Barn.I != null && Barn.I.CraneLetGo()) return; h.DeskLetGo(); }
         }
     }
 
@@ -578,7 +585,7 @@ public partial class Drive : Node3D
         if (_p.Xr)
         {
             // Y or X: in by her door, out from the seat.
-            bool inOut = Pressed(_p.Left, "by_button") | Pressed(_p.Left, "ax_button");
+            bool inOut = (Barn.I?.PendantHand ?? -1) != 0 && (Pressed(_p.Left, "by_button") | Pressed(_p.Left, "ax_button"));
             if (inOut) { if (_seated) Leave(); else if (NearDoor()) Board(); }
             var frames = new CabHands.Frame[2];
             for (int h = 0; h < 2; h++)
@@ -599,6 +606,9 @@ public partial class Drive : Node3D
             if (!_seated)
             {
                 // A hand with a tool or a can in it is the toolkit's; the other works her engine bay.
+                // (A hand holding the crane's pendant is the crane's: scripts/BarnCrane.cs.)
+                int pend = Barn.I?.PendantHand ?? -1;
+                if (pend is 0 or 1) frames[pend] = new CabHands.Frame { Tracked = false };
                 var mine = _tools.UpdateXR(frames, HandBases(), _t, dt);
                 for (int h = 0; h < 2; h++) if (mine[h]) frames[h] = new CabHands.Frame { Tracked = false };
                 _bay.Hands.UpdateXR(frames);
@@ -1221,6 +1231,7 @@ public partial class Drive : Node3D
             var c = _p.Xr ? (_bay.Hands.OnControl(0) ?? _bay.Hands.OnControl(1)) : (_bay.Hands.DeskHeld ?? _bay.Hands.DeskHover);
             if (c != null) text += _p.Xr ? $"\n{c.Label}" : _bay.Hands.DeskHeld != null ? $"\n{c.Label}: working it · {(padIn ? "A or B" : "click or Q")}: let go" : $"\n{c.Label}: {(padIn ? "A" : "click")}";
             text += _tools.Line(_p.Xr);
+            text += Barn.I?.CraneLine ?? "";
         }
         else if (_p.Xr) text += "\nhands on her controls: grip takes the wheel, stick, levers · trigger presses a switch\ntriggers pedals · right stick steers · A handbrake · X out";
         else

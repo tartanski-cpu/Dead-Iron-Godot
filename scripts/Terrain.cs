@@ -145,6 +145,9 @@ public partial class Terrain : Node3D
     /// Where the finely drawn ground round the truck lies (scripts/DeformPatch.cs): the ground's own
     /// points strictly inside this square (x0, z0, x1, z1, world m) are dropped out of sight under it.
     /// </summary>
+    /// <summary>The barn's pit's mouth cut out of the ground's drawing (shaders: pit_at, pit_rect).</summary>
+    public virtual void SetPit(Vector4 at, Vector4 rect) { _mat?.SetShaderParameter("pit_at", at); _mat?.SetShaderParameter("pit_rect", rect); }
+
     public void SetHole(float x0, float z0, float x1, float z1) => _mat.SetShaderParameter("hole", new Vector4(x0, z0, x1, z1));
 
     /// <summary>The ground's colour at a point of its 1 m grid (linear), as its vertices carry it.</summary>

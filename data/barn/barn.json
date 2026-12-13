@@ -1,0 +1,206 @@
+{
+ "note": "The barn in its own frame (x across, +z to the back wall, open front at -depth/2, floor y 0): tools/export/barn.cjs from the web game; read by scripts/Barn.cs.",
+ "barn": {
+  "gap": 4.6,
+  "width": 26,
+  "depth": 15,
+  "eaves": 7.2,
+  "ridge": 8.8,
+  "margin": 5,
+  "bays": 4,
+  "bayWidth": 5.6,
+  "bayIn": 4,
+  "sockets": {
+   "y": 0.95,
+   "back": [
+    0.55,
+    3
+   ],
+   "sides": [
+    -5.6,
+    0,
+    5
+   ]
+  },
+  "show": {
+   "grow": 1,
+   "front": 80,
+   "margin": 3
+  },
+  "portal": {
+   "on": false,
+   "inset": 0.3,
+   "edge": 0.15,
+   "beam": 0.4,
+   "margin": 0.3
+  },
+  "clearTrees": {
+   "walls": 6,
+   "front": 25,
+   "start": 9
+  },
+  "pit": {
+   "on": true,
+   "bay": 1,
+   "from": -3.4,
+   "to": 3.4,
+   "width": 0.75,
+   "depth": 1.65,
+   "steps": 5,
+   "run": 0.3,
+   "deep": 0.9,
+   "body": 0.22,
+   "rim": 0.12,
+   "cutBelow": 0.4,
+   "cutNear": 0.5,
+   "near": 0.01
+  }
+ },
+ "pit": {
+  "x": -3.200000000000001,
+  "half": 0.375,
+  "from": -3.4,
+  "to": 3.4,
+  "depth": 1.65,
+  "steps": 5,
+  "run": 0.3,
+  "rise": 0.27499999999999997
+ },
+ "lights": {
+  "rows": [
+   -3.4,
+   3.4
+  ],
+  "x": [
+   -9.75,
+   -3.25,
+   3.25,
+   9.75
+  ],
+  "y": 7.3,
+  "length": 1.5,
+  "from": -10.6,
+  "to": 10.6,
+  "strength": 2.6,
+  "fall": 0.28,
+  "fill": 0.16,
+  "wrap": 0.2,
+  "spill": 7,
+  "colour": 15660031,
+  "tube": 16054527,
+  "dead": 10133668,
+  "switch": {
+   "in": 0.13,
+   "z": -6.5,
+   "y": 1.05
+  },
+  "reach": 2.4,
+  "grab": 0.16
+ },
+ "gantry": {
+  "runway": {
+   "y": 6.3,
+   "inset": 0.45,
+   "from": -9.6,
+   "to": 9.6
+  },
+  "trolley": {
+   "from": -5.6,
+   "to": 5.6
+  },
+  "pendant": {
+   "x": 0,
+   "z": 7.3,
+   "y": 1.45,
+   "reach": 2.4,
+   "grab": 0.2
+  }
+ },
+ "start": {
+  "x": 2.4,
+  "z": 3.3,
+  "yaw": 3.1416
+ },
+ "bench": {
+  "x": -1.6,
+  "z": 6.55,
+  "yaw": 0
+ },
+ "bays": [
+  {
+   "x": -8.8,
+   "z": -3.5,
+   "yaw": 0
+  },
+  {
+   "x": -3.2,
+   "z": -3.5,
+   "yaw": 0
+  },
+  {
+   "x": 2.4,
+   "z": -3.5,
+   "yaw": 0
+  },
+  {
+   "x": 8,
+   "z": -3.5,
+   "yaw": 0
+  }
+ ],
+ "sockets": [
+  {
+   "x": 0.55,
+   "z": 7.37,
+   "nx": 0,
+   "nz": -1
+  },
+  {
+   "x": 3,
+   "z": 7.37,
+   "nx": 0,
+   "nz": -1
+  },
+  {
+   "x": -12.87,
+   "z": -5.6,
+   "nx": 1,
+   "nz": 0
+  },
+  {
+   "x": -12.87,
+   "z": 0,
+   "nx": 1,
+   "nz": 0
+  },
+  {
+   "x": -12.87,
+   "z": 5,
+   "nx": 1,
+   "nz": 0
+  },
+  {
+   "x": 12.87,
+   "z": -5.6,
+   "nx": -1,
+   "nz": 0
+  },
+  {
+   "x": 12.87,
+   "z": 0,
+   "nx": -1,
+   "nz": 0
+  },
+  {
+   "x": 12.87,
+   "z": 5,
+   "nx": -1,
+   "nz": 0
+  }
+ ],
+ "info": {
+  "meshes": 40,
+  "tris": 14228,
+  "skipped": []
+ }
+}

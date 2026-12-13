@@ -19,6 +19,7 @@ public sealed class Settings
         return new Settings(d);
     }
 
+    public bool Has(string key) => _d.ContainsKey(key);
     public float F(string key, float fallback = 0) => _d.ContainsKey(key) ? (float)_d[key].AsDouble() : fallback;
     public int I(string key, int fallback = 0) => _d.ContainsKey(key) ? (int)_d[key].AsDouble() : fallback;
     public bool B(string key, bool fallback = false) => _d.ContainsKey(key) ? _d[key].AsBool() : fallback;

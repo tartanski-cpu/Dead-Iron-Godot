@@ -60,6 +60,7 @@ public static class Program
         if (f == "engine.rpm") return (15, 0.01);
         if (f.EndsWith(".omega")) return (0.3, 0.01);
         if (f.EndsWith(".load") || f == "engine.torque" || f == "winch.tension") return (200, 0.02);
+        if (f == "slung.tension") return (500, 0.03);
         if (f.EndsWith(".length") || f.EndsWith(".sink") || f.EndsWith(".dug") || f.StartsWith("dig")) return (0.005, 0.02);
         if (f.EndsWith(".slip")) return (0.05, 0.05);
         return (0.01, 0.01);
@@ -90,6 +91,12 @@ public static class Program
 
         var sim = new Simulation(ground);
         var t = sim.Add("truck-1", at[0], at[1], at[2], condition, kind);
+        // (A barn stood for the overhead crane's scenarios, its floor at 0: sim/Gantry.cs.)
+        if (sc.TryGetProperty("barn", out var bn))
+        {
+            var b = bn.EnumerateArray().Select(e => e.GetDouble()).ToArray();
+            sim.gantry = new Gantry(b[0], b[1], b[2], 0);
+        }
         if (sc.TryGetProperty("pressure", out var pr)) foreach (var w in t.wheels) w.pressure = pr.GetDouble();
 
         var fields = trace.GetProperty("fields").EnumerateArray().Select(e => e.GetString()).ToList();

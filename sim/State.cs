@@ -106,6 +106,8 @@ public sealed class TruckState
     /// <summary>Her cab light switched on at its lens (domeLight.ts; it lights only with the master switch on).</summary>
     public bool dome;
     public Pull pulled;
+    /// <summary>On the barn's overhead crane's hook (sim/Gantry.cs): the wire's top, its length and where it takes her, set each tick by the crane; null off it.</summary>
+    public Slung slung;
     /// <summary>Where each of her body's touching points gripped the ground (x, z), by point; null where it touches nothing.</summary>
     public List<double[]> scrape;
     /// <summary>A tracked vehicle's sprockets' own speeds while a track is off.</summary>

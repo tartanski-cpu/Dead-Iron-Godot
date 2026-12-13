@@ -21,7 +21,27 @@ public sealed class SimConfig
     public SceneryConfig scenery;
     public AudioConfig audio;
     public ToolsConfig tools;
+    public GantryConfig gantry;
 }
+
+/// <summary>The barn's overhead crane (the web game's CONFIG.gantry; sim/Gantry.cs).</summary>
+public sealed class GantryConfig
+{
+    public bool on;
+    public GantryRunway runway;
+    public GantryRange trolley;
+    public GantrySpeed speed;
+    public GantryCable cable;
+    public GantryStart start;
+    public GantryPendant pendant;
+    public double drum, ease, rated, stretch, damping, swing, beam, reach, release, hold;
+}
+public sealed class GantryRunway { public double y, inset, from, to; }
+public sealed class GantryRange { public double from, to; }
+public sealed class GantrySpeed { public double bridge, trolley, hoist; }
+public sealed class GantryCable { public double min, max; }
+public sealed class GantryStart { public double x, z, cable; }
+public sealed class GantryPendant { public double x, z, y, reach, grab; }
 
 /// <summary>Tools and supplies (the web game's CONFIG.tools: cans' litres and pour rates, reaches).</summary>
 public sealed class ToolsConfig

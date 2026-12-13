@@ -37,6 +37,9 @@ public partial class Main : Node3D
     string _startView;
     /// <summary>--along=m: the trucks start that far along the route from the start (to test a place's far parts without driving there).</summary>
     float _along = -1;
+    string _startAt;
+    bool _barnLights, _barnCheck, _gantryDemo;
+    float[] _barnView;
     bool _cranecheck, _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
@@ -97,6 +100,12 @@ public partial class Main : Node3D
             if (a.StartsWith("--bayview=")) _bayView = Array.ConvertAll(a.Substring(10).Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
             if (a.StartsWith("--open=")) _open = a.Substring(7).Split(',');
             if (a.StartsWith("--truck=")) TruckKind = a.Substring(8);
+            if (a.StartsWith("--start=")) _startAt = a.Substring(8);
+            if (a == "--barnlights") _barnLights = true;
+            if (a == "--barncheck") _barnCheck = true;
+            if (a == "--gantrydemo") _gantryDemo = true;
+            // (--barnview=x,y,z,yaw,pitch: the eye in the barn's own frame, degrees, for pictures.)
+            if (a.StartsWith("--barnview=")) _barnView = Array.ConvertAll(a.Substring(11).Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
         }
 
         bool xr = StartXr();
@@ -135,6 +144,32 @@ public partial class Main : Node3D
         var trees = new Node3D { Name = whole ? "Place" : "Trees" };
         AddChild(trees);
         if (whole) PlaceThings.Build(trees, _c.Place, _s);
+        // The barn and workshop (scripts/Barn.cs, docs/BARN.md), where the place has one.
+        Barn barn = null;
+        if (whole && Barn.Exported && Barn.PoseOf(_c.Place, out _))
+        {
+            barn = new Barn { Name = "Barn" };
+            AddChild(barn);
+            barn.Build(_c.Place, _s);
+        }
+        // A game starts in the barn, as the web game's: her in its third bay, nose out, and you by the bench
+        // (data/stage1.json "startAt": "barn" or "trail"; the drives and clips for the tests keep the trail's start).
+        bool inBarn = barn != null && (_startAt ?? _s.S("startAt", "barn")) == "barn" && _along < 0 && !_autodrive && !_chase && !_benchThenQuit;
+        Vector3 footStart = default;
+        float footYaw = 0;
+        if (inBarn)
+        {
+            Barn.PoseOf(_c.Place, out var bt);
+            var plan = Barn.Plan();
+            var bay = plan.GetProperty("bays")[2];
+            var at = Barn.ToWorld(bt, (float)bay.GetProperty("x").GetDouble(), (float)bay.GetProperty("z").GetDouble());
+            float yaw = bt.Basis.GetEuler().Y;
+            _c.Start = new Vector3(at.X, _c.HeightAt(at.X, at.Z), at.Z);
+            _c.StartYaw = yaw;
+            var st = plan.GetProperty("start");
+            footStart = Barn.ToWorld(bt, (float)st.GetProperty("x").GetDouble(), (float)st.GetProperty("z").GetDouble());
+            footYaw = yaw + (float)st.GetProperty("yaw").GetDouble();
+        }
         if (whole && GroundClutter.Wanted(_c.Place))
         {
             _clutter = new GroundClutter { Name = "Clutter" };
@@ -158,7 +193,16 @@ public partial class Main : Node3D
         AddChild(_player);
         // Stand a few metres behind the first truck, looking at her.
         var fwd = new Vector3(-MathF.Sin(_c.StartYaw), 0, -MathF.Cos(_c.StartYaw));
-        _player.Setup(_c, xr, _c.Start - fwd * 9 + new Vector3(fwd.Z, 0, -fwd.X) * 2.5f, _c.StartYaw);
+        if (inBarn) _player.Setup(_c, xr, footStart, footYaw);
+        else _player.Setup(_c, xr, _c.Start - fwd * 9 + new Vector3(fwd.Z, 0, -fwd.X) * 2.5f, _c.StartYaw);
+        barn?.Bind(_player);
+        if (_barnLights) barn?.SetLights(true);
+        if (_barnCheck) { barn?.Check(); GetTree().Quit(); return; }
+        if (_barnView != null && barn != null && !xr)
+        {
+            var eye = barn.Transform * new Vector3(_barnView[0], _barnView[1], _barnView[2]);
+            _player.Look(new Vector3(eye.X, _barnView[1], eye.Z), barn.Transform.Basis.GetEuler().Y + Mathf.DegToRad(_barnView[3]), Mathf.DegToRad(_barnView[4]));
+        }
         _player.Eye.MakeCurrent();
 
         if (_view != null && !xr) _player.Look(new Vector3(_view[0], _view[1], _view[2]), Mathf.DegToRad(_view[3]), Mathf.DegToRad(_view[4]));
@@ -179,6 +223,11 @@ public partial class Main : Node3D
         _drive = new Drive { Name = "Drive", WaterPools = pools };
         AddChild(_drive);
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
+        barn?.AddWalls(_drive.Ground);
+        barn?.CutGround(_terrain, _drive.Patch);
+        // The overhead crane, in the world's model (sim/Gantry.cs), worked by its pendant (scripts/BarnCrane.cs).
+        barn?.AddCrane(_drive.Sim, _drive.SayWorld);
+        if (barn != null) barn.Demo = _gantryDemo;
         // The water's surface: the place's rivers and lakes and the test pools, one mesh (scripts/Water.cs).
         var water = new Water { Name = "Water" };
         AddChild(water);
