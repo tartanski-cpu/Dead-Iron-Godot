@@ -42,15 +42,19 @@ public sealed class Toolkit
     public double Pouring;
     static ToolsConfig TL => Data.Config.tools;
 
-    public Toolkit(Simulation sim, EngineBay bay, string me, Node parent, Vector3 matAt, float matYaw, Action<string, double, string> say)
+    public Toolkit(Simulation sim, EngineBay bay, string me, Node parent, Vector3 matAt, float matYaw, Action<string, double, string> say, Dictionary<string, Transform3D> homes = null)
     {
         _sim = sim;
         _bay = bay;
         _me = me;
         _say = say;
-        var mat = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.55f, 0.01f, 1.85f) }, MaterialOverride = Lit(new Color(0.16f, 0.15f, 0.13f)) };
-        mat.Transform = new Transform3D(new Basis(Vector3.Up, matYaw), matAt + new Vector3(0, 0.005f, 0));
-        parent.AddChild(mat);
+        // (In the barn the things stand where the web game keeps them, on the bench: `homes`. Else on a mat.)
+        if (homes == null)
+        {
+            var mat = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.55f, 0.01f, 1.85f) }, MaterialOverride = Lit(new Color(0.16f, 0.15f, 0.13f)) };
+            mat.Transform = new Transform3D(new Basis(Vector3.Up, matYaw), matAt + new Vector3(0, 0.005f, 0));
+            parent.AddChild(mat);
+        }
         for (int i = 0; i < KINDS.Length; i++)
         {
             var kind = KINDS[i].kind;
@@ -59,7 +63,7 @@ public sealed class Toolkit
             _models[kind] = m;
             // Laid in a row down the mat.
             var along = new Basis(Vector3.Up, matYaw) * new Vector3(0, 0, -0.8f + i * 0.265f);
-            _home[kind] = new Transform3D(new Basis(Vector3.Up, matYaw), matAt + along + new Vector3(0, 0.012f, 0));
+            _home[kind] = homes != null && homes.TryGetValue(kind, out var h) ? h : new Transform3D(new Basis(Vector3.Up, matYaw), matAt + along + new Vector3(0, 0.012f, 0));
             m.Transform = _home[kind];
         }
         _ring = new MeshInstance3D
