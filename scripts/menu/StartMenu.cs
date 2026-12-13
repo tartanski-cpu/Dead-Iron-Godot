@@ -43,7 +43,7 @@ public partial class StartMenu : Node3D
 
     public override void _Ready()
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = Args.User;
         if (args.Any(a => GameSwitches.Any(g => g.EndsWith("=") ? a.StartsWith(g) : a == g || a.StartsWith(g + "="))))
         {
             CallDeferred(MethodName.ToGame);

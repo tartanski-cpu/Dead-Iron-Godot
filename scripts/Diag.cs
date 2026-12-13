@@ -39,7 +39,7 @@ public partial class Diag : Node
     {
         if (_read) return;
         _read = true;
-        foreach (var a in OS.GetCmdlineUserArgs())
+        foreach (var a in Args.User)
         {
             switch (a)
             {
@@ -113,7 +113,7 @@ public partial class Diag : Node
         {
             if (Fov0) { xr.FoveationDynamic = false; xr.FoveationLevel = 0; }
             var vp = GetViewport();
-            GD.Print($"diag start: switches[{Switches()} ] foveation {xr.FoveationLevel} dynamic {xr.FoveationDynamic}, render size {xr.GetRenderTargetSize()}, multiplier {xr.RenderTargetSizeMultiplier}, msaa {vp.Msaa3D}, scale {vp.Scaling3DScale} {vp.Scaling3DMode}, play area {xr.XRPlayAreaMode}, refresh {xr.DisplayRefreshRate}, adapter {RenderingServer.GetVideoAdapterName()}");
+            GD.Print($"diag start: switches[{Switches()} ] foveation {xr.FoveationLevel} dynamic {xr.FoveationDynamic}, render size {xr.GetRenderTargetSize()}, multiplier {xr.RenderTargetSizeMultiplier}, msaa {vp.Msaa3D}, scale {vp.Scaling3DScale} {vp.Scaling3DMode}, play area {xr.XRPlayAreaMode}, refresh {xr.DisplayRefreshRate}, adapter {RenderingServer.GetVideoAdapterName()}, reference space setting {ProjectSettings.GetSetting("xr/openxr/reference_space")}, depth submitted {ProjectSettings.GetSetting("xr/openxr/submit_depth_buffer")}");
             xr.SessionVisible += () => GD.Print($"diag t={_t:0.0}: XR session VISIBLE (not focused)");
             xr.SessionFocussed += () => GD.Print($"diag t={_t:0.0}: XR session FOCUSED");
             xr.SessionStopping += () => GD.Print($"diag t={_t:0.0}: XR session STOPPING");

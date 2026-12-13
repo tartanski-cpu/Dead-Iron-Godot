@@ -70,7 +70,7 @@ public partial class Main : Node3D
         var pad = new Pad { Name = "Pad" };
         AddChild(pad);
         pad.Configure(_s);
-        foreach (var a in OS.GetCmdlineUserArgs())
+        foreach (var a in Args.User)
         {
             if (a == "--bench") _benchThenQuit = true;
             if (a.StartsWith("--shot=")) _shot = a.Substring(7);
