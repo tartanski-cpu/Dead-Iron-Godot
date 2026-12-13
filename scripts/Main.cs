@@ -220,6 +220,10 @@ public partial class Main : Node3D
             _player.Look(new Vector3(eye.X, _barnView[1], eye.Z), barn.Transform.Basis.GetEuler().Y + Mathf.DegToRad(_barnView[3]), Mathf.DegToRad(_barnView[4]));
         }
         _player.Eye.MakeCurrent();
+        // A veil over the eye until the frames settle: the first frames of a place draw everything for the
+        // first time and on the Quest took about 5 s at 4 frames a second (the headset showed grey). The world
+        // is drawn behind it, so it is ready when the veil lifts.
+        if (whole && xr) { _veil = Veil(map); _player.Eye.AddChild(_veil); }
 
         if (_view != null && !xr) _player.Look(new Vector3(_view[0], _view[1], _view[2]), Mathf.DegToRad(_view[3]), Mathf.DegToRad(_view[4]));
 
@@ -333,6 +337,42 @@ public partial class Main : Node3D
     }
 
     /// <summary>The headset if there is one: OpenXR, its refresh rate, the viewport handed to it.</summary>
+    Node3D _veil;
+    int _veilCalm;
+    double _veilAge;
+
+    /// <summary>Lifts the veil once 30 frames running are quick, or after 15 s whatever happens.</summary>
+    void UpdateVeil(double delta)
+    {
+        if (_veil == null) return;
+        _veilAge += delta;
+        _veilCalm = delta < 0.03 ? _veilCalm + 1 : 0;
+        if (_veilCalm < 30 && _veilAge < 15) return;
+        GD.Print($"veil lifted after {_veilAge:0.0} s");
+        _veil.QueueFree();
+        _veil = null;
+    }
+
+    /// <summary>A dark sphere round the eye, drawn over everything, with the loading words on it.</summary>
+    static Node3D Veil(string map)
+    {
+        string name = MapInfo.Load().Find(m => m.Id == map)?.Name ?? map;
+        var root = new Node3D { Name = "Veil" };
+        var mat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.07f, 0.07f, 0.05f),
+            NoDepthTest = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled, RenderPriority = 120,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        };
+        root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 3, Height = 6, RadialSegments = 16, Rings = 8 }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        root.AddChild(new Label3D
+        {
+            Text = $"LOADING {name.ToUpperInvariant()}…", FontSize = 64, PixelSize = 0.0018f, Position = new Vector3(0, -0.1f, -2.2f),
+            Modulate = new Color(0.96f, 0.62f, 0.2f), Shaded = false, OutlineSize = 0, NoDepthTest = true, RenderPriority = 127,
+        });
+        return root;
+    }
+
     /// <summary>"Loading <map>…" on a dark card in front of you (headset or screen), while a place is built.</summary>
     static Node3D LoadingCard(bool xr, string map)
     {
@@ -488,6 +528,7 @@ public partial class Main : Node3D
     {
         if (_drive == null) return;   // (still building the place behind the loading card)
         _frame++;
+        UpdateVeil(delta);
         _terrain.Update(_player.Eye.GlobalPosition);
         _clutter?.Update(_player.Eye.GlobalPosition);
         if (_shot != null && (_shotAt >= 0 ? _drive.Time >= _shotAt : _frame == 30))
