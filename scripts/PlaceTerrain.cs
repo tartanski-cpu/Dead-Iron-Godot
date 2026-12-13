@@ -103,6 +103,7 @@ public partial class PlaceTerrain : Terrain
         }
         _perPixel = s.B("groundPerPixel", true);
         if (_perPixel) Land(s);
+        Light(s);
         _mat.SetShaderParameter("forest_colour", _forestFar);
         _mat.SetShaderParameter("forest_from", s.F("treeRange", 650) * 0.55f);
         _mat.SetShaderParameter("forest_full", s.F("treeRange", 650) * 0.95f);
@@ -223,7 +224,7 @@ public partial class PlaceTerrain : Terrain
         float cell = (float)_g.SoftCell;
         void P(string k, Variant v) { _mat.SetShaderParameter(k, v); }
         P("per_pixel", 1.0f);
-        P("land", tex);
+        P("land_class", tex);
         P("land_at", new Vector4((float)(-_g.HalfX - _g.ox), (float)(-_g.HalfZ - _g.oz), cell, cell));
         P("land_size", new Vector2(nx, nz));
         P("gravel_colour", new Vector3(_gravel.R, _gravel.G, _gravel.B) * _ground);
@@ -240,6 +241,45 @@ public partial class PlaceTerrain : Terrain
         P("rock_detail", s.F("groundRock", 1));
         P("rock_far", s.F("groundRockFar", 200));
         P("verge_far", s.F("groundVergeFar", 110));
+    }
+
+    /// <summary>Pass 2: the place's baked sky light (tools/bake/light.py) as a picture over its height
+    /// grid, with each tree's shade laid in (a dark foot, deepening where trees stand close), for the
+    /// ground's shader (place_light).</summary>
+    void Light(Settings s)
+    {
+        if (_p.Light == null || _p.Light.Length != _g.Nx * _g.Nz) return;
+        int nx = _g.Nx, nz = _g.Nz;
+        var px = (byte[])_p.Light.Clone();
+        float cell = (float)_g.Cell, foot = s.F("groundTreeShade", 0.12f), deepest = s.F("groundTreeShadeMost", 0.45f);
+        if (foot > 0)
+        {
+            var shade = new float[nx * nz];
+            var t = _p.Trees;
+            for (int i = 0; i < t.Length; i += 5)
+            {
+                // (The trees are in the scene's frame; the grid's point (0, 0) is at -half - o.)
+                float fc = (float)((t[i] + _g.ox + _g.HalfX) / cell), fr = (float)((t[i + 1] + _g.oz + _g.HalfZ) / cell);
+                int c = (int)MathF.Floor(fc), r = (int)MathF.Floor(fr);
+                float u = fc - c, v = fr - r;
+                for (int k = 0; k < 4; k++)
+                {
+                    int cc = c + (k & 1), rr = r + (k >> 1);
+                    if (cc < 0 || rr < 0 || cc >= nx || rr >= nz) continue;
+                    shade[rr * nx + cc] += foot * ((k & 1) == 1 ? u : 1 - u) * ((k >> 1) == 1 ? v : 1 - v) * MathF.Min(1, 25 / (cell * cell));
+                }
+            }
+            for (int i = 0; i < px.Length; i++) px[i] = (byte)(px[i] * (1 - MathF.Min(deepest, shade[i])));
+        }
+        var img = Image.CreateFromData(nx, nz, false, Image.Format.L8, px);
+        img.GenerateMipmaps();
+        void P(string k, Variant val) { _mat.SetShaderParameter(k, val); }
+        P("light_map", ImageTexture.CreateFromImage(img));
+        P("has_light", 1.0f);
+        P("light_at", new Vector4((float)(-_g.HalfX - _g.ox), (float)(-_g.HalfZ - _g.oz), cell, cell));
+        P("light_size", new Vector2(nx, nz));
+        P("light_amount", s.F("groundLight", 1));
+        P("light_open", s.F("groundLightOpen", 0.92f));
     }
 
     bool HasFine() => _p.Meta.GetProperty("fine").ValueKind == JsonValueKind.Object;
@@ -580,7 +620,7 @@ public partial class PlaceTerrain : Terrain
 
     public override void ShareLayers(ShaderMaterial m)
     {
-        foreach (var k in new[] { "layers", "has_layers", "tex_shade" }) m.SetShaderParameter(k, _mat.GetShaderParameter(k));
+        foreach (var k in new[] { "layers", "has_layers", "tex_shade", "light_map", "has_light", "light_at", "light_size", "light_amount", "light_open" }) m.SetShaderParameter(k, _mat.GetShaderParameter(k));
         m.SetShaderParameter("dry_specular", 0.0f);
     }
 

@@ -55,6 +55,7 @@ void fragment() {
 	} else {
 		c = place_layers(c, world_xz, away, UV, COLOR.a);
 	}
+	c *= place_light(world_xz);
 	ALBEDO = mix(c, forest_colour, COLOR.a * smoothstep(forest_from, forest_full, away));
 	ROUGHNESS = 0.95;
 }

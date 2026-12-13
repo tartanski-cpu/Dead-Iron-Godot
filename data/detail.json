@@ -9,7 +9,9 @@
       "groundBumpFar": 20,
       "groundRock": 1.0,
       "groundRockFar": 90,
-      "groundVergeFar": 110
+      "groundVergeFar": 110,
+      "groundLight": 1.0,
+      "groundTreeShade": 0.12
     },
     "pc": {
       "groundPerPixel": true,
@@ -19,7 +21,9 @@
       "groundBumpFar": 50,
       "groundRock": 1.0,
       "groundRockFar": 300,
-      "groundVergeFar": 220
+      "groundVergeFar": 220,
+      "groundLight": 1.0,
+      "groundTreeShade": 0.12
     },
     "ultra": {
       "groundPerPixel": true,
@@ -29,7 +33,9 @@
       "groundBumpFar": 90,
       "groundRock": 1.0,
       "groundRockFar": 600,
-      "groundVergeFar": 400
+      "groundVergeFar": 400,
+      "groundLight": 1.0,
+      "groundTreeShade": 0.12
     }
   }
 }

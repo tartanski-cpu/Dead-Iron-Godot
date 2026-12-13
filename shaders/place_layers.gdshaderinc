@@ -53,7 +53,7 @@ vec3 place_layers(vec3 c, vec2 world_xz, float away, vec2 share, float trees) {
 // softness. Read with the filter's blend and sharpened here, so a track's edge is a clean line at every
 // distance instead of the mesh's 5 m blend; near you the edge is broken by the photos' own heights (a
 // stone of the track standing proud of the grass) and a ragged wander.
-uniform sampler2D land : filter_linear, repeat_disable;
+uniform sampler2D land_class : filter_linear, repeat_disable;
 uniform vec4 land_at = vec4(0.0, 0.0, 5.0, 5.0); // scene x, z of texel 0's middle; the grid's cell (m) twice
 uniform vec2 land_size = vec2(1.0);
 uniform vec3 gravel_colour = vec3(0.4);
@@ -88,7 +88,7 @@ vec3 place_land(vec3 c, vec3 wp, float away, vec3 wn, float trees, out vec3 n_ou
 	vec2 world_xz = wp.xz;
 	n_out = wn;
 	vec2 luv = ((world_xz - land_at.xy) / land_at.z + 0.5) / land_size;
-	vec4 L = texture(land, luv);
+	vec4 L = texture(land_class, luv);
 	float soft = L.a;
 	float rock = smoothstep(rock_slope.x, rock_slope.y, 1.0 - wn.y);
 	float near = 1.0 - smoothstep(bump_far * 0.6, bump_far, away);
@@ -117,7 +117,7 @@ vec3 place_land(vec3 c, vec3 wp, float away, vec3 wn, float trees, out vec3 n_ou
 	float earth = ph_sharp(L.g + wobble, aa);
 	float concrete = ph_sharp(L.b + rag * 0.3, aa);
 	float way = max(gravel, earth) * (1.0 - rock);
-	float mud = smoothstep(mud_soft.x, mud_soft.y, soft) * earth;
+	float wet_earth = smoothstep(mud_soft.x, mud_soft.y, soft) * earth;
 	// The made ground's own colours (what the photos average to, far off).
 	vec3 made = mix(mix(earth_colour, bog_colour, smoothstep(mud_soft.x, mud_soft.y, soft)), gravel_colour, gravel / max(gravel + earth * (1.0 - gravel), 1e-3));
 	c = mix(c, made, way);
@@ -139,7 +139,7 @@ vec3 place_land(vec3 c, vec3 wp, float away, vec3 wn, float trees, out vec3 n_ou
 			float lie = texture(layers, vec3(world_xz / track_patch, 1.0)).g * 0.6 + texture(layers, vec3(world_xz / (track_patch * 0.37) + vec2(0.41, 0.07), 0.0)).g * 0.4;
 			vec3 surf = mix(t0.rgb, t1, track_share * smoothstep(0.38, 0.52, lie + (t1.g - 0.45) * 0.3));
 			// A wet track's earth: the soft ground's picture.
-			if (mud > 0.004) surf = mix(surf, texture(layers, vec3(tuv * 0.9 + vec2(0.13, 0.42), 2.0)).rgb, mud);
+			if (wet_earth > 0.004) surf = mix(surf, texture(layers, vec3(tuv * 0.9 + vec2(0.13, 0.42), 2.0)).rgb, wet_earth);
 			c = mix(c, surf * tex_shade, way);
 		}
 		// Relief near you: the track's or the hill's photo heights tilt the ground's normal.
@@ -159,4 +159,22 @@ vec3 place_land(vec3 c, vec3 wp, float away, vec3 wn, float trees, out vec3 n_ou
 		c *= mix(1.0, d * 2.0, rock * rock_detail * (1.0 - smoothstep(rock_far * 0.6, rock_far, away)));
 	}
 	return c;
+}
+
+// ---- Pass 2 (docs/MAPS.md): baked light ----
+// The place's sky light (tools/bake/light.py, with the trees' shade laid in by scripts/PlaceTerrain.cs
+// Light): 1 open to the whole sky, less in hollows, gullies, under steep slopes and under trees. It
+// darkens the ground's colour (so the sun's light as well as the sky's), by `light_amount`.
+uniform sampler2D light_map : filter_linear_mipmap, repeat_disable;
+uniform float has_light = 0.0;
+uniform vec4 light_at = vec4(0.0, 0.0, 5.0, 5.0); // scene x, z of texel 0's middle; the grid's cell twice
+uniform vec2 light_size = vec2(1.0);
+uniform float light_amount = 1.0;
+uniform float light_open = 0.92;   // sky light counted as fully open (most open ground reads unshaded)
+
+float place_light(vec2 world_xz) {
+	if (has_light < 0.5) return 1.0;
+	vec2 uv = ((world_xz - light_at.xy) / light_at.z + 0.5) / light_size;
+	float v = texture(light_map, uv).r;
+	return mix(1.0, clamp(v / light_open, 0.0, 1.0), light_amount);
 }
