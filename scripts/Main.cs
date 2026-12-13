@@ -124,9 +124,20 @@ public partial class Main : Node3D
             for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         }
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        // Between the big steps of building a place, a frame is drawn: on the Quest each step takes seconds,
+        // and a headset given no frame for that long shows grey in place of the loading card.
+        long last = 0;
+        async System.Threading.Tasks.Task Breathe(string step)
+        {
+            if (!whole) return;
+            GD.Print($"place {map}: {step} {clock.ElapsedMilliseconds - last} ms");
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            last = clock.ElapsedMilliseconds;
+        }
         Place place = null;
         // (A place that will not load gives one clear error and the stage 1 square, never a grey screen.)
         if (whole) try { place = Place.Load(map); } catch (Exception e) { GD.PrintErr($"place {map} would not load, so the stage 1 square instead: {e.Message}"); whole = false; }
+        await Breathe("read");
         _c = whole ? Chunk.FromPlace(place) : Chunk.Load(_s.S("place"));
         // The ground that gives (data/deform.json): its test bogs go on before anything reads the ground.
         var deform = DeformPatch.LoadJson();
@@ -137,13 +148,16 @@ public partial class Main : Node3D
         var pools = Water.LayPools(_c);
         if (_along >= 0) StartAlong(_along);
 
+        await Breathe("ground data");
         Sky(xr);
         _terrain = whole ? new PlaceTerrain { Name = "Terrain" } : new Terrain { Name = "Terrain" };
         AddChild(_terrain);
         _terrain.Build(_c, _s);
+        await Breathe("ground drawn");
         var trees = new Node3D { Name = whole ? "Place" : "Trees" };
         AddChild(trees);
         if (whole) PlaceThings.Build(trees, _c.Place, _s);
+        await Breathe("trees, rocks, water, buildings");
         // The barn and workshop (scripts/Barn.cs, docs/BARN.md), where the place has one.
         Barn barn = null;
         if (whole && Barn.Exported && Barn.PoseOf(_c.Place, out _))
@@ -152,6 +166,7 @@ public partial class Main : Node3D
             AddChild(barn);
             barn.Build(_c.Place, _s);
         }
+        await Breathe("barn");
         // A game starts in the barn, as the web game's: her in its third bay, nose out, and you by the bench
         // (data/stage1.json "startAt": "barn" or "trail"; the drives and clips for the tests keep the trail's start).
         bool inBarn = barn != null && (_startAt ?? _s.S("startAt", "barn")) == "barn" && _along < 0 && !_autodrive && !_chase && !_benchThenQuit;
@@ -177,6 +192,7 @@ public partial class Main : Node3D
             _clutter.Build(_c.Place, _s);
         }
         else Trees.Build(trees, _c, _s);
+        await Breathe("clutter");
         if (whole) GD.Print($"place {map}: loaded and built in {clock.ElapsedMilliseconds} ms");
         // (Out of the tree at once, not at the frame's end: its camera and origin were the current ones,
         // and the player's, made next, must take over. Left in, the headset drew from a camera no longer there: grey.)
