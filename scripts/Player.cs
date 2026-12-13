@@ -331,8 +331,20 @@ public partial class Player : Node3D
         }
     }
 
+    // Headset: the tracking space is centred on your head once its pose first arrives, so you stand
+    // where the game puts you whatever your boundary is. (The tracking origin is the boundary's middle:
+    // sitting at the PC some 6 m from a drawn room boundary, you started 6 m off, inside the barn's wall
+    // or down its pit, and saw grey.) Height is kept: the floor stays the floor.
+    bool _centred;
+
     public override void _Process(double delta)
     {
+        if (Xr && !_centred && Eye.Position != Vector3.Zero)
+        {
+            XRServer.CenterOnHmd(XRServer.RotationMode.ResetButKeepTilt, true);
+            _centred = true;
+            GD.Print($"headset centred (head was at {Eye.Position} in the tracking space)");
+        }
         if (Xr) { GripAt(0); GripAt(1); }
         if (!Xr) PadLook((float)delta);
         if (Driven || Seated) return;
