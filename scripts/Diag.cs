@@ -31,8 +31,43 @@ public partial class Diag : Node
     public Chunk C;
     public Terrain Ground;
 
-    public static bool MobileVr, FakeXr, NoCard, Pictures, NoFog, SkyColour, NoTerrain, NoNear, NoFar, PlainGround, NoThings, NoClutter, NoWater, NoBarn, NoTrucks, NoHud, NoShadows, Fov0, FixOrigin;
+    public static bool MobileVr, FakeXr, NoCard, Pictures, NoFog, SkyColour, NoTerrain, NoNear, NoFar, PlainGround, NoThings, NoClutter, NoWater, NoBarn, NoTrucks, NoHud, NoShadows, Fov0, FixOrigin, Scale1, Msaa0, Centre;
     static bool _read;
+
+    /// <summary>
+    /// A diag line: to the log, and in the headset also to diag.txt in the game's own folder there
+    /// (/sdcard/Android/data/com.tartanski.deadiron/files/), so a session played as usual can be read
+    /// afterwards over the cable (adb pull) without the log having been watched at the time.
+    /// </summary>
+    public static void Out(string line)
+    {
+        GD.Print(line);
+        if (OS.GetName() != "Android") return;
+        if (!_fileTried)
+        {
+            _fileTried = true;
+            const string dir = "/sdcard/Android/data/com.tartanski.deadiron/files";
+            try
+            {
+                DirAccess.MakeDirRecursiveAbsolute(dir);
+                string path = dir + "/diag.txt";
+                _file = FileAccess.FileExists(path) ? FileAccess.Open(path, FileAccess.ModeFlags.ReadWrite) : FileAccess.Open(path, FileAccess.ModeFlags.Write);
+                if (_file == null) GD.Print($"diag: {path} not opened: {FileAccess.GetOpenError()}");
+                else
+                {
+                    _file.SeekEnd();
+                    _file.StoreLine($"=== {Time.GetDatetimeStringFromSystem()} (headset clock), unix {Time.GetUnixTimeFromSystem():0}, version {ProjectSettings.GetSetting("application/config/version")}");
+                }
+            }
+            catch (Exception e) { GD.Print($"diag: file failed: {e.Message}"); _file = null; }
+        }
+        if (_file == null) return;
+        _file.StoreLine(line);
+        _file.Flush();
+    }
+    static FileAccess _file;
+    static bool _fileTried;
+    bool _centred;
 
     /// <summary>Read the switches (once).</summary>
     public static void ReadArgs()
@@ -59,6 +94,9 @@ public partial class Diag : Node
                 case "--noshadows": NoShadows = true; break;
                 case "--fov0": Fov0 = true; break;
                 case "--fixorigin": FixOrigin = true; break;
+                case "--scale1": Scale1 = true; break;
+                case "--msaa0": Msaa0 = true; break;
+                case "--centre": Centre = true; break;
                 case "--nocard": NoCard = true; break;
                 case "--fakexr": FakeXr = true; break;
                 case "--mobilevr": MobileVr = true; break;
@@ -70,7 +108,7 @@ public partial class Diag : Node
     public static void Step(string what, System.Diagnostics.Stopwatch clock)
     {
         if (Switches() != "" || XRServer.PrimaryInterface != null && XRServer.PrimaryInterface.IsInitialized())
-            GD.Print($"diag step: {what} at {clock.ElapsedMilliseconds} ms");
+            Out($"diag step: {what} at {clock.ElapsedMilliseconds} ms");
     }
 
     /// <summary>The switches that change the scene, said in one line (empty: none).</summary>
@@ -80,7 +118,7 @@ public partial class Diag : Node
         void S(bool on, string n) { if (on) b.Append(' ').Append(n); }
         S(Pictures, "diag"); S(NoFog, "nofog"); S(SkyColour, "skycolour"); S(NoTerrain, "noterrain"); S(NoNear, "nonear"); S(NoFar, "nofar");
         S(PlainGround, "plainground"); S(NoThings, "nothings"); S(NoClutter, "noclutter"); S(NoWater, "nowater"); S(NoBarn, "nobarn");
-        S(NoTrucks, "notrucks"); S(NoHud, "nohud"); S(NoShadows, "noshadows"); S(Fov0, "fov0"); S(FixOrigin, "fixorigin"); S(NoCard, "nocard"); S(FakeXr, "fakexr"); S(MobileVr, "mobilevr");
+        S(NoTrucks, "notrucks"); S(NoHud, "nohud"); S(NoShadows, "noshadows"); S(Fov0, "fov0"); S(FixOrigin, "fixorigin"); S(Scale1, "scale1"); S(Msaa0, "msaa0"); S(Centre, "centre"); S(NoCard, "nocard"); S(FakeXr, "fakexr"); S(MobileVr, "mobilevr");
         return b.ToString();
     }
 
@@ -88,12 +126,12 @@ public partial class Diag : Node
     public static bool StartMobileVr(Viewport vp)
     {
         if (!MobileVr) return false;
-        if (XRServer.FindInterface("Native mobile") is not MobileVRInterface m) { GD.Print("diag: no Native mobile interface"); return false; }
+        if (XRServer.FindInterface("Native mobile") is not MobileVRInterface m) { Out("diag: no Native mobile interface"); return false; }
         m.K1 = 0; m.K2 = 0; m.Oversample = 1; m.EyeHeight = 1.7;
-        if (!m.IsInitialized() && !m.Initialize()) { GD.Print("diag: Native mobile would not start"); return false; }
+        if (!m.IsInitialized() && !m.Initialize()) { Out("diag: Native mobile would not start"); return false; }
         XRServer.PrimaryInterface = m;
         // (Stereo drawing begins once the game is built, in _Ready: loading the truck's model with it on stuck here for ever.)
-        GD.Print($"diag: stereo by Native mobile, views {m.GetViewCount()}");
+        Out($"diag: stereo by Native mobile, views {m.GetViewCount()}");
         return true;
     }
 
@@ -112,22 +150,24 @@ public partial class Diag : Node
         if (xr != null && xr.IsInitialized())
         {
             if (Fov0) { xr.FoveationDynamic = false; xr.FoveationLevel = 0; }
+            // (In the headset the small pictures are always taken, so a session started as usual from the menu has them.)
+            Pictures = true;
             var vp = GetViewport();
-            GD.Print($"diag start: switches[{Switches()} ] foveation {xr.FoveationLevel} dynamic {xr.FoveationDynamic}, render size {xr.GetRenderTargetSize()}, multiplier {xr.RenderTargetSizeMultiplier}, msaa {vp.Msaa3D}, scale {vp.Scaling3DScale} {vp.Scaling3DMode}, play area {xr.XRPlayAreaMode}, refresh {xr.DisplayRefreshRate}, adapter {RenderingServer.GetVideoAdapterName()}, reference space setting {ProjectSettings.GetSetting("xr/openxr/reference_space")}, depth submitted {ProjectSettings.GetSetting("xr/openxr/submit_depth_buffer")}");
-            xr.SessionVisible += () => GD.Print($"diag t={_t:0.0}: XR session VISIBLE (not focused)");
-            xr.SessionFocussed += () => GD.Print($"diag t={_t:0.0}: XR session FOCUSED");
-            xr.SessionStopping += () => GD.Print($"diag t={_t:0.0}: XR session STOPPING");
-            xr.SessionLossPending += () => GD.Print($"diag t={_t:0.0}: XR session LOSS PENDING");
-            xr.PoseRecentered += () => GD.Print($"diag t={_t:0.0}: XR POSE RECENTERED (reference space changed)");
+            Out($"diag start: switches[{Switches()} ] foveation {xr.FoveationLevel} dynamic {xr.FoveationDynamic}, render size {xr.GetRenderTargetSize()}, multiplier {xr.RenderTargetSizeMultiplier}, msaa {vp.Msaa3D}, scale {vp.Scaling3DScale} {vp.Scaling3DMode}, play area {xr.XRPlayAreaMode}, refresh {xr.DisplayRefreshRate}, adapter {RenderingServer.GetVideoAdapterName()}, reference space setting {ProjectSettings.GetSetting("xr/openxr/reference_space")}, depth submitted {ProjectSettings.GetSetting("xr/openxr/submit_depth_buffer")}");
+            xr.SessionVisible += () => Out($"diag t={_t:0.0}: XR session VISIBLE (not focused)");
+            xr.SessionFocussed += () => Out($"diag t={_t:0.0}: XR session FOCUSED");
+            xr.SessionStopping += () => Out($"diag t={_t:0.0}: XR session STOPPING");
+            xr.SessionLossPending += () => Out($"diag t={_t:0.0}: XR session LOSS PENDING");
+            xr.PoseRecentered += () => Out($"diag t={_t:0.0}: XR POSE RECENTERED (reference space changed)");
         }
-        else GD.Print($"diag start (no headset): switches[{Switches()} ]");
+        else Out($"diag start (no headset): switches[{Switches()} ]");
     }
 
     /// <summary>Hide or change what the switches name.</summary>
     void Apply()
     {
         var g = (Node)Game;
-        void Hide(string name) { if (g.GetNodeOrNull(name) is Node3D n) { n.Visible = false; GD.Print($"diag: {name} hidden"); } }
+        void Hide(string name) { if (g.GetNodeOrNull(name) is Node3D n) { n.Visible = false; Out($"diag: {name} hidden"); } }
         if (NoTerrain) Hide("Terrain");
         if (NoThings) { Hide("Place"); Hide("Trees"); }
         if (NoClutter) Hide("Clutter");
@@ -148,7 +188,7 @@ public partial class Diag : Node
                     we.Environment.AmbientLightColor = new Color(0.6f, 0.6f, 0.6f);
                 }
                 var e = we.Environment;
-                GD.Print($"diag env: background {e.BackgroundMode}, fog {e.FogEnabled} {e.FogMode} density {e.FogDensity} depth {e.FogDepthBegin}-{e.FogDepthEnd} sky affect {e.FogSkyAffect}, tonemap {e.TonemapMode}, glow {e.GlowEnabled}, ssao {e.SsaoEnabled}");
+                Out($"diag env: background {e.BackgroundMode}, fog {e.FogEnabled} {e.FogMode} density {e.FogDensity} depth {e.FogDepthBegin}-{e.FogDepthEnd} sky affect {e.FogSkyAffect}, tonemap {e.TonemapMode}, glow {e.GlowEnabled}, ssao {e.SsaoEnabled}");
             }
     }
 
@@ -158,10 +198,18 @@ public partial class Diag : Node
         var eye = Player.Eye;
         var origin = Player.Origin;
         if (FixOrigin && origin != null && origin.IsInsideTree()) XRServer.WorldOrigin = origin.GlobalTransform;
+        // (--centre: once the headset knows where the head is, the tracking space is turned and moved so the
+        // head stands over the player's origin, its height kept: the maps branch's try, as a switch.)
+        if (Centre && !_centred && XRServer.GetHmdTransform().Origin != Vector3.Zero)
+        {
+            _centred = true;
+            Out($"diag t={_t:0.0}: centring on the head (head at {V(XRServer.GetHmdTransform().Origin)} in the tracking space)");
+            XRServer.CenterOnHmd(XRServer.RotationMode.ResetButKeepTilt, true);
+        }
         if (_t >= _next)
         {
             _next += _t < 40 ? 1 : 5;
-            try { Line(); } catch (Exception e) { GD.Print($"diag line failed: {e.Message}"); }
+            try { Line(); } catch (Exception e) { Out($"diag line failed: {e.Message}"); }
         }
         if (Pictures && !_taking && _shot < _shotAt.Length && _t >= _shotAt[_shot])
         {
@@ -189,7 +237,7 @@ public partial class Diag : Node
         ulong prims = RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
         ulong draws = RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
         string tiles = Ground is PlaceTerrain pt ? $" tiles {pt.Tiles} hole {pt.Hole}" : "";
-        GD.Print($"diag t={_t:0.0} fps {Engine.GetFramesPerSecond():0} | drawn-from {V(drawn.Origin)} look {V(-drawn.Basis.Z)} ground {groundDrawn:0.00} (head {drawn.Origin.Y - groundDrawn:0.00} m up) | world origin {V(wo.Origin)} scale {XRServer.WorldScale:0.00} | origin node {(origin != null ? V(origin.GlobalPosition) : "none")} current {origin?.Current} | eye node {V(ep)} local {V(eye.Position)} (ground {groundEye:0.00}) | hmd {V(hmd.Origin)} | camera {(cam != null ? cam.GetPath().ToString() : "NONE")} near {cam?.Near} far {cam?.Far} mask {cam?.CullMask} | frame objs {objs} prims {prims} draws {draws}{tiles}");
+        Out($"diag t={_t:0.0} fps {Engine.GetFramesPerSecond():0} | drawn-from {V(drawn.Origin)} look {V(-drawn.Basis.Z)} ground {groundDrawn:0.00} (head {drawn.Origin.Y - groundDrawn:0.00} m up) | world origin {V(wo.Origin)} scale {XRServer.WorldScale:0.00} | origin node {(origin != null ? V(origin.GlobalPosition) : "none")} current {origin?.Current} | eye node {V(ep)} local {V(eye.Position)} (ground {groundEye:0.00}) | hmd {V(hmd.Origin)} | camera {(cam != null ? cam.GetPath().ToString() : "NONE")} near {cam?.Near} far {cam?.Far} mask {cam?.CullMask} | frame objs {objs} prims {prims} draws {draws}{tiles}");
         // The XR origins and cameras in the scene (written again only when they change).
         var sb = new StringBuilder();
         foreach (var n in GetTree().Root.FindChildren("*", "XROrigin3D", true, false))
@@ -198,7 +246,7 @@ public partial class Diag : Node
             sb.Append($" camera {n.GetPath()} ({n.GetClass()}) current {((Camera3D)n).Current} at {V(((Camera3D)n).GlobalPosition)};");
         var s = sb.ToString();
         string key = System.Text.RegularExpressions.Regex.Replace(s, @"at \([^)]*\)", "");
-        if (key != _lastNodes || _line++ % 10 == 0) { _lastNodes = key; GD.Print($"diag nodes:{s}"); }
+        if (key != _lastNodes || _line++ % 10 == 0) { _lastNodes = key; Out($"diag nodes:{s}"); }
     }
 
     /// <summary>
@@ -214,7 +262,7 @@ public partial class Diag : Node
             await Picture($"{name}-drawn", drawn);
             await Picture($"{name}-eye", Player.Eye.GlobalTransform);
         }
-        catch (Exception e) { GD.Print($"diag picture failed: {e.Message}"); }
+        catch (Exception e) { Out($"diag picture failed: {e.Message}"); }
         _taking = false;
     }
 
@@ -228,7 +276,7 @@ public partial class Diag : Node
         for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var img = sv.GetTexture().GetImage();
         sv.QueueFree();
-        if (img == null) { GD.Print($"WIT {name} no picture"); return; }
+        if (img == null) { Out($"WIT {name} no picture"); return; }
         if (img.IsCompressed()) img.Decompress();
         img.Convert(Image.Format.Rgb8);
         // The picture's colours in 4 x 3 blocks (hex), readable without decoding it.
@@ -244,11 +292,11 @@ public partial class Diag : Node
                 sb.Append(new Color(r / n, gg / n, b / n).ToHtml(false)).Append(bx < 3 ? ' ' : '|');
             }
         }
-        GD.Print($"WIT {name} at {V(at.Origin)} look {V(-at.Basis.Z)} blocks {sb}");
+        Out($"WIT {name} at {V(at.Origin)} look {V(-at.Basis.Z)} blocks {sb}");
         var data = Convert.ToBase64String(img.SaveJpgToBuffer(0.75f));
         const int part = 1800;
         int parts = (data.Length + part - 1) / part;
         for (int k = 0; k < parts; k++)
-            GD.Print($"WIT {name} {k + 1}/{parts} {data.Substring(k * part, Math.Min(part, data.Length - k * part))}");
+            Out($"WIT {name} {k + 1}/{parts} {data.Substring(k * part, Math.Min(part, data.Length - k * part))}");
     }
 }

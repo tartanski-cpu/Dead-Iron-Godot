@@ -374,6 +374,8 @@ public partial class Main : Node3D
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         vp.Msaa3D = _s.I("msaaQuest", 2) >= 4 ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Msaa2X;
         vp.Scaling3DScale = _s.F("renderScale", 1);
+        if (Diag.Msaa0) vp.Msaa3D = Viewport.Msaa.Disabled;
+        if (Diag.Scale1) { vp.Scaling3DScale = 1; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; }
         xr.SessionBegun += () =>
         {
             float want = _s.F("refreshRate", 72);

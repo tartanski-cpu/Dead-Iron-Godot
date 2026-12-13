@@ -1,6 +1,8 @@
 using Godot;
 using System.Collections.Generic;
 
+namespace DeadIron;
+
 /// <summary>
 /// The game's switches (--place=, --diag...): the command line's, and in the headset also those left for one start by a
 /// test over the cable. (The Quest starts a game a second time itself and drops the launch's own extras, so
@@ -34,7 +36,7 @@ public static class Args
                 Take(all, text, "file " + file + " (deleted: " + gone + ")");
             }
         }
-        catch (System.Exception e) { GD.Print("args: file " + file + " not read: " + e.Message); }
+        catch (System.Exception e) { Diag.Out("args: file " + file + " not read: " + e.Message); }
         if (android)
         {
             try
@@ -43,9 +45,9 @@ public static class Args
                 int code = OS.Execute("/system/bin/getprop", new[] { Prop }, output);
                 var text = output.Count > 0 ? output[0].AsString().Trim() : "";
                 if (text != "") Take(all, text, "property " + Prop);
-                else if (code != 0) GD.Print("args: getprop gave " + code);
+                else if (code != 0) Diag.Out("args: getprop gave " + code);
             }
-            catch (System.Exception e) { GD.Print("args: property not read: " + e.Message); }
+            catch (System.Exception e) { Diag.Out("args: property not read: " + e.Message); }
         }
         return all.ToArray();
     }
@@ -57,12 +59,12 @@ public static class Args
         double now = Time.GetUnixTimeFromSystem();
         if (parts.Length == 0 || !double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double at))
         {
-            GD.Print("args: " + from + " ignored (no time first): " + text);
+            Diag.Out("args: " + from + " ignored (no time first): " + text);
             return;
         }
         if (now - at > Fresh || at - now > Fresh)
         {
-            GD.Print($"args: {from} ignored (written {now - at:0} s ago): {text}");
+            Diag.Out($"args: {from} ignored (written {now - at:0} s ago): {text}");
             return;
         }
         for (int i = 1; i < parts.Length; i++)
@@ -71,6 +73,6 @@ public static class Args
             if (a == "--") continue;
             if (!all.Contains(a)) all.Add(a);
         }
-        GD.Print($"args: from {from}, {now - at:0} s old: [{string.Join(" ", all)}]");
+        Diag.Out($"args: from {from}, {now - at:0} s old: [{string.Join(" ", all)}]");
     }
 }
