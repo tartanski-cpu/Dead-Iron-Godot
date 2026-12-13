@@ -112,6 +112,10 @@ public partial class StartMenu : Node3D
     /// <summary>The headset if there is one (as Main.StartXr).</summary>
     bool StartXr()
     {
+        // (--fakexr: the headset's nodes without a headset, scripts/Diag.cs.)
+        Diag.ReadArgs();
+        if (Diag.FakeXr) return true;
+        if (Diag.StartMobileVr(GetViewport())) return true;
         var xr = XRServer.FindInterface("OpenXR") as OpenXRInterface;
         if (xr == null || !xr.IsInitialized()) return false;
         var vp = GetViewport();

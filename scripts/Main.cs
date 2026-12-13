@@ -182,6 +182,7 @@ public partial class Main : Node3D
         // (Out of the tree at once, not at the frame's end: its camera and origin were the current ones,
         // and the player's, made next, must take over. Left in, the headset drew from a camera no longer there: grey.)
         if (loading != null) { RemoveChild(loading); loading.QueueFree(); }
+        Diag.Step("card removed", clock);
         Drive.LoadData();
         // Which truck (port goal 7: her kind names her data, shape and controls), falling back to the Ranger
         // for a kind not exported yet.
@@ -189,6 +190,7 @@ public partial class Main : Node3D
         if (!Drive.Exported(Drive.Kind)) { GD.PushWarning($"truck {Drive.Kind} is not exported (data/{Drive.Kind}.glb): the Ranger instead"); Drive.Kind = "ranger"; }
         var model = GD.Load<PackedScene>(Drive.ModelPath(Drive.Kind));
         var parked = PlaceTrucks(model);
+        Diag.Step("trucks placed", clock);
 
         _player = new Player { Name = "Player" };
         AddChild(_player);
@@ -196,6 +198,7 @@ public partial class Main : Node3D
         var fwd = new Vector3(-MathF.Sin(_c.StartYaw), 0, -MathF.Cos(_c.StartYaw));
         if (inBarn) _player.Setup(_c, xr, footStart, footYaw);
         else _player.Setup(_c, xr, _c.Start - fwd * 9 + new Vector3(fwd.Z, 0, -fwd.X) * 2.5f, _c.StartYaw);
+        Diag.Step("player made", clock);
         barn?.Bind(_player);
         if (_barnLights) barn?.SetLights(true);
         if (_barnCheck) { barn?.Check(); GetTree().Quit(); return; }
@@ -205,6 +208,7 @@ public partial class Main : Node3D
             _player.Look(new Vector3(eye.X, _barnView[1], eye.Z), barn.Transform.Basis.GetEuler().Y + Mathf.DegToRad(_barnView[3]), Mathf.DegToRad(_barnView[4]));
         }
         _player.Eye.MakeCurrent();
+        Diag.Step("eye current", clock);
 
         if (_view != null && !xr) _player.Look(new Vector3(_view[0], _view[1], _view[2]), Mathf.DegToRad(_view[3]), Mathf.DegToRad(_view[4]));
 
@@ -212,6 +216,7 @@ public partial class Main : Node3D
         if (!(_hud.Refresh > 0)) _hud.Refresh = 60;
         AddChild(_hud);
         _hud.Setup(_player, GetViewport());
+        Diag.Step("readout made", clock);
         _hud.Visible = _s.B("readout", true);
         _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive · left menu button: menu" : "click: take the mouse · WASD walk · Shift run · C crouch · Space jump · E or click: use · F: get in · F1: all the controls · F3: readout · B: 60 s bench drive · Esc: menu";
         if (!xr)
@@ -224,6 +229,7 @@ public partial class Main : Node3D
         _drive = new Drive { Name = "Drive", WaterPools = pools };
         AddChild(_drive);
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
+        Diag.Step("truck set up", clock);
         barn?.AddWalls(_drive.Ground);
         barn?.CutGround(_terrain, _drive.Patch);
         // The overhead crane, in the world's model (sim/Gantry.cs), worked by its pendant (scripts/BarnCrane.cs).
@@ -233,6 +239,7 @@ public partial class Main : Node3D
         var water = new Water { Name = "Water" };
         AddChild(water);
         water.Build(_c, _drive.Ground.Water, Water.Dir, GetNode<Node3D>("Sun").GlobalBasis.Z);
+        Diag.Step("water built", clock);
         if (_waterCheck) { WaterCheck(); GetTree().Quit(); return; }
         _drive.Auto = _autodrive;
         _drive.HandCheck = _handcheck;
@@ -255,6 +262,7 @@ public partial class Main : Node3D
         _bench = new Bench { Name = "Bench" };
         AddChild(_bench);
         _bench.Setup(_player, _hud, _c, _s);
+        Diag.Step("bench made", clock);
         if (_benchThenQuit) _bench.Start();
         // What the headset is drawn from, in the log (scripts/Diag.cs): always in the headset, and with its switches on a desktop.
         if (xr || Diag.Switches() != "") AddChild(new Diag { Name = "Diag", Game = this, Player = _player, C = _c, Ground = _terrain });
@@ -356,6 +364,9 @@ public partial class Main : Node3D
 
     bool StartXr()
     {
+        // (--fakexr: the headset's nodes without a headset, scripts/Diag.cs.)
+        if (Diag.FakeXr) return true;
+        if (Diag.StartMobileVr(GetViewport())) return true;
         var xr = XRServer.FindInterface("OpenXR") as OpenXRInterface;
         if (xr == null || !xr.IsInitialized()) return false;
         var vp = GetViewport();

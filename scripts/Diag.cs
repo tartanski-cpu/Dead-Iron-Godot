@@ -19,6 +19,10 @@ namespace DeadIron;
 /// --nothings, --noclutter, --nowater, --nobarn, --notrucks, --nohud, --noshadows,
 /// --fov0 (foveation off), --fixorigin (the XR world origin put on the player's origin every frame),
 /// --nocard (no loading card while the place is built). The start menu's --menuto=id starts a map from the menu by itself.
+/// --fakexr (a desktop only): the menu and the game build their headset nodes (XR origins and cameras) as in the
+/// headset, without one, so the XR world origin's handling can be watched on a desktop.
+/// --mobilevr (a desktop only): drawn in stereo by Godot's own phone-viewer interface, both eyes in one pass as
+/// in the headset (multiview), side by side on the screen, to see the stereo drawing's faults on a desktop.
 /// </summary>
 public partial class Diag : Node
 {
@@ -27,7 +31,7 @@ public partial class Diag : Node
     public Chunk C;
     public Terrain Ground;
 
-    public static bool NoCard, Pictures, NoFog, SkyColour, NoTerrain, NoNear, NoFar, PlainGround, NoThings, NoClutter, NoWater, NoBarn, NoTrucks, NoHud, NoShadows, Fov0, FixOrigin;
+    public static bool MobileVr, FakeXr, NoCard, Pictures, NoFog, SkyColour, NoTerrain, NoNear, NoFar, PlainGround, NoThings, NoClutter, NoWater, NoBarn, NoTrucks, NoHud, NoShadows, Fov0, FixOrigin;
     static bool _read;
 
     /// <summary>Read the switches (once).</summary>
@@ -56,8 +60,17 @@ public partial class Diag : Node
                 case "--fov0": Fov0 = true; break;
                 case "--fixorigin": FixOrigin = true; break;
                 case "--nocard": NoCard = true; break;
+                case "--fakexr": FakeXr = true; break;
+                case "--mobilevr": MobileVr = true; break;
             }
         }
+    }
+
+    /// <summary>A step of the game's start written to the log with the time since the place began loading (in the headset, or with a switch).</summary>
+    public static void Step(string what, System.Diagnostics.Stopwatch clock)
+    {
+        if (Switches() != "" || XRServer.PrimaryInterface != null && XRServer.PrimaryInterface.IsInitialized())
+            GD.Print($"diag step: {what} at {clock.ElapsedMilliseconds} ms");
     }
 
     /// <summary>The switches that change the scene, said in one line (empty: none).</summary>
@@ -67,8 +80,21 @@ public partial class Diag : Node
         void S(bool on, string n) { if (on) b.Append(' ').Append(n); }
         S(Pictures, "diag"); S(NoFog, "nofog"); S(SkyColour, "skycolour"); S(NoTerrain, "noterrain"); S(NoNear, "nonear"); S(NoFar, "nofar");
         S(PlainGround, "plainground"); S(NoThings, "nothings"); S(NoClutter, "noclutter"); S(NoWater, "nowater"); S(NoBarn, "nobarn");
-        S(NoTrucks, "notrucks"); S(NoHud, "nohud"); S(NoShadows, "noshadows"); S(Fov0, "fov0"); S(FixOrigin, "fixorigin"); S(NoCard, "nocard");
+        S(NoTrucks, "notrucks"); S(NoHud, "nohud"); S(NoShadows, "noshadows"); S(Fov0, "fov0"); S(FixOrigin, "fixorigin"); S(NoCard, "nocard"); S(FakeXr, "fakexr"); S(MobileVr, "mobilevr");
         return b.ToString();
+    }
+
+    /// <summary>--mobilevr: Godot's phone-viewer interface made the headset (stereo, multiview), no lens bending. True if it is.</summary>
+    public static bool StartMobileVr(Viewport vp)
+    {
+        if (!MobileVr) return false;
+        if (XRServer.FindInterface("Native mobile") is not MobileVRInterface m) { GD.Print("diag: no Native mobile interface"); return false; }
+        m.K1 = 0; m.K2 = 0; m.Oversample = 1; m.EyeHeight = 1.7;
+        if (!m.IsInitialized() && !m.Initialize()) { GD.Print("diag: Native mobile would not start"); return false; }
+        XRServer.PrimaryInterface = m;
+        // (Stereo drawing begins once the game is built, in _Ready: loading the truck's model with it on stuck here for ever.)
+        GD.Print($"diag: stereo by Native mobile, views {m.GetViewCount()}");
+        return true;
     }
 
     double _t, _next = 0.5;
@@ -80,6 +106,7 @@ public partial class Diag : Node
 
     public override void _Ready()
     {
+        if (MobileVr) GetViewport().UseXR = true;
         Apply();
         var xr = XRServer.FindInterface("OpenXR") as OpenXRInterface;
         if (xr != null && xr.IsInitialized())
