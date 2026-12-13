@@ -38,6 +38,8 @@ public partial class StartMenu : Node3D
     string _shot, _page;
     int _tab = -1, _frame;
     bool _check, _go;
+    /// <summary>--menuto=id: the menu as usual (in the headset too), then that map started after 3 s, as a hand choosing it would (for tests over the cable).</summary>
+    string _menuTo;
 
     public override void _Ready()
     {
@@ -55,6 +57,7 @@ public partial class StartMenu : Node3D
             if (a == "--menuboard") _boardTest = true;
             if (a == "--menucheck") _check = true;
             if (a == "--menugo") _go = true;
+            if (a.StartsWith("--menuto=")) _menuTo = a.Substring(9);
         }
 
         MenuPrefs.ApplyGlobal();
@@ -232,6 +235,12 @@ public partial class StartMenu : Node3D
         if (GameStart.RoundTrip && _frame == 10) { GD.Print("ROUND TRIP back in the menu: PASS"); GetTree().Quit(); }
         else if (_go && _frame == 10) { GameStart.RoundTrip = true; Press("CONTINUE", true); }
         else if (_go && _frame == 12) Press("CONTINUE", false);
+        if (_menuTo != null && _frame == 216)
+        {
+            var m = MapInfo.Load().FirstOrDefault(x => x.Id == _menuTo);
+            GD.Print($"menu: --menuto={_menuTo} {(m != null ? "starting it" : "no such map")}");
+            if (m != null) Go(m);
+        }
         if (_shot != null && _frame == (_check ? 90 : 30))
         {
             GetViewport().GetTexture().GetImage().SavePng(_shot);

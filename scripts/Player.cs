@@ -19,6 +19,8 @@ public partial class Player : Node3D
 
     Chunk _c;
     XROrigin3D _origin;
+    /// <summary>The XR origin (null on a desktop), for scripts/Diag.cs.</summary>
+    public XROrigin3D Origin => _origin;
     /// <summary>The hands' frame (XR): the origin's, but in a seat the RIGID seat's, so your hands stay on her while your eyes are steadied.</summary>
     Node3D _handFrame;
     float _yaw, _pitch;

@@ -63,6 +63,7 @@ public partial class Main : Node3D
     public override async void _Ready()
     {
         MenuPrefs.ApplyGlobal();
+        Diag.ReadArgs();
         _s = Settings.Load("res://data/stage1.json");
         // The web game's keys and controller (scripts/Keys.cs, Pad.cs; F1 shows them).
         Keys.Register();
@@ -117,7 +118,7 @@ public partial class Main : Node3D
         // and with no frame drawn the headset shows only grey. Two frames are drawn with the card up,
         // so the headset keeps showing it while the place is built.
         Node3D loading = null;
-        if (whole)
+        if (whole && !Diag.NoCard)
         {
             loading = LoadingCard(xr, map);
             AddChild(loading);
@@ -255,6 +256,8 @@ public partial class Main : Node3D
         AddChild(_bench);
         _bench.Setup(_player, _hud, _c, _s);
         if (_benchThenQuit) _bench.Start();
+        // What the headset is drawn from, in the log (scripts/Diag.cs): always in the headset, and with its switches on a desktop.
+        if (xr || Diag.Switches() != "") AddChild(new Diag { Name = "Diag", Game = this, Player = _player, C = _c, Ground = _terrain });
     }
 
     /// <summary>The start moved `along` m up the trail (its route measured from the point nearest the start), facing along it.</summary>

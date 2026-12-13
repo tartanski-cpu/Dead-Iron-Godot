@@ -64,6 +64,12 @@ public partial class PlaceTerrain : Terrain
     const float PathCell = 64, PathHalf = 0.8f;
 
     public int Tiles => _shown.Count;
+    /// <summary>The far blocks' hole under the ring of near squares (scripts/Diag.cs writes it).</summary>
+    public Vector4 Hole => _holeNow;
+    /// <summary>--plainground (scripts/Diag.cs): the ground drawn with a plain material in place of its shader.</summary>
+    Material _plain;
+    Material Near => Diag.PlainGround ? (_plain ??= new StandardMaterial3D { VertexColorUseAsAlbedo = true }) : _mat;
+    Material FarM => Diag.PlainGround ? (_plain ??= new StandardMaterial3D { VertexColorUseAsAlbedo = true }) : _farMat;
 
     public override void Build(Chunk c, Settings s)
     {
@@ -117,12 +123,12 @@ public partial class PlaceTerrain : Terrain
                 var m = Block(bx * tc, bz * tc, Math.Min(_tx, bx + blockSq) * tc, Math.Min(_tz, bz + blockSq) * tc, k);
                 AddChild(new MeshInstance3D
                 {
-                    Mesh = m, MaterialOverride = _farMat, Name = $"Far_{bx}_{bz}",
+                    Mesh = m, MaterialOverride = FarM, Name = $"Far_{bx}_{bz}", Visible = !Diag.NoFar,
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                     VisibilityRangeEnd = fog + blockSq * _tileM, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
                 });
             }
-        AddChild(new MeshInstance3D { Mesh = Apron(s.F("placeApron", 2500), want), MaterialOverride = _farMat, Name = "Apron", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        AddChild(new MeshInstance3D { Mesh = Apron(s.F("placeApron", 2500), want), MaterialOverride = FarM, Name = "Apron", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = !Diag.NoFar });
         Update(c.Start, 10000);
     }
 
@@ -244,7 +250,9 @@ public partial class PlaceTerrain : Terrain
 
     MeshInstance3D NewInstance()
     {
-        var i = new MeshInstance3D { MaterialOverride = _mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var i = new MeshInstance3D { MaterialOverride = Near, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        // (--nonear, scripts/Diag.cs: the near squares made but drawn by no camera.)
+        if (Diag.NoNear) i.Layers = 0;
         AddChild(i);
         return i;
     }
