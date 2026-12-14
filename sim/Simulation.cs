@@ -29,6 +29,8 @@ public sealed class Simulation
     public readonly IDig dig;
     /// <summary>The barn's overhead crane (sim/Gantry.cs), if the place has a barn: give one.</summary>
     public Gantry gantry;
+    /// <summary>The recovery kit lying about or in hands (the web game's WorldState.kit): so far planks off the barn's shelves (sim/Planks.cs).</summary>
+    public readonly Dictionary<string, KitPiece> kit = new();
     public double time;
     public long tick;
     /// <summary>What the model said happened (a stall, a gear, the winch slipping), for sound; cleared by whoever reads it.</summary>
@@ -66,6 +68,8 @@ public sealed class Simulation
         gantry?.Step(this, dt);
         if (gantry?.hook != null) still[gantry.hook.truck] = 0;
         int n = Data.Config.tick.substeps;
+        // The planks lying whole on the ground, for the wheels (sim/Planks.cs).
+        var planks = kit.Count > 0 ? Planks.Lines(kit, ground, dig) : null;
         foreach (var t in trucks.Values)
         {
             about = t.id;
@@ -84,11 +88,12 @@ public sealed class Simulation
             Vehicle.StepJib(t, dt);
             var wasPos = (double[])t.pos.Clone();
             var wasQuat = (double[])t.quat.Clone();
-            for (int k = 0; k < n; k++) Vehicle.Step(t, dt / n, ground, Emit, others.Count > 0 ? others : null, dig);
+            for (int k = 0; k < n; k++) Vehicle.Step(t, dt / n, ground, Emit, others.Count > 0 ? others : null, dig, planks);
             Mend(t, wasPos, wasQuat);
             Items.StepItems(items, t);
         }
         about = null;
+        if (kit.Count > 0) Planks.Step(kit, ground, dt, Emit);
         dig.Step(dt);
         StepOil(dt);
         time += dt;
@@ -192,6 +197,31 @@ public sealed class Simulation
                     return;
                 }
             }
+        // ---- the recovery kit (sim/Planks.cs): no truck needed ----
+        switch (i.control)
+        {
+            case "kitNew": // a piece off the barn's shelves into a hand: ref its kind, value the hand
+                about = null;
+                if (Planks.FromShelf(kit, i.@ref, i.playerId, (int)i.value) != null) Emit("click");
+                return;
+            case "kitShelf": // the piece in a hand (ref) back on the shelves
+                about = null;
+                Planks.ToShelf(kit, i.@ref, i.playerId);
+                return;
+            case "kitTake": // ref a piece on the ground into hand `value`; args where the feet are, for what that hand held
+                about = null;
+                Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null);
+                return;
+            case "kitLay": // ref laid: args x, z, yaw
+                about = null;
+                if (i.args != null && i.args.Length >= 3 && kit.TryGetValue(i.@ref ?? "", out var lk) && lk.place == "held")
+                {
+                    Planks.Lay(kit, i.@ref, i.playerId, i.args[0], i.args[1], i.args[2]);
+                    // (A plank put under a sleeping truck's wheel: she must feel it.)
+                    if (lk.place == "laid") still.Clear();
+                }
+                return;
+        }
         if (i.targetId == null || !trucks.TryGetValue(i.targetId, out var t)) return;
         var T = Data.SpecOf(t);
         double v = i.value;

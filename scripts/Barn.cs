@@ -263,6 +263,7 @@ public partial class Barn : Node3D
     {
         if (_p == null) return;
         UpdateCrane(delta);
+        UpdateKit();
         if (!_p.Xr || _p.Seated) return;
         // VR: a trigger pulled with that hand on the switch.
         var at = _toWorld * _switchAt;

@@ -95,6 +95,12 @@ public partial class Drive : Node3D
     public System.Collections.Generic.Dictionary<string, Transform3D> BenchHomes;
     /// <summary>An intent for something not hers (the barn's crane): said as her own are.</summary>
     public void SayWorld(string control, double value, double[] args) => Say(control, value, args);
+    /// <summary>An intent for the recovery kit (scripts/BarnKit.cs): a piece by its id or kind, and where.</summary>
+    public void SayKit(string control, double value, string @ref, double[] args)
+    {
+        _due.Add(new Intent { playerId = ME, targetId = ID, control = control, value = value, @ref = @ref, args = args });
+        GD.Print($"[drive] {control} {value:0.##} {@ref}");
+    }
     /// <summary>Places the hands-off drive goes through on its way (the test bogs beside the trail), in order.</summary>
     public List<Vector3> Via = new();
     /// <summary>The test pools laid on the trail (scripts/Water.cs LayPools), given before Setup: with the place's rivers and lakes, the model's water.</summary>
@@ -540,6 +546,9 @@ public partial class Drive : Node3D
     bool FootClick(bool down)
     {
         // (A thing in hand is used where you look; else the hand goes on what the ring is on.)
+        // (A plank carried is laid where you look; empty-handed, the rack or a laid plank looked at: scripts/BarnKit.cs.)
+        if (down && Barn.I != null && (Barn.I.Carrying || !_tools.Holding) && Barn.I.KitClick()) return true;
+        if (Barn.I != null && Barn.I.Carrying) return true;
         if (_tools.DeskButton(down)) return true;
         // (A part in hand goes on or down; a loose part looked at is taken: scripts/PartHands.cs.)
         if (down && _partHands.DeskClick(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis, _t)) return true;
@@ -573,7 +582,7 @@ public partial class Drive : Node3D
             if (!k.Pressed) return;
             if (_tools.DeskKey(e)) { GetViewport().SetInputAsHandled(); return; }
             if (Keys.Hit(e, "hint")) { _mechanic.Toggle(_p.Eye); GetViewport().SetInputAsHandled(); return; }
-            if (Keys.Hit(e, "putDown")) { if (_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) return; if (Barn.I != null && Barn.I.CraneLetGo()) return; h.DeskLetGo(); }
+            if (Keys.Hit(e, "putDown")) { if (_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) return; if (Barn.I != null && (Barn.I.CraneLetGo() || Barn.I.KitLetGo())) return; h.DeskLetGo(); }
         }
     }
 
@@ -652,7 +661,7 @@ public partial class Drive : Node3D
             bool inOut = (Barn.I?.PendantHand ?? -1) != 0 && (Pressed(_p.Left, "by_button") | Pressed(_p.Left, "ax_button"));
             if (inOut) { if (_seated) Leave(); else if (NearDoor()) Board(); }
             // Right B: ask the old mechanic (again: put his card away).
-            if (Pressed(_p.Right, "by_button")) _mechanic.Toggle(_p.Eye);
+            if (Pressed(_p.Right, "by_button") && (Barn.I?.PendantHand ?? -1) != 1) _mechanic.Toggle(_p.Eye);   // (not while that hand works the crane's pendant: its B winds up)
             var frames = new CabHands.Frame[2];
             for (int h = 0; h < 2; h++)
             {
@@ -675,6 +684,14 @@ public partial class Drive : Node3D
                 // (A hand holding the crane's pendant is the crane's: scripts/BarnCrane.cs.)
                 int pend = Barn.I?.PendantHand ?? -1;
                 if (pend is 0 or 1) frames[pend] = new CabHands.Frame { Tracked = false };
+                // (A plank off the barn's rack, carried or laid: scripts/BarnKit.cs. Not by a hand holding a tool.)
+                if (Barn.I != null)
+                {
+                    var kf = (CabHands.Frame[])frames.Clone();
+                    for (int h = 0; h < 2; h++) if (_tools.Held(h) != null) kf[h] = new CabHands.Frame { Tracked = false };
+                    var kit = Barn.I.UpdateKitXR(kf, HandBases());
+                    for (int h = 0; h < 2; h++) if (kit[h]) frames[h] = new CabHands.Frame { Tracked = false };
+                }
                 var mine = _tools.UpdateXR(frames, HandBases(), _t, dt);
                 for (int h = 0; h < 2; h++) if (mine[h]) frames[h] = new CabHands.Frame { Tracked = false };
                 // (An empty hand on a loose part of hers, or one lying, is the parts'.)
@@ -1307,6 +1324,7 @@ public partial class Drive : Node3D
             text += _tools.Line(_p.Xr);
             text += _partHands.Line(_p.Xr, _t);
             text += Barn.I?.CraneLine ?? "";
+            text += Barn.I?.KitLine ?? "";
         }
         else if (_p.Xr) text += "\nhands on her controls: grip takes the wheel, stick, levers · trigger presses a switch\ntriggers pedals · right stick steers · A handbrake · X out";
         else

@@ -97,6 +97,16 @@ public static class Program
             var b = bn.EnumerateArray().Select(e => e.GetDouble()).ToArray();
             sim.gantry = new Gantry(b[0], b[1], b[2], 0);
         }
+        // (Planks lying at the start, as if laid by hand: sim/Planks.cs.)
+        if (sc.TryGetProperty("planks", out var pl))
+        {
+            int pn = 0;
+            foreach (var e in pl.EnumerateArray())
+            {
+                var pid = $"plank-{++pn}@shelf";
+                sim.kit[pid] = new KitPiece { id = pid, kind = "plank", place = "laid", holder = null, at = new[] { e[0].GetDouble(), e[1].GetDouble() }, yaw = e[2].GetDouble() };
+            }
+        }
         if (sc.TryGetProperty("pressure", out var pr)) foreach (var w in t.wheels) w.pressure = pr.GetDouble();
 
         var fields = trace.GetProperty("fields").EnumerateArray().Select(e => e.GetString()).ToList();

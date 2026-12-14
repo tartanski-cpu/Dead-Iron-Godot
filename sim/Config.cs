@@ -22,7 +22,12 @@ public sealed class SimConfig
     public AudioConfig audio;
     public ToolsConfig tools;
     public GantryConfig gantry;
+    public KitConfig kit;
 }
+
+/// <summary>The recovery kit (the web game's CONFIG.kit): so far only the planks (sim/Planks.cs).</summary>
+public sealed class KitConfig { public PlankConfig plank; }
+public sealed class PlankConfig { public double mass, length, width, thick, mu, soft, spread, creep, maxSink, groundLoad, bridgeLoad, gap, crackRate, fatigueFrom, fatigue, snap, tuck; }
 
 /// <summary>The barn's overhead crane (the web game's CONFIG.gantry; sim/Gantry.cs).</summary>
 public sealed class GantryConfig
