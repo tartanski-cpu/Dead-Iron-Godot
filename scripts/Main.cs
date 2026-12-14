@@ -242,6 +242,8 @@ public partial class Main : Node3D
         }
         _drive = new Drive { Name = "Drive", WaterPools = pools };
         AddChild(_drive);
+        // In the barn, the cans, booster and batteries stand on its bench, as in the web game (the scripted checks keep the mat).
+        if (inBarn && !_toolcheck && !_footcheck) _drive.BenchHomes = barn.BenchHomes();
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
         barn?.AddWalls(_drive.Ground);
         barn?.CutGround(_terrain, _drive.Patch);

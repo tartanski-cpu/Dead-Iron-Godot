@@ -45,8 +45,14 @@ const OUT = process.env.OUT ?? '/tmp/exp/out/barn.glb';
     // building and sign on the map, so only their triangles inside the barn's box go.
     const TAKE = [/^Group\/scenery$/, /^Group\/labels$/, /^Group\/workbench/, /^Group\/partsWasher/, /^Group\/item:/, /^Group\/shopBoard/, /^Group\/Group\/gantry/, /^Group\/photoWall/, /^Group\/barn-radio/, /^Group\/barn-lights/, /^Group\/colourCard/, /^Group\/map\//, /^Group\/guides/, /^Group\/stands/];
     const CLIP = [/^Group\/scenery$/, /^Group\/labels$/];
-    const nameOf = (o) => {
+    // The bench's things the port's toolkit takes in hand (scripts/Toolkit.cs): each named apart, `item-<kind>`,
+    // and where it stands written into the plan (`homes`), so the port draws it there and only while it is home.
+    const TOOLKIT = ['booster', 'batteries', 'jerry', 'water', 'engineOil'];
+    const homes = {};
+    const nameOf = (o, pth) => {
       const n = o.name;
+      const k = /^Group\/item:([A-Za-z]+)/.exec(pth)?.[1];
+      if (k && TOOLKIT.includes(k)) return `item-${k}`;
       if (n.startsWith('gantry')) return n;
       if (n === 'barn-lights-tubes') return 'tubes';
       if (n === 'barn-lights-switch') return 'rocker';
@@ -99,10 +105,20 @@ const OUT = process.env.OUT ?? '/tmp/exp/out/barn.glb';
           mats.set(src, new THREE.MeshStandardMaterial({ color: c.isColor ? c.clone() : new THREE.Color(0.5, 0.5, 0.5), roughness: 0.85, metalness: 0, vertexColors: !!geo.attributes.color, map: src.map && src.map.image && !src.map.isDataArrayTexture ? src.map : null, transparent: !!src.transparent, alphaTest: src.alphaTest ?? 0 }));
         }
         const mesh = new THREE.Mesh(geo, mats.get(src));
-        const nm = nameOf(o);
+        const nm = nameOf(o, pth);
         mesh.name = `${nm}_${(count[nm] = (count[nm] ?? -1) + 1)}`;
         mesh.userData.from = pth;
         copy.add(mesh);
+        if (nm.startsWith('item-')) {
+          // (Its foot, middle and turn in the barn's frame: the lowest point of its shape, under its origin.)
+          geo.computeBoundingBox();
+          const grp = (() => { let q = o; while (q.parent && !/^item:/.test(q.name)) q = q.parent; return q; })();
+          const at = new THREE.Vector3().setFromMatrixPosition(grp.matrixWorld).applyMatrix4(toB);
+          const q = new THREE.Quaternion();
+          grp.matrixWorld.decompose(new THREE.Vector3(), q, new THREE.Vector3());
+          const yaw = new THREE.Euler().setFromQuaternion(q, 'YXZ').y - bn.yaw;
+          homes[nm.slice(5)] = { x: +at.x.toFixed(3), y: +geo.boundingBox.min.y.toFixed(3), z: +at.z.toFixed(3), yaw: +yaw.toFixed(4) };
+        }
         info.meshes++;
         info.tris += geo.attributes.position.count / 3;
       }
@@ -121,6 +137,7 @@ const OUT = process.env.OUT ?? '/tmp/exp/out/barn.glb';
       bench: local(plan.barnBench(bn)),
       bays: [...Array(BN.bays).keys()].map((k) => local(plan.bayAt(bn, k))),
       sockets: plan.wallSockets(),
+      homes,
       info,
     };
     return { json, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };

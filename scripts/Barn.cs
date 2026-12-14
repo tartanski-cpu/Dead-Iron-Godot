@@ -214,6 +214,24 @@ public partial class Barn : Node3D
 
     public void Bind(Player p) => _p = p;
 
+    /// <summary>
+    /// Where the toolkit's things stand at home in the barn (world; scripts/Toolkit.cs): the cans, the booster pack and
+    /// the batteries on the bench where the web game stands them (barn.json `homes`, its foot), turned with their spouts
+    /// to the front; the spanner and the penetrating oil (the web game's backpack tools) at the bench's two ends.
+    /// </summary>
+    public Dictionary<string, Transform3D> BenchHomes()
+    {
+        var at = new Dictionary<string, Transform3D>();
+        void Put(string kind, float x, float y, float z) => at[kind] = _toWorld * new Transform3D(Basis.Identity, new Vector3(x, y + 0.002f, z));
+        if (_plan.TryGetProperty("homes", out var H))
+            foreach (var h in H.EnumerateObject())
+                Put(h.Name, (float)h.Value.GetProperty("x").GetDouble(), (float)h.Value.GetProperty("y").GetDouble(), (float)h.Value.GetProperty("z").GetDouble());
+        float top = at.TryGetValue("jerry", out var j) ? (_toBarn * j.Origin).Y : 0.86f;
+        Put("spanner", -2.75f, top, 6.35f);
+        Put("oilcan", -0.5f, top, 6.35f);
+        return at;
+    }
+
     public override void _ExitTree() { if (I == this) { I = null; DeformPatch.Sunk = null; } }
 
     /// <summary>The soil patch's drawing let down 0.2 m under the slab (it was drawn through it): within the barn's walls.</summary>
