@@ -254,6 +254,7 @@ public partial class Drive : Node3D
     /// <summary>Her engine bay worked on foot (stage 5: scripts/EngineBay.cs).</summary>
     EngineBay _bay;
     Toolkit _tools;
+    PartHands _partHands;
 
     public void Setup(Chunk c, Player p, Hud hud, PackedScene model, IReadOnlyList<Transform3D> parked, Settings s, Terrain terrain, System.Text.Json.JsonElement deform)
     {
@@ -400,6 +401,9 @@ public partial class Drive : Node3D
         matAt.Y = _c.HeightAt(matAt.X, matAt.Z);
         var fwd = W(Vehicle.DesignToWorld(_t, new[] { 0.0, 0, -1 })) - W(Vehicle.DesignToWorld(_t, new[] { 0.0, 0, 0 }));
         _tools = new Toolkit(_sim, _bay, ME, this, matAt, MathF.Atan2(-fwd.X, -fwd.Z), (c, v, r) => SayRef(c, v, r), BenchHomes);
+        // Her parts that come off by hand (step 3: starter, radiator, bonnet top), their bolts worked by the toolkit's spanner.
+        _partHands = new PartHands(_sim, _t, model, _body, ControlsPath, this, ME, (x, z) => _c.HeightAt(x, z), SayAll);
+        _tools.Parts = _partHands;
         if (!_p.Xr)
         {
             // A small ring in the middle of the screen, in the seat: what it is on lights up.
@@ -439,6 +443,12 @@ public partial class Drive : Node3D
         if (control != "steer" && control != "throttle" && control != "brake") GD.Print($"[drive] {control} {value:0.##}");
     }
 
+    void SayAll(string control, double value, string @ref, double[] args)
+    {
+        _due.Add(new Intent { playerId = ME, targetId = ID, control = control, value = value, @ref = @ref, args = args });
+        GD.Print($"[drive] {control} {value:0.##} {@ref}{(args != null ? " " + string.Join(",", System.Linq.Enumerable.Select(args, a => a.ToString("0.##"))) : "")}");
+    }
+
     void SayRef(string control, double value, string @ref)
     {
         _due.Add(new Intent { playerId = ME, targetId = ID, control = control, value = value, @ref = @ref });
@@ -465,6 +475,7 @@ public partial class Drive : Node3D
         _seated = true;
         _bay.Hands.ReleaseAll();
         _tools.LetGoAll();
+        _partHands.LetGoAll(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis);
         Say("board", 1);
     }
 
@@ -525,6 +536,8 @@ public partial class Drive : Node3D
     {
         // (A thing in hand is used where you look; else the hand goes on what the ring is on.)
         if (_tools.DeskButton(down)) return true;
+        // (A part in hand goes on or down; a loose part looked at is taken: scripts/PartHands.cs.)
+        if (down && _partHands.DeskClick(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis, _t)) return true;
         // (The barn's light switch, looked at within reach: scripts/Barn.cs.)
         if (down && Barn.I != null && Barn.I.DeskUse()) return true;
         if (down) return _bay.Hands.DeskDown();
@@ -554,7 +567,7 @@ public partial class Drive : Node3D
             if (e.IsActionReleased("k_use")) { FootClick(false); GetViewport().SetInputAsHandled(); return; }
             if (!k.Pressed) return;
             if (_tools.DeskKey(e)) { GetViewport().SetInputAsHandled(); return; }
-            if (Keys.Hit(e, "putDown")) { if (Barn.I != null && Barn.I.CraneLetGo()) return; h.DeskLetGo(); }
+            if (Keys.Hit(e, "putDown")) { if (_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) return; if (Barn.I != null && Barn.I.CraneLetGo()) return; h.DeskLetGo(); }
         }
     }
 
@@ -625,6 +638,7 @@ public partial class Drive : Node3D
         if (FootCheck) { RunFootCheck(); FootAim(dt); return; }
         if (CraneCheck) { RunCraneCheck(); FootAim(dt); return; }
         if (ToolCheck) { RunToolCheck(dt); FootAim(dt); return; }
+        if (PartCheck) { RunPartCheck(dt); if (_sim.time >= 12.9) FootAim(dt); return; }
         if (InputCheck) RunInputCheck();
         if (_p.Xr)
         {
@@ -655,6 +669,9 @@ public partial class Drive : Node3D
                 if (pend is 0 or 1) frames[pend] = new CabHands.Frame { Tracked = false };
                 var mine = _tools.UpdateXR(frames, HandBases(), _t, dt);
                 for (int h = 0; h < 2; h++) if (mine[h]) frames[h] = new CabHands.Frame { Tracked = false };
+                // (An empty hand on a loose part of hers, or one lying, is the parts'.)
+                var parts = _partHands.UpdateXR(frames, HandBases(), _t);
+                for (int h = 0; h < 2; h++) if (parts[h]) frames[h] = new CabHands.Frame { Tracked = false };
                 _bay.Hands.UpdateXR(frames);
                 _was.Clear();
                 return;
@@ -803,7 +820,7 @@ public partial class Drive : Node3D
         if (pad.Pressed(Pad.Btn.A)) FootClick(true);
         if (pad.Released(Pad.Btn.A)) FootClick(false);
         if (pad.Pressed(Pad.Btn.Y) && NearDoor()) Board();
-        if (pad.Pressed(Pad.Btn.B)) { if (!_tools.PutBack()) _bay.Hands.DeskLetGo(); }
+        if (pad.Pressed(Pad.Btn.B)) { if (!_tools.PutBack() && !_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) _bay.Hands.DeskLetGo(); }
         int step = (pad.Pressed(Pad.Btn.Rb) ? 1 : 0) - (pad.Pressed(Pad.Btn.Lb) ? 1 : 0);
         if (step != 0) _tools.Step(step);
         if (pad.Pressed(Pad.Btn.Up)) Help.I?.Toggle();
@@ -821,7 +838,8 @@ public partial class Drive : Node3D
         bool on = Input.MouseMode == Input.MouseModeEnum.Captured;
         var h = _bay.Hands;
         // (With a thing in hand, the ring follows its place on her, not her controls.)
-        if (on && !_tools.Holding) h.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z);
+        _partHands.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, _t, on && !_tools.Holding);
+        if (on && !_tools.Holding && !_partHands.Holding && !_partHands.DeskAimed) h.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z);
         else h.UpdateDesk(Vector3.Zero, Vector3.Up * 1e-3f);
         h.DeskTick(dt);
         _tools.UpdateDesk(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis, _t, dt);
@@ -1033,6 +1051,7 @@ public partial class Drive : Node3D
         foreach (var c in _controls) c.Sync(_t);
         _bay.Sync(_t, delta);
         _tools.Draw(_t, _p.Eye, _p.Xr, HandBases(), new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
+        _partHands.Draw(_t, _p.Eye, _p.Xr, HandBases(), new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
         if (BayView != null && !_seated && !_p.Xr)
         {
             var at = _body.GlobalTransform * new Vector3(BayView[0], BayView[1], BayView[2]);
@@ -1275,6 +1294,7 @@ public partial class Drive : Node3D
             var c = _p.Xr ? (_bay.Hands.OnControl(0) ?? _bay.Hands.OnControl(1)) : (_bay.Hands.DeskHeld ?? _bay.Hands.DeskHover);
             if (c != null) text += _p.Xr ? $"\n{c.Label}" : _bay.Hands.DeskHeld != null ? $"\n{c.Label}: working it · {(padIn ? "A or B" : "click or Q")}: let go" : $"\n{c.Label}: {(padIn ? "A" : "click")}";
             text += _tools.Line(_p.Xr);
+            text += _partHands.Line(_p.Xr, _t);
             text += Barn.I?.CraneLine ?? "";
         }
         else if (_p.Xr) text += "\nhands on her controls: grip takes the wheel, stick, levers · trigger presses a switch\ntriggers pedals · right stick steers · A handbrake · X out";

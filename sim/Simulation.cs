@@ -23,6 +23,8 @@ public sealed class Simulation
     public readonly Dictionary<string, TruckState> trucks = new();
     /// <summary>The tools and supplies (the web game's WorldState.items): sim/Items.cs.</summary>
     public readonly Dictionary<string, ItemState> items = Items.NewItems();
+    /// <summary>Parts off the trucks (the web game's WorldState.parts): sim/Loose.cs.</summary>
+    public readonly Dictionary<string, LoosePart> parts = new();
     /// <summary>What the ground remembers of the wheels: the web game's dig map, or the soil map (give one).</summary>
     public readonly IDig dig;
     /// <summary>The barn's overhead crane (sim/Gantry.cs), if the place has a barn: give one.</summary>
@@ -397,6 +399,22 @@ public sealed class Simulation
                     Items.DropItem(items, t, i.@ref, i.playerId, on);
                     if (items.TryGetValue(i.@ref, out var b1) && b1.place == "fitted" && before != "fitted") Emit("lever");
                 }
+                break;
+            // ---- parts off her, and their bolts (sim/Loose.cs) ----
+            case "bolt": // ref: the place on her; value: which bolt; args[0]: 1 turned out, 0 turned in (by whoever holds the tool for it)
+                if (i.@ref != null && Loose.TurnBolt(items, t, i.@ref, (int)Math.Round(v), (i.args != null && i.args.Length > 0 ? i.args[0] : 1) > 0.5, i.playerId)) Emit("lever");
+                break;
+            case "partOff": // ref: the place on her; value: the hand (0 left, 1 right)
+                if (i.@ref != null && Loose.TakeOff(parts, t, i.@ref, i.playerId, (int)Math.Round(v)) != null) { Emit("lever"); still.Clear(); }
+                break;
+            case "partTake": // ref: a part lying on the ground; value: the hand
+                if (i.@ref != null) Loose.TakePart(parts, i.@ref, i.playerId, (int)Math.Round(v));
+                break;
+            case "partLay": // ref: the part; args: x, z, yaw
+                if (i.@ref != null && i.args != null && i.args.Length >= 2) Loose.LayPart(parts, i.@ref, i.playerId, i.args[0], i.args[1], i.args.Length > 2 ? i.args[2] : 0);
+                break;
+            case "partFit": // ref: the part; onto this truck, at its place
+                if (i.@ref != null && Loose.FitPart(parts, i.@ref, i.playerId, t)) { Emit("lever"); still.Clear(); }
                 break;
             case "pour": // ref: the can; value: litres this tick
                 if (i.@ref != null) Items.PourItem(items, t, i.@ref, i.playerId, v);

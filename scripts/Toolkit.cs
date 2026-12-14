@@ -40,6 +40,11 @@ public sealed class Toolkit
     bool _deskDown, _deskClick;
     /// <summary>Litres poured by the can now, for the readout.</summary>
     public double Pouring;
+    /// <summary>Her parts that come off (step 3): the spanner turns their bolts.</summary>
+    public PartHands Parts;
+    /// <summary>The bolt the spanner is on now, and how long it has been held on it (s; below 0 until let go after a turn).</summary>
+    PartHands.Bolt? _bolt;
+    double _boltHeld;
     static ToolsConfig TL => Data.Config.tools;
 
     public Toolkit(Simulation sim, EngineBay bay, string me, Node parent, Vector3 matAt, float matYaw, Action<string, double, string> say, Dictionary<string, Transform3D> homes = null)
@@ -162,7 +167,7 @@ public sealed class Toolkit
     {
         switch (kind)
         {
-            case "spanner": return (_bay.Place("bleedScrew"), t.bonnet[0]);
+            case "spanner": return _bolt is PartHands.Bolt b ? (b.at, true) : (_bay.Place("bleedScrew"), t.bonnet[0]);
             case "oilcan": return (_bay.Find("stopLever")?.GrabPoint(), t.bonnet[0]);
             case "jerry": return (_bay.Place("filler"), t.parts.fuelCap);
             case "water": return (_bay.Place("radiatorCap"), t.parts.radCap && !t.gone.Contains("radiator"));
@@ -246,6 +251,14 @@ public sealed class Toolkit
             }
             var hold = new Transform3D(hands[h], f.Grip);
             var spout = hold * SpoutOf(id);
+            if (id == "spanner" && Parts != null)
+            {
+                // Its jaws on a bolt of a part on her: the trigger held turns it out (or back in).
+                _bolt = Parts.NearestBolt(spout, Math.Max(TL.spanner.reach, 0.05), t);
+                if (_bolt is PartHands.Bolt b) { WorkBolt(b, f.TriggerDown, dt); continue; }
+                _boltHeld = 0;
+                (at, open) = Target(id, t);
+            }
             if (at is not Vector3 p || !open) continue;
             if (id == "spanner" && trigPressed && spout.DistanceTo(p) < Reach(id)) _say("bleed", t.systems.bleedOpen ? 0 : 1, null);
             else if (id == "oilcan" && trigPressed && spout.DistanceTo(p) < Reach(id)) _say("stopOil", 1, null);
@@ -258,6 +271,15 @@ public sealed class Toolkit
             }
         }
         return mine;
+    }
+
+    /// <summary>The spanner held on a bolt: after `parts.boltTime` s it has turned; let go and on again for the next.</summary>
+    void WorkBolt(PartHands.Bolt b, bool down, double dt)
+    {
+        if (!down) { _boltHeld = 0; return; }
+        if (_boltHeld < 0) return;
+        _boltHeld += dt;
+        if (_boltHeld >= Loose.BoltTime(null)) { Parts.Turn(b); _boltHeld = -1; }
     }
 
     void Pour(string id, double dt)
@@ -335,8 +357,11 @@ public sealed class Toolkit
         var id = _held[1];
         bool click = _deskClick;
         _deskClick = false;
-        if (id == null) return;
+        if (id == null) { _bolt = null; return; }
         var dir = -look.Z;
+        _bolt = id == "spanner" ? Parts?.AimedBolt(eye, dir, t) : null;
+        if (_bolt is PartHands.Bolt b) { WorkBolt(b, _deskDown, dt); return; }
+        _boltHeld = 0;
         var (at, open) = Target(id, t);
         bool aimed = at is Vector3 p && Aimed(eye, dir, p, id);
         if (aimed && open && click)
@@ -352,8 +377,12 @@ public sealed class Toolkit
     bool _tipped;
 
     /// <summary>Each frame: every thing where it is (mat, hand, on her), and the ring at the held thing's place.</summary>
+    TruckState _lastT;
+
     public void Draw(TruckState t, Camera3D eye, bool xr, Basis[] hands, Vector3[] grips)
     {
+        _lastT = t;
+        if (_held[0] != "spanner" && _held[1] != "spanner") _bolt = null;
         foreach (var (kind, _) in KINDS)
         {
             var m = _models[kind];
@@ -396,9 +425,11 @@ public sealed class Toolkit
         if (id == null) return xr ? "" : Pad.I?.InUse == true ? "\nRB / LB: take a thing from the mat (spanner, oil, diesel, water, engine oil, booster, batteries)" : "\n2 spanner · 3 penetrating oil · 5 diesel · 6 water · 7 engine oil · 8 booster · 9 batteries · wheel: in turn";
         _sim.items.TryGetValue(id, out var it);
         string amount = it != null && Items.FullOf(id) > 0 ? $" ({it.amount:0.0} L)" : "";
+        if (id == "spanner" && _bolt is PartHands.Bolt b && Parts != null)
+            return $"\n{Parts.BoltsLine(_lastT, b.place)} · {(xr ? "hold the trigger" : Pad.I?.InUse == true ? "hold A" : "hold the click")} on the ringed bolt: {(b.@out ? "put it in" : "undo it")}{(_boltHeld > 0 ? $" ({_boltHeld / Loose.BoltTime(null) * 100:0} %)" : "")}";
         string what = id switch
         {
-            "spanner" => "on the ringed bleed screw: open or shut it",
+            "spanner" => "on the ringed bleed screw, or a bolt: open or shut it, undo or do up",
             "oilcan" => "on the ringed stop lever: wet it",
             "booster" or "batteries" => "at the ringed battery locker, open: put it on",
             _ => Pouring > 0 ? $"pouring {Pouring:0.0} L/s" : "over the ringed filler, cap off: pour",

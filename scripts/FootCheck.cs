@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using DeadIron.Sim;
 
@@ -147,4 +149,120 @@ public partial class Drive
             GD.Print($"[toolcheck] {s:0.0} s: tank {y.tank:0.0} bleed {y.bleedOpen} primed {y.primed:0.00} boost {y.boost} stopOiled {y.stopOiled} stopSeized {y.stopSeized} coolant {y.coolant:0.00} running {_t.engine.running} rpm {_t.engine.rpm:0} | jerry {Am("jerry")} water {Am("water")} spanner {Am("spanner")} booster {Am("booster")} hand {_tools.Held(1) ?? "-"} pouring {_tools.Pouring:0.0}");
         }
     }
+}
+
+/// <summary>
+/// --partcheck (stage 5, step 3): her parts off and on by made-up hands, logged. A headset hand
+/// takes the spanner to her starter's two bolts (trigger held on each), puts it back; an empty hand
+/// takes the starter off, lays it on the ground, picks it up, offers it up (on, loose), and the
+/// spanner puts its bolts back. Then on desktop: key 2 the spanner, the click held on each of the
+/// bonnet top's four bolts, Q; a click takes the bonnet top off and Q sets it down; the same for
+/// the radiator, which is then set down on the ground.
+/// </summary>
+public partial class Drive
+{
+    public bool PartCheck;
+    int _partStep;
+    double _partLog;
+    Vector3 _partGrip;
+    bool _partGripDown, _partTrig;
+
+    void RunPartCheck(double dt)
+    {
+        double s = _sim.time;
+        Input.MouseMode = Input.MouseModeEnum.Captured;
+        var ph = _partHands;
+        void Key(Key k, bool down) => Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = down });
+        void Click(bool down) => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down });
+        void Look(Vector3 at)
+        {
+            var side = -_body.GlobalBasis.X;
+            var eye = at + side * 0.6f + Vector3.Up * 0.45f;
+            var d = (at - eye).Normalized();
+            _p.Look(new Vector3(eye.X, eye.Y - _c.HeightAt(eye.X, eye.Z), eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y));
+        }
+        // (The spanner's jaws: Toolkit.SpoutOf's default.)
+        var jaws = new Vector3(0, 0.05f, -0.12f);
+        string lying = null;
+        var steps = new List<(double at, Action act)>
+        {
+            (0.2, () => Say("bonnetLeft", 1)),
+            (0.5, () => { _partGrip = _tools.HomeOf("spanner") + new Vector3(0, 0.08f, 0); _partGripDown = true; }),
+            (0.8, () => _partGrip = ph.BoltWorld("starter", 0) - jaws),
+            (0.9, () => _partTrig = true), (2.8, () => _partTrig = false),
+            (3.0, () => _partGrip = ph.BoltWorld("starter", 1) - jaws),
+            (3.1, () => _partTrig = true), (5.0, () => _partTrig = false),
+            (5.2, () => _partGripDown = false),
+            (5.5, () => { _partGrip = ph.GripWorld("starter"); }),
+            (5.6, () => _partGripDown = true),
+            (6.0, () => _partGrip += -_body.GlobalBasis.X * 0.9f),
+            (6.3, () => _partGripDown = false),
+            (7.0, () => { foreach (var o in _sim.parts.Values) lying = o.id; _partGrip = ph.LyingWorld(lying); }),
+            (7.1, () => _partGripDown = true),
+            (7.4, () => _partGrip = ph.GripWorld("starter") + new Vector3(0.05f, 0.02f, 0)),
+            (7.6, () => _partGripDown = false),
+            (8.0, () => { _partGrip = _tools.HomeOf("spanner") + new Vector3(0, 0.08f, 0); _partGripDown = true; }),
+            (8.2, () => _partGrip = ph.BoltWorld("starter", 0) - jaws),
+            (8.3, () => _partTrig = true), (10.2, () => _partTrig = false),
+            (10.4, () => _partGrip = ph.BoltWorld("starter", 1) - jaws),
+            (10.5, () => _partTrig = true), (12.4, () => _partTrig = false),
+            (12.6, () => _partGripDown = false),
+            // Desktop: the bonnet top, then the radiator.
+            (13.0, () => { Key(Godot.Key.Key2, true); Key(Godot.Key.Key2, false); }),
+        };
+        double at = 13.2;
+        void Bolts(string place, int n)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                int k = i;
+                steps.Add((at, () => Look(ph.BoltWorld(place, k))));
+                steps.Add((at + 0.1, () => Click(true)));
+                steps.Add((at + 2.0, () => Click(false)));
+                at += 2.2;
+            }
+        }
+        Bolts("bonnetTop", 4);
+        steps.Add((at, () => { Key(Godot.Key.Q, true); Key(Godot.Key.Q, false); }));
+        steps.Add((at + 0.2, () => Look(ph.GripWorld("bonnetTop"))));
+        steps.Add((at + 0.4, () => { Click(true); Click(false); }));
+        steps.Add((at + 0.7, () => { Look(_body.GlobalTransform * new Vector3(-2.2f, 0.6f, -0.8f)); }));
+        steps.Add((at + 0.9, () => { Key(Godot.Key.Q, true); Key(Godot.Key.Q, false); }));
+        at += 1.2;
+        steps.Add((at, () => { Key(Godot.Key.Key2, true); Key(Godot.Key.Key2, false); }));
+        at += 0.2;
+        Bolts("radiator", 4);
+        steps.Add((at, () => { Key(Godot.Key.Q, true); Key(Godot.Key.Q, false); }));
+        steps.Add((at + 0.2, () => Look(ph.GripWorld("radiator"))));
+        steps.Add((at + 0.4, () => { Click(true); Click(false); }));
+        steps.Add((at + 0.7, () => Look(_body.GlobalTransform * new Vector3(-1.2f, -0.6f, -3.4f))));
+        steps.Add((at + 0.9, () => { Click(true); Click(false); }));
+        PartCheckEnd = at + 1.5;
+        // (For pictures: her engine bay from in front and above her left wing, before and after.)
+        void View()
+        {
+            var eye = _body.GlobalTransform * new Vector3(-1.3f, 1.75f, -3.7f);
+            var d = (_body.GlobalTransform * new Vector3(0, 0.45f, -1.9f) - eye).Normalized();
+            _p.Look(new Vector3(eye.X, eye.Y - _c.HeightAt(eye.X, eye.Z), eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y));
+        }
+        steps.Insert(1, (0.3, View));
+        steps.Add((PartCheckEnd, View));
+        while (_partStep < steps.Count && s >= steps[_partStep].at) steps[_partStep++].act();
+        if (s < 13.0)
+        {
+            var f = new CabHands.Frame[2];
+            f[1] = new CabHands.Frame { Tracked = true, Grip = _partGrip, RayOrigin = _partGrip, RayDir = Vector3.Down, GripDown = _partGripDown, TriggerDown = _partTrig, Trigger = _partTrig ? 1 : 0 };
+            var mine = _tools.UpdateXR(f, new[] { Basis.Identity, Basis.Identity }, _t, dt);
+            if (!mine[1]) ph.UpdateXR(f, new[] { Basis.Identity, Basis.Identity }, _t);
+        }
+        if (s >= _partLog)
+        {
+            _partLog = Math.Floor(s * 2 + 1) / 2;
+            string un = string.Join(" ", _t.unbolted.Select(kv => $"{kv.Key}={kv.Value}"));
+            string loose = string.Join(" ", _sim.parts.Values.Select(o => $"{o.id}:{o.where}{(o.where == "lying" ? $"@{o.at[0]:0.0},{o.at[1]:0.0}" : "")}"));
+            GD.Print($"[partcheck] {s:0.0} s: gone [{string.Join(",", _t.gone)}] unbolted [{un}] loose [{loose}] coolant {_t.systems.coolant:0.00} hand {_tools.Held(1) ?? "-"}{(ph.Holding ? " +part" : "")}");
+        }
+    }
+
+    public double PartCheckEnd = 1e9;
 }
