@@ -54,6 +54,12 @@ public sealed class PlaceGround : Ground
     public int Nz => nz;
     public double Cell => cell;
     public double HalfX => halfX;
+    // (Read by the drawing only: scripts/PlaceTerrain.cs's land class picture.)
+    public byte[] SoftGrid => S;
+    public byte[] SurfaceGrid => SURF;
+    public int SoftNx => softNx;
+    public int SoftNz => softNz;
+    public double SoftCell => softCell;
     public double HalfZ => halfZ;
     /// <summary>The fine square's heights over grid cell (col, row), or null (web: fineTile).</summary>
     public float[] FineTile(int col, int row)

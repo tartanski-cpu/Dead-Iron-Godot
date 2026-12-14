@@ -81,7 +81,7 @@ void fragment() {
 	vec3 ground = g.rgb * (0.55 + 0.6 * near) * (0.75 + 0.5 * wide);
 	if (has_layers > 0.5) {
 		vec4 cv = texture(layer_share, UV);
-		ground = place_layers(ground, world_xz, away, cv.rg, cv.b);
+		ground = place_layers(ground, world_xz, away, cv.rg, cv.b) * place_light(world_xz);
 	}
 	float depth = -vh;
 	// The mark by land class.

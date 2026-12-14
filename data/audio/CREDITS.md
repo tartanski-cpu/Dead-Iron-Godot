@@ -31,3 +31,16 @@ model: `src/audio/engineVoice.ts`.
 "Tractor Steering Axle" by DannWillis: a tractor's wheels turned standing on concrete, the steering axle's
 resistance. Freesound [761067](https://freesound.org/s/761067/), CC0. Levelled (its turning stretches to
 -20 dB) and decoded to 48 kHz; played by `sound/SteeringSound.cs` in pieces while her wheel turns.
+
+## The water (`water/`, new in the Godot port)
+
+From the same USC library (CC0, archive.org `usc-sound-effect-archive`), cut by `tools/audio/make_water.py`
+(steady stretches levelled to -20 dB; single splashes found by their onsets), played by `sound/WaterSound.cs`.
+
+| File here | Cut from | Item on archive.org |
+|---|---|---|
+| `wash.pcm16` | G54-05 "Varied Slosh" | `GOLD_TAPE_53_54_Water` |
+| `bow.pcm16` | G54-02 "Bow Wave" | `GOLD_TAPE_53_54_Water` |
+| `splash.pcm16` | G54-01 "Water Splash and Splosh" (10 splashes) | `GOLD_TAPE_53_54_Water` |
+| `river.pcm16` | G53-20 "River Running" | `GOLD_TAPE_53_54_Water` |
+| `lap.pcm16` | G54-31 "Water Lapping" | `GOLD_TAPE_53_54_Water` |
