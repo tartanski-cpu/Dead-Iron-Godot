@@ -93,7 +93,7 @@ public sealed class TruckParts
     public static bool InBody(Node n, Extras x)
     {
         var pre = Prefix(n);
-        if (pre.StartsWith("wheel") || pre.StartsWith("ctl") || pre.StartsWith("liv") || pre.StartsWith("mov") || IsOwn(pre)) return false;
+        if (pre.StartsWith("wheel") || pre.StartsWith("ctl") || pre.StartsWith("liv") || pre.StartsWith("mov") || pre.StartsWith("prt") || IsOwn(pre)) return false;
         if (x.ExtraLive.TryGetValue(pre, out bool live)) return !live && !x.InCab.Contains(pre);
         return true;
     }

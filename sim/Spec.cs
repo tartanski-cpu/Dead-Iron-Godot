@@ -24,7 +24,17 @@ public sealed class Works { public WorksEngine engine; public WorksWheel wheel; 
 /// <summary>Her wheel as drawn: the rim's radius (m).</summary>
 public sealed class WorksWheel { public double rim; }
 public sealed class WorksEngine { public double[] intake; }
-public sealed class Place { public string id; public double mass; public bool addon; public double[] eye; }
+/// <summary>A place on her where a part comes off (the web game's PartPlace, sim/parts.ts).</summary>
+public sealed class Place
+{
+    public string id, label, fixing, drawn;
+    public double mass;
+    public bool addon, open, cab;
+    public int? side, wheel;
+    public double[] eye, grip;
+    public List<double[]> bolts = new();
+    public List<string> under, on;
+}
 public sealed class SlotDef { public string id; public string family; public List<string> tags; }
 
 public sealed class VehicleSpec

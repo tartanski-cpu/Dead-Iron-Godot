@@ -40,7 +40,7 @@ public partial class Main : Node3D
     string _startAt;
     bool _barnLights, _barnCheck, _gantryDemo;
     float[] _barnView;
-    bool _cranecheck, _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    bool _cranecheck, _footcheck, _toolcheck, _partcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -80,6 +80,7 @@ public partial class Main : Node3D
             if (a == "--footcheck") _footcheck = true;
             if (a == "--cranecheck") _cranecheck = true;
             if (a == "--toolcheck") _toolcheck = true;
+            if (a == "--partcheck") _partcheck = true;
             if (a == "--inputcheck") _inputcheck = true;
             if (a == "--showhelp") _showHelp = true;
             if (a.StartsWith("--fault=")) Drive.StartCondition = a.Substring(8);
@@ -249,7 +250,7 @@ public partial class Main : Node3D
         _drive = new Drive { Name = "Drive", WaterPools = pools };
         AddChild(_drive);
         // In the barn, the cans, booster and batteries stand on its bench, as in the web game (the scripted checks keep the mat).
-        if (inBarn && !_toolcheck && !_footcheck) _drive.BenchHomes = barn.BenchHomes();
+        if (inBarn && !_toolcheck && !_partcheck && !_footcheck) _drive.BenchHomes = barn.BenchHomes();
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
         Diag.Step("truck set up", clock);
         barn?.AddWalls(_drive.Ground);
@@ -269,6 +270,7 @@ public partial class Main : Node3D
         _drive.FootCheck = _footcheck;
         _drive.CraneCheck = _cranecheck;
         _drive.ToolCheck = _toolcheck;
+        _drive.PartCheck = _partcheck;
         _drive.InputCheck = _inputcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
@@ -513,6 +515,7 @@ public partial class Main : Node3D
         Drive.RestWheels(src, Sim.Data.Pack(Drive.Kind).spec);
         ControlData.PlaceAtRest(src, Drive.ControlsData());
         EngineBay.PlaceAtRest(src, Drive.ControlsPath);
+        PartHands.PlaceAtRest(src, Drive.ControlsPath, Drive.Kind);
         // (A tracked kind's road wheels and tracks are drawn apart from her shape: put in standing, scripts/TrackGear.cs.)
         if (Sim.Data.Pack(Drive.Kind).spec.track != null && TrackGear.Exported(Drive.Kind)) src.AddChild(TrackGear.AtRest(Drive.Kind, Sim.Data.Pack(Drive.Kind).spec));
         TruckParts.PlaceAtRest(src, Drive.ControlsPath);

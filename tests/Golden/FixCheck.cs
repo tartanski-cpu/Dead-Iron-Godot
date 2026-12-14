@@ -19,7 +19,14 @@ public static class FixCheck
     {
         public Simulation sim;
         public TruckState t;
-        public void Say(string control, double value = 1) => sim.Step(new List<Intent> { new() { playerId = "p1", targetId = "truck-1", control = control, value = value } }, DT);
+        public void Say(string control, double value = 1, string @ref = null, double[] args = null) => sim.Step(new List<Intent> { new() { playerId = "p1", targetId = "truck-1", control = control, value = value, @ref = @ref, args = args } }, DT);
+        /// <summary>Every bolt of a place turned out (1) or in (0), with the spanner in hand.</summary>
+        public void Bolts(string place, bool @out)
+        {
+            var p = Loose.PlaceOf(t.spec, place);
+            for (int i = 0; i < p.bolts.Count; i++) Say("bolt", i, place, new[] { @out ? 1.0 : 0 });
+        }
+        public string Held() { foreach (var o in sim.parts.Values) if (o.where == "held") return o.id; return null; }
         public void Wait(double s) { for (int n = 0; n < (int)Math.Round(s / DT); n++) sim.Step(new List<Intent>(), DT); }
         /// <summary>Master on, stop knob in, starter held for `s` seconds and let go; then a few seconds to see if she keeps running.</summary>
         public bool Crank(double s = 6)
@@ -102,6 +109,50 @@ public static class FixCheck
             bool open = r.t.bonnet[0] && r.t.parts.fuelCap && r.t.parts.locker && !r.t.bonnet[1];
             r.Say("bonnetLeft", 0);
             Check("bonnet panel, cap and locker open and shut", open && !r.t.bonnet[0], "");
+        }
+        // Step 3: the starter off and back on. Without the spanner its bolts stay; with them out it does not
+        // turn her (loose, it slips); off, she has none; laid down, picked up, put back, bolted, she starts.
+        {
+            var r = New(ground, "healthy");
+            r.Say("bonnetRight", 1);
+            r.Bolts("starter", true);
+            bool noTool = Parts.BoltsOut(r.t, "starter") == 0;
+            r.Say("itemTake", 1, "spanner");
+            r.Bolts("starter", true);
+            bool looseRan = r.Crank(3);
+            r.Say("partOff", 1, "starter");
+            string id = r.Held();
+            bool off = r.t.gone.Contains("starter") && id != null;
+            r.Say("partLay", 0, id, new[] { 1.0, 70.0, 0 });
+            bool lying = r.sim.parts[id].where == "lying";
+            r.Say("partTake", 1, id);
+            r.Say("partFit", 0, id);
+            bool back = !r.t.gone.Contains("starter") && !r.sim.parts.ContainsKey(id) && Parts.BoltsOut(r.t, "starter") == 3;
+            r.Bolts("starter", false);
+            bool ran = r.Crank();
+            Check("starter: unbolt, off, down, up, on, bolt", noTool && !looseRan && off && lying && back && ran, $"bolts held without the spanner {noTool}, ran with it loose {looseRan}, off {off}, lying {lying}, back on loose {back}, ran bolted {ran}");
+        }
+        // The radiator: under the bonnet's top, which comes off first; off, her water goes with it.
+        {
+            var r = New(ground, "healthy");
+            r.Say("itemTake", 1, "spanner");
+            r.Bolts("radiator", true);
+            bool blocked = Parts.BoltsOut(r.t, "radiator") == 0;
+            r.Bolts("bonnetTop", true);
+            r.Say("partOff", 1, "bonnetTop");
+            string top = r.Held();
+            r.Say("partLay", 0, top, new[] { 2.0, 70.0, 0 });
+            r.Bolts("radiator", true);
+            r.Say("partOff", 0, "radiator");
+            string rad = r.Held();
+            bool dry = r.t.systems.coolant == 0 && r.t.gone.Contains("radiator");
+            r.Say("partFit", 0, rad);
+            r.Bolts("radiator", false);
+            r.Say("partTake", 1, top);
+            r.Say("partFit", 0, top);
+            r.Bolts("bonnetTop", false);
+            bool whole = r.t.gone.Count == Parts.GoneAtStart("ranger").Count && r.t.unbolted.Count == 0 && r.sim.parts.Count == 0;
+            Check("radiator: bonnet top off first, then out", blocked && dry && whole, $"bolts held under the top {blocked}, out and dry {dry}, all back on and bolted {whole}");
         }
         Console.WriteLine(failed == 0 ? "ALL FIXED" : $"{failed} check(s) bad");
         return failed == 0 ? 0 : 1;
