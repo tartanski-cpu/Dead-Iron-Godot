@@ -18,7 +18,8 @@ namespace DeadIron;
 /// --noterrain, --nonear, --nofar, --plainground (the ground drawn with a plain material, not its own shader),
 /// --nothings, --noclutter, --nowater, --nobarn, --notrucks, --nohud, --noshadows,
 /// --fov0 (foveation off), --fixorigin (the XR world origin put on the player's origin every frame),
-/// --nocard (no loading card while the place is built). The start menu's --menuto=id starts a map from the menu by itself.
+/// --nocard (no loading card while the place is built), --sub (foveation's squeezed "subsampled" pictures back on:
+/// the grey picture's cause, scripts/Main.cs StartXr), --fovfixed=N (foveation held at level N, 0-3, not dynamic). The start menu's --menuto=id starts a map from the menu by itself.
 /// --fakexr (a desktop only): the menu and the game build their headset nodes (XR origins and cameras) as in the
 /// headset, without one, so the XR world origin's handling can be watched on a desktop.
 /// --mobilevr (a desktop only): drawn in stereo by Godot's own phone-viewer interface, both eyes in one pass as
@@ -31,11 +32,13 @@ public partial class Diag : Node
     public Chunk C;
     public Terrain Ground;
 
-    public static bool MobileVr, FakeXr, NoCard, Pictures, NoFog, SkyColour, NoTerrain, NoNear, NoFar, PlainGround, NoThings, NoClutter, NoWater, NoBarn, NoTrucks, NoHud, NoShadows, Fov0, FixOrigin, Scale1, Msaa0, Centre;
+    public static bool MobileVr, FakeXr, NoCard, Pictures, NoFog, SkyColour, NoTerrain, NoNear, NoFar, PlainGround, NoThings, NoClutter, NoWater, NoBarn, NoTrucks, NoHud, NoShadows, Fov0, FixOrigin, Scale1, Msaa0, Centre, Sub;
+    /// <summary>--fovfixed=N: foveation held at level N (0-3), not dynamic; -1 none.</summary>
+    public static int FovFixed = -1;
     static bool _read;
 
     /// <summary>
-    /// A diag line: to the log, and in the headset also to diag.txt in the game's own folder there
+    /// A diag line: to the log, and in the headset also to diag-&lt;date-time&gt;.txt in the game's own folder there
     /// (/sdcard/Android/data/com.tartanski.deadiron/files/), so a session played as usual can be read
     /// afterwards over the cable (adb pull) without the log having been watched at the time.
     /// </summary>
@@ -50,12 +53,14 @@ public partial class Diag : Node
             try
             {
                 DirAccess.MakeDirRecursiveAbsolute(dir);
-                string path = dir + "/diag.txt";
-                _file = FileAccess.FileExists(path) ? FileAccess.Open(path, FileAccess.ModeFlags.ReadWrite) : FileAccess.Open(path, FileAccess.ModeFlags.Write);
+                // (A file of its own for each start, named by the headset's clock: one name for all was found
+                // holding only the last start.)
+                string path = $"{dir}/diag-{DateTime.Now:yyyyMMdd-HHmmss}.txt";
+                _file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
                 if (_file == null) GD.Print($"diag: {path} not opened: {FileAccess.GetOpenError()}");
                 else
                 {
-                    _file.SeekEnd();
+                    GD.Print($"diag: lines also in {path}");
                     _file.StoreLine($"=== {Time.GetDatetimeStringFromSystem()} (headset clock), unix {Time.GetUnixTimeFromSystem():0}, version {ProjectSettings.GetSetting("application/config/version")}");
                 }
             }
@@ -100,7 +105,9 @@ public partial class Diag : Node
                 case "--nocard": NoCard = true; break;
                 case "--fakexr": FakeXr = true; break;
                 case "--mobilevr": MobileVr = true; break;
+                case "--sub": Sub = true; break;
             }
+            if (a.StartsWith("--fovfixed=") && int.TryParse(a.Substring(11), out int lv)) FovFixed = Math.Clamp(lv, 0, 3);
         }
     }
 
@@ -118,7 +125,8 @@ public partial class Diag : Node
         void S(bool on, string n) { if (on) b.Append(' ').Append(n); }
         S(Pictures, "diag"); S(NoFog, "nofog"); S(SkyColour, "skycolour"); S(NoTerrain, "noterrain"); S(NoNear, "nonear"); S(NoFar, "nofar");
         S(PlainGround, "plainground"); S(NoThings, "nothings"); S(NoClutter, "noclutter"); S(NoWater, "nowater"); S(NoBarn, "nobarn");
-        S(NoTrucks, "notrucks"); S(NoHud, "nohud"); S(NoShadows, "noshadows"); S(Fov0, "fov0"); S(FixOrigin, "fixorigin"); S(Scale1, "scale1"); S(Msaa0, "msaa0"); S(Centre, "centre"); S(NoCard, "nocard"); S(FakeXr, "fakexr"); S(MobileVr, "mobilevr");
+        S(NoTrucks, "notrucks"); S(NoHud, "nohud"); S(NoShadows, "noshadows"); S(Fov0, "fov0"); S(FixOrigin, "fixorigin"); S(Scale1, "scale1"); S(Msaa0, "msaa0"); S(Centre, "centre"); S(NoCard, "nocard"); S(FakeXr, "fakexr"); S(MobileVr, "mobilevr"); S(Sub, "sub");
+        if (FovFixed >= 0) b.Append(" fovfixed=").Append(FovFixed);
         return b.ToString();
     }
 
@@ -153,7 +161,7 @@ public partial class Diag : Node
             // (In the headset the small pictures are always taken, so a session started as usual from the menu has them.)
             Pictures = true;
             var vp = GetViewport();
-            Out($"diag start: switches[{Switches()} ] foveation {xr.FoveationLevel} dynamic {xr.FoveationDynamic}, render size {xr.GetRenderTargetSize()}, multiplier {xr.RenderTargetSizeMultiplier}, msaa {vp.Msaa3D}, scale {vp.Scaling3DScale} {vp.Scaling3DMode}, play area {xr.XRPlayAreaMode}, refresh {xr.DisplayRefreshRate}, adapter {RenderingServer.GetVideoAdapterName()}, reference space setting {ProjectSettings.GetSetting("xr/openxr/reference_space")}, depth submitted {ProjectSettings.GetSetting("xr/openxr/submit_depth_buffer")}");
+            Out($"diag start: switches[{Switches()} ] foveation {xr.FoveationLevel} dynamic {xr.FoveationDynamic} subsampled {xr.FoveationWithSubsampledImages} vrs {vp.VrsMode}, render size {xr.GetRenderTargetSize()}, multiplier {xr.RenderTargetSizeMultiplier}, msaa {vp.Msaa3D}, scale {vp.Scaling3DScale} {vp.Scaling3DMode}, play area {xr.XRPlayAreaMode}, refresh {xr.DisplayRefreshRate}, adapter {RenderingServer.GetVideoAdapterName()}, reference space setting {ProjectSettings.GetSetting("xr/openxr/reference_space")}, depth submitted {ProjectSettings.GetSetting("xr/openxr/submit_depth_buffer")}");
             xr.SessionVisible += () => Out($"diag t={_t:0.0}: XR session VISIBLE (not focused)");
             xr.SessionFocussed += () => Out($"diag t={_t:0.0}: XR session FOCUSED");
             xr.SessionStopping += () => Out($"diag t={_t:0.0}: XR session STOPPING");

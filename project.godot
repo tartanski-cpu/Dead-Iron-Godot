@@ -43,5 +43,6 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0
 openxr/enabled=true
 openxr/foveation_level=3
 openxr/foveation_dynamic=true
+openxr/foveation_with_subsampled_images=false
 openxr/submit_depth_buffer=true
 shaders/enabled=true

@@ -333,17 +333,29 @@ public partial class Main : Node3D
     {
         string name = MapInfo.Load().Find(m => m.Id == map)?.Name ?? map;
         var root = new Node3D { Name = "Loading" };
-        Node3D holder = root;
+        var card = new Node3D { Position = new Vector3(0, 1.5f, -2.2f) };
         if (xr)
         {
-            var origin = new XROrigin3D { Name = "LoadingOrigin" };
+            // In the headset the card goes with the head, inside a dark sphere: the tracking space's origin
+            // (where a card stood before) can be metres from where the player sits, and was never seen.
+            var origin = new XROrigin3D { Name = "LoadingOrigin", Current = true };
             root.AddChild(origin);
-            origin.AddChild(new XRCamera3D { Name = "Head", Current = true });
-            holder = origin;
+            var head = new XRCamera3D { Name = "Head", Current = true };
+            origin.AddChild(head);
+            head.AddChild(new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = 4, Height = 8, RadialSegments = 16, Rings = 8 },
+                MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.03f, 0.03f, 0.025f), CullMode = BaseMaterial3D.CullModeEnum.Disabled },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+            card.Position = new Vector3(0, -0.1f, -2.2f);
+            head.AddChild(card);
         }
-        else root.AddChild(new Camera3D { Name = "Eye", Current = true, Position = new Vector3(0, 1.6f, 0) });
-        var card = new Node3D { Position = new Vector3(0, 1.5f, -2.2f) };
-        holder.AddChild(card);
+        else
+        {
+            root.AddChild(new Camera3D { Name = "Eye", Current = true, Position = new Vector3(0, 1.6f, 0) });
+            root.AddChild(card);
+        }
         card.AddChild(new MeshInstance3D
         {
             Mesh = new QuadMesh { Size = new Vector2(1.6f, 0.5f) },
@@ -376,6 +388,13 @@ public partial class Main : Node3D
         vp.Scaling3DScale = _s.F("renderScale", 1);
         if (Diag.Msaa0) vp.Msaa3D = Viewport.Msaa.Disabled;
         if (Diag.Scale1) { vp.Scaling3DScale = 1; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; }
+        // (The grey picture after a map loaded: project.godot keeps xr/openxr/foveation_with_subsampled_images
+        // off. Godot 4.7 has it on by default, and with this viewport's VRS mode not XR the game draws its pictures
+        // full size while the headset reads them as foveation's squeezed ones: right while the headset's dynamic
+        // foveation rests at level 0, one flat grey once it rises under load (a whole map). Godot issue 123406,
+        // fixed in 4.8. --sub puts it back on and --fovfixed=N holds foveation at level N (0-3), to test it.)
+        if (Diag.Sub) xr.FoveationWithSubsampledImages = true;
+        if (Diag.FovFixed >= 0) { xr.FoveationDynamic = false; xr.FoveationLevel = Diag.FovFixed; }
         xr.SessionBegun += () =>
         {
             float want = _s.F("refreshRate", 72);
