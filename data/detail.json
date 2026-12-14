@@ -1,0 +1,42 @@
+{
+  "_doc": "Detail levels by device (scripts/Detail.cs, docs/MAPS.md): quest on the headset's own build, pc elsewhere, ultra only by choice (--detail=ultra or the menu). Each level's keys are laid over data/stage1.json's. Drawing settings only.",
+  "levels": {
+    "quest": {
+      "readout": false,
+      "groundPerPixel": true,
+      "groundEdgeRag": 0.6,
+      "groundEdgeHeight": 0.6,
+      "groundBump": 1.0,
+      "groundBumpFar": 20,
+      "groundRock": 1.0,
+      "groundRockFar": 90,
+      "groundVergeFar": 110,
+      "groundLight": 1.0,
+      "groundTreeShade": 0.12
+    },
+    "pc": {
+      "groundPerPixel": true,
+      "groundEdgeRag": 0.6,
+      "groundEdgeHeight": 0.6,
+      "groundBump": 1.0,
+      "groundBumpFar": 50,
+      "groundRock": 1.0,
+      "groundRockFar": 300,
+      "groundVergeFar": 220,
+      "groundLight": 1.0,
+      "groundTreeShade": 0.12
+    },
+    "ultra": {
+      "groundPerPixel": true,
+      "groundEdgeRag": 0.6,
+      "groundEdgeHeight": 0.6,
+      "groundBump": 1.0,
+      "groundBumpFar": 90,
+      "groundRock": 1.0,
+      "groundRockFar": 600,
+      "groundVergeFar": 400,
+      "groundLight": 1.0,
+      "groundTreeShade": 0.12
+    }
+  }
+}

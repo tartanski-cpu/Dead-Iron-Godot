@@ -1,0 +1,44 @@
+# The real maps: detail passes
+
+The 11 start-menu maps are the web game's places exported by `tools/export/place.test.ts` into
+`data/places/<id>/` (grids as `*.gzdata`: never name an exported asset `*.gz`, Android's packaging
+unpacks those). The plan for drawing them better than the web game, pass by pass, is the doc
+"Godot maps: detail passes for Quest and PC" (David chose: realistic look, passes 1 and 2 first,
+pictures kept in the repo).
+
+## Detail levels (`data/detail.json`, `scripts/Detail.cs`)
+
+`quest` on the headset's own Android build, `pc` elsewhere, `ultra` only by choice (`--detail=ultra`,
+or a menu setting `detail`). A level's keys are laid over `data/stage1.json`'s before the menu's own
+choices. Drawing settings only: nothing the truck's model reads.
+
+## Pass 1: the ground's material
+
+- **Land class per pixel.** `PlaceTerrain.Land` makes a picture with one texel per point of the web
+  game's softness grid (R gravel, G a track's earth, B concrete, A softness). The ground's shader
+  (`shaders/place_layers.gdshaderinc` `place_land`) reads it with the filter's blend and sharpens it
+  (middle at 0.4, so a slantwise track one cell wide doesn't break), so a track's edge is a clean
+  line at every distance. The mesh's colours then hold only the hill's cover (`Colour(..., ways)`);
+  the fine patch round the truck still takes its made ground from the mesh (`ColourAt`).
+- **Edges.** Near you (within `verge_near * 2.5`) the edge wanders (`groundEdgeRag` m) and the photos'
+  heights move it (`groundEdgeHeight` m): a stone of the track stands proud of the grass. Together
+  never more than a third of a cell.
+- **Pictures.** Layers 0..5 the place's six photos with their heights (`-h`) in alpha; 6 the shared
+  rock picture (`data/textures/`, CC0), a grey detail multiplying the ground's rock colour on steep
+  ground, read from the three sides (`groundRock`, `groundRockFar`).
+- **Relief.** The photos' heights tilt the ground's normal near you (`groundBump`, `groundBumpFar`).
+- **Mud.** A wet track's earth takes the third track picture.
+- `groundPerPixel: false` draws the old way (the made ground blended in the mesh's colours).
+
+Keys and their values per level: `data/detail.json`. Quest cost: not yet measured on the headset.
+
+## Pass 2: baked light
+
+- `tools/bake/light.py` (numpy; run it again whenever a place is exported again) writes
+  `data/places/<id>/light.u8.gzdata`: a byte per point of the height grid, the share of the sky seen
+  from there (the horizon in 16 ways out to 400 m), darker again in small folds. About 1 to 2 MB a map.
+- `PlaceTerrain.Light` lays each tree's shade into it (`groundTreeShade` a tree, at most
+  `groundTreeShadeMost`) and hands it to the shaders' `place_light`: the ground and the fine patch
+  round the truck both multiply their colour by it (`groundLight`, `groundLightOpen`).
+- Every level has it: it costs one texture read. Not yet: the trees, rocks and buildings themselves
+  aren't darkened in hollows; the PC's real-time shadows over the hills.

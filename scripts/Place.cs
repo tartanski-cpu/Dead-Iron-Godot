@@ -24,6 +24,8 @@ public sealed class Place
     public JsonElement Meta;
     /// <summary>Five a tree: x, z (scene frame), size, habitat (1 forest, 2 scrub and lone trees, 3 a scrub place's scrub), kind (an index into trees.json's kinds).</summary>
     public float[] Trees;
+    /// <summary>Pass 2's baked light (tools/bake/light.py): a byte per point of the height grid, 255 open sky; null if not baked.</summary>
+    public byte[] Light;
     /// <summary>x, z (scene frame), size, kind (0 bush, 1 reeds).</summary>
     public float[] Bushes;
     public Dictionary<string, Color> Colours = new();
@@ -119,6 +121,7 @@ public sealed class Place
         }
 
         p.Trees = Floats(dir + "/trees.f32.gzdata");
+        if (Godot.FileAccess.FileExists(dir + "/light.u8.gzdata")) p.Light = Bytes(dir + "/light.u8.gzdata");
         for (int i = 0; i < p.Trees.Length; i += 5) { p.Trees[i] -= p.Ox; p.Trees[i + 1] -= p.Oz; }
         p.Bushes = Floats(dir + "/bushes.f32.gzdata");
         for (int i = 0; i < p.Bushes.Length; i += 4) { p.Bushes[i] -= p.Ox; p.Bushes[i + 1] -= p.Oz; }

@@ -14,6 +14,8 @@ public sealed class Settings
     {
         var text = FileAccess.GetFileAsString(path);
         var d = Json.ParseString(text).AsGodotDictionary();
+        // The device's detail level (data/detail.json) next, then the menu's choices over both.
+        Detail.Apply(d);
         // What you chose in the start menu's settings is laid over the file's numbers (scripts/menu/MenuPrefs.cs).
         foreach (var kv in MenuPrefs.Overrides) d[kv.Key] = kv.Value;
         return new Settings(d);
