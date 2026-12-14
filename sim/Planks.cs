@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+
+namespace DeadIron.Sim;
+
+/// <summary>A piece of the recovery kit (the web game's KitPiece, sim/world.ts): so far only planks are worked.</summary>
+public sealed class KitPiece
+{
+    public string id, kind;
+    /// <summary>"stowed", "held", "laid" or "rigged".</summary>
+    public string place = "held";
+    /// <summary>The truck it belongs on ("" for one off the shelves).</summary>
+    public string on = "";
+    public string holder;
+    public int hand;
+    public double[] at = new double[2];
+    public double yaw;
+    /// <summary>A plank's strength left (1 new .. 0 broken); how far it has been pressed into the ground (m); the most a wheel has put on it this tick (N).</summary>
+    public double health = 1, sink, load;
+    /// <summary>Set for a tick when the wheel that loaded it most was over a gap under it.</summary>
+    public bool full;
+}
+
+/// <summary>A laid, unbroken plank as the wheels need it: its middle, its direction, and the ground's height at its two ends.</summary>
+public sealed class PlankLine
+{
+    public KitPiece piece;
+    public double x, z, ux, uz, e0, e1;
+}
+
+/// <summary>
+/// PLANKS (the web game's sim/kit.ts, the planks' part, line for line; shop.ts kitFromShelf / kitToShelf).
+/// A plank laid on the ground lies straight between its ends where the ground between is lower (a
+/// span) and on the ground where it is higher, pressed in by its `sink`. A wheel over it stands on its
+/// top (Vehicle.cs `Under`): firm wood, its own grip, no digging. Each tick after the trucks it settles
+/// into soft ground by the wheels' loads, and over its strength (less across a gap) it cracks.
+/// Drive-up ramps, the shovel, straps, ropes and the rest are still to come.
+/// </summary>
+public static class Planks
+{
+    static PlankConfig P => Data.Config.kit.plank;
+
+    /// <summary>The ground's surface as it is now: the survey, with its ruts and heaps.</summary>
+    static double Surface(Ground g, IDig dig, double x, double z) => g.Height(x, z) + (dig != null ? dig.HeightAt(x, z) : 0);
+
+    /// <summary>Every plank lying whole on the ground (worked out once a tick, for the trucks' steps).</summary>
+    public static List<PlankLine> Lines(Dictionary<string, KitPiece> kit, Ground g, IDig dig)
+    {
+        var out_ = new List<PlankLine>();
+        foreach (var k in kit.Values)
+        {
+            if (k.kind != "plank" || k.place != "laid" || k.health <= 0) continue;
+            // (yaw 0 lies along z; positive turns it as a truck's heading turns.)
+            double ux = -Math.Sin(k.yaw), uz = -Math.Cos(k.yaw);
+            double h = P.length / 2;
+            out_.Add(new PlankLine { piece = k, x = k.at[0], z = k.at[1], ux = ux, uz = uz, e0 = Surface(g, dig, k.at[0] - ux * h, k.at[1] - uz * h), e1 = Surface(g, dig, k.at[0] + ux * h, k.at[1] + uz * h) });
+        }
+        return out_;
+    }
+
+    /// <summary>Is (x, z) over this plank? If so `top` is its top's height there and `gap` how far the ground is below its underside.</summary>
+    public static bool Top(PlankLine p, double x, double z, Ground g, IDig dig, out double top, out double gap)
+    {
+        top = gap = 0;
+        double dx = x - p.x, dz = z - p.z;
+        double a = dx * p.ux + dz * p.uz;
+        double h = P.length / 2;
+        if (Math.Abs(a) > h || Math.Abs(dx * p.uz - dz * p.ux) > P.width / 2) return false;
+        double here = Surface(g, dig, x, z);
+        double line = p.e0 + (p.e1 - p.e0) * ((a + h) / (2 * h));
+        double @base = Math.Max(line, here);
+        gap = @base - here;
+        top = @base + P.thick - p.piece.sink;
+        return true;
+    }
+
+    /// <summary>
+    /// Each tick, after the trucks: what the wheels' loads have done to each plank (`load`: the most one
+    /// wheel put on it this tick, and `full`, by the wheel that did). It settles into soft ground; over
+    /// its strength it cracks.
+    /// </summary>
+    public static void Step(Dictionary<string, KitPiece> kit, Ground g, double dt, Action<string> emit)
+    {
+        var M = Data.Config.truck.mud;
+        foreach (var k in kit.Values)
+        {
+            if (k.kind != "plank" || k.place != "laid" || k.load <= 0) continue;
+            double load = k.load;
+            bool spanning = k.full;
+            k.load = 0;
+            k.full = false;
+            if (k.health <= 0) continue;
+            var B = P;
+            // Settling: as a tyre would there, but with the load spread; and creeping on down while it is stood on.
+            double soft = g.Softness(k.at[0], k.at[1]);
+            double settle = M.staticSink * soft * Math.Min(1.5, load / 17000) * B.spread;
+            if (k.sink < settle) k.sink += (settle - k.sink) * Math.Min(1, dt / 0.5);
+            k.sink = Math.Min(B.maxSink, k.sink + B.creep * soft * dt);
+            // Cracking: over its strength (less across a gap), and tiring near it.
+            double limit = spanning ? B.bridgeLoad : B.groundLoad;
+            double over = load / limit;
+            if (over > 1) k.health -= (over - 1) * B.crackRate * dt;
+            else if (over > B.fatigueFrom) k.health -= B.fatigue * dt;
+            if (k.health <= 0)
+            {
+                k.health = 0;
+                emit("crack");
+            }
+        }
+    }
+
+    /// <summary>A plank off the shelves into a hand (the web game pays for it: the port has no money yet). Returns its id, or null if that hand holds one.</summary>
+    public static string FromShelf(Dictionary<string, KitPiece> kit, string kind, string player, int hand)
+    {
+        if (kind != "plank") return null;
+        int h = hand != 0 ? 1 : 0;
+        foreach (var o in kit.Values) if (o.place == "held" && o.holder == player && o.hand == h) return null;
+        int n = 1;
+        while (kit.ContainsKey($"{kind}-{n}@shelf")) n++;
+        var id = $"{kind}-{n}@shelf";
+        kit[id] = new KitPiece { id = id, kind = kind, place = "held", holder = player, hand = h };
+        return id;
+    }
+
+    /// <summary>A piece in a hand put back on the shelves.</summary>
+    public static bool ToShelf(Dictionary<string, KitPiece> kit, string id, string player)
+    {
+        if (!kit.TryGetValue(id, out var k) || k.place != "held" || k.holder != player) return false;
+        kit.Remove(id);
+        return true;
+    }
+
+    /// <summary>A hand takes a piece up off the ground. What that hand held of the kit is put down at `feet` first.</summary>
+    public static void Take(Dictionary<string, KitPiece> kit, string id, string player, int hand, double[] feet)
+    {
+        if (!kit.TryGetValue(id, out var k) || k.place == "held") return;
+        foreach (var o in kit.Values)
+        {
+            if (o.place != "held" || o.holder != player || o.hand != (hand != 0 ? 1 : 0)) continue;
+            o.place = "laid"; o.holder = null; o.at = feet ?? o.at; o.yaw = 0; o.sink = 0; o.full = false;
+        }
+        k.place = "held";
+        k.holder = player;
+        k.hand = hand != 0 ? 1 : 0;
+        k.load = 0;
+    }
+
+    /// <summary>Let go on the ground: it lies with its middle at (x, z), along `yaw`.</summary>
+    public static void Lay(Dictionary<string, KitPiece> kit, string id, string player, double x, double z, double yaw)
+    {
+        if (!kit.TryGetValue(id, out var k) || k.place != "held" || k.holder != player || !double.IsFinite(x + z + yaw)) return;
+        k.place = "laid";
+        k.holder = null;
+        k.at = new[] { x, z };
+        k.yaw = yaw;
+        k.sink = 0;
+        k.full = false;
+    }
+}

@@ -39,6 +39,7 @@ public partial class Main : Node3D
     float _along = -1;
     string _startAt;
     bool _barnLights, _barnCheck, _gantryDemo;
+    string _plankDemo;
     float[] _barnView;
     bool _cranecheck, _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
@@ -104,6 +105,7 @@ public partial class Main : Node3D
             if (a == "--barnlights") _barnLights = true;
             if (a == "--barncheck") _barnCheck = true;
             if (a == "--gantrydemo") _gantryDemo = true;
+            if (a.StartsWith("--plankdemo=")) _plankDemo = a.Substring(12);
             // (--barnview=x,y,z,yaw,pitch: the eye in the barn's own frame, degrees, for pictures.)
             if (a.StartsWith("--barnview=")) _barnView = Array.ConvertAll(a.Substring(11).Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
         }
@@ -229,7 +231,8 @@ public partial class Main : Node3D
         barn?.CutGround(_terrain, _drive.Patch);
         // The overhead crane, in the world's model (sim/Gantry.cs), worked by its pendant (scripts/BarnCrane.cs).
         barn?.AddCrane(_drive.Sim, _drive.SayWorld);
-        if (barn != null) barn.Demo = _gantryDemo;
+        barn?.AddKit(_drive.Sim, _drive.SayKit);
+        if (barn != null) { barn.Demo = _gantryDemo; barn.KitDemo = _plankDemo; }
         // The water's surface: the place's rivers and lakes and the test pools, one mesh (scripts/Water.cs).
         var water = new Water { Name = "Water" };
         AddChild(water);

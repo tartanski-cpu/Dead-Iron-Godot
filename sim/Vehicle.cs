@@ -75,6 +75,8 @@ public static class Vehicle
         public bool rock;
         /// <summary>On a fallen log's bark (sim/Logs.cs): `edge` is the log's push there too.</summary>
         public bool log;
+        /// <summary>On a laid plank (sim/Planks.cs).</summary>
+        public PlankLine plank;
         public V3 edge = new();
         public Tread tread = Parts.OwnTread;
         public Coupling tyre;
@@ -122,7 +124,7 @@ public static class Vehicle
     static void Pinch(Ground ground, TruckState t, int i, string slot, WheelState w, Contact c, double closing, Puncture P)
     {
         // (A boulder's granite cuts as the stoniest ground does.)
-        double g = c.rock ? 1 : c.log ? P.stony[0] : P.stony[ground.Surface(c.point.x, c.point.z)] * (1 - w.soft);
+        double g = c.rock ? 1 : c.plank != null || c.log ? P.stony[0] : P.stony[ground.Surface(c.point.x, c.point.z)] * (1 - w.soft);
         double at = P.hit * (c.tread.cut ?? 1) * (P.soft + (1 - P.soft) * w.pressure);
         double over = (closing * g - at) / P.span;
         if (over <= 0) return;
@@ -154,6 +156,27 @@ public static class Vehicle
     /// <summary>How far heaped mud lifts a wheel at (x, z) (0 with the web game's dig map).</summary>
     static double Lift(IDig dig, double x, double z) => dig != null ? dig.LiftAt(x, z) : 0;
 
+    static readonly List<PlankLine> NO_PLANKS = new();
+    /// <summary>The plank a wheel's point is on (set by `Under`), and how far the ground is below its underside there.</summary>
+    static PlankLine onPlank;
+    static double onGap;
+    /// <summary>The height of what is under a wheel at (x, z): the ground less the wheel's own sinkage, or a plank's top if one lies there higher (the web game's underWheel). Sets `onPlank`.</summary>
+    static double Under(Ground ground, IDig dig, double x, double z, double sink, List<PlankLine> planks)
+    {
+        double g = ground.Height(x, z) + Lift(dig, x, z) - sink;
+        onPlank = null;
+        foreach (var p in planks)
+        {
+            if (Planks.Top(p, x, z, ground, dig, out double top, out double gap) && top > g)
+            {
+                g = top;
+                onPlank = p;
+                onGap = gap;
+            }
+        }
+        return g;
+    }
+
     /// <summary>The ground's up tilted by the slope of any heap on it (a berm's side pushes a tyre off it). Nothing changes where there is none.</summary>
     static void HeapNormal(IDig dig, double x, double z, double[] n)
     {
@@ -167,8 +190,9 @@ public static class Vehicle
         n[0] = ax / l; n[1] = 1 / l; n[2] = az / l;
     }
 
-    public static void Step(TruckState t, double dt, Ground ground, Action<string> emit, List<Obstacle> others = null, IDig dig = null)
+    public static void Step(TruckState t, double dt, Ground ground, Action<string> emit, List<Obstacle> others = null, IDig dig = null, List<PlankLine> planks = null)
     {
+        planks ??= NO_PLANKS;
         var T = Data.SpecOf(t);
         var kit = Kit.Of(T);
         double R = kit.R, WHEELBASE = kit.WHEELBASE, QUARTER = kit.QUARTER, BEARING = kit.BEARING, HULL_LIFT = kit.HULL_LIFT, HULL_SLAB = kit.HULL_SLAB;
@@ -336,17 +360,20 @@ public static class Vehicle
             double len = double.PositiveInfinity;
             c.rock = false;
             c.log = false;
+            c.plank = null;
             if (down < -T.suspension.sideways)
             {
                 // Where the ray meets the ground (lowered by how far this wheel has sunk): two rounds.
                 // (Mud heaped on the survey, where the ground keeps it, lifts her: the soil map's berms and spoil.)
-                double ray = (hp.y - (ground.Height(hp.x, hp.z) + Lift(dig, hp.x, hp.z) - w.sink)) / -down;
+                // (Or a plank's top, where one lies under the wheel: sim/Planks.cs.)
+                double ray = (hp.y - Under(ground, dig, hp.x, hp.z, w.sink, planks)) / -down;
                 for (int k = 0; k < 2; k++)
                 {
                     c.point.copy(hp).addScaledVector(up, -ray);
-                    ray += (c.point.y - (ground.Height(c.point.x, c.point.z) + Lift(dig, c.point.x, c.point.z) - w.sink)) / -down;
+                    ray += (c.point.y - Under(ground, dig, c.point.x, c.point.z, w.sink, planks)) / -down;
                 }
                 c.point.copy(hp).addScaledVector(up, -ray);
+                c.plank = onPlank;
                 double rWheel = off ? R * RG.drum : R - TY.flatDrop * (1 - w.pressure);
                 // A log's round side met by the round tyre (sim/Logs.cs, change set 373): one lying across
                 // her way holds the wheel back as a kerb does, and one along it carries her on its crown.
@@ -356,6 +383,8 @@ public static class Vehicle
                     c.point.set(logs.HoldP[0], logs.HoldP[1], logs.HoldP[2]);
                     c.edge.set(logs.HoldN[0], logs.HoldN[1], logs.HoldN[2]);
                     c.log = true;
+                    c.plank = null;
+                    onGap = 0;
                 }
                 // A boulder of a rock garden met by the round tyre (sim/Boulders.cs, change set 457): a round
                 // against a round in the wheel's own plane, its axle turned by her steering.
@@ -371,6 +400,8 @@ public static class Vehicle
                         c.edge.set(rocks.HoldN[0], rocks.HoldN[1], rocks.HoldN[2]);
                         c.rock = true;
                         c.log = false;
+                        c.plank = null;
+                        onGap = 0;
                     }
                 }
                 len = ray - rWheel;
@@ -444,6 +475,27 @@ public static class Vehicle
                 double digs = clamp((c.soft - M_.digFrom) / (1 - M_.digFrom), 0, 1);
                 double @base = Math.Max(Math.Max(w.dug * kept, M_.turf.tear), Math.Max(M_.maxSink * digs / Math.Sqrt(spread), M_.staticSink * w.soft * 1.5));
                 c.pit = Math.Max(0, Math.Min(R * 0.98, w.sink - @base));
+            }
+            if (c.plank != null)
+            {
+                // On a plank: firm wood under the tyre, nothing to plough, no rut's walls; and the plank
+                // feels the wheel's load (the most any wheel puts on it this tick; `full`: across a gap).
+                var PL = Data.Config.kit.plank;
+                w.soft = c.soft = PL.soft;
+                c.rut = 0;
+                c.plough = 0;
+                c.pit = 0;
+                c.mu = Math.Min(TY.mu, PL.mu) * onRim;
+                c.slipPeak = TY.slipPeak;
+                c.anglePeak = TY.anglePeak;
+                c.slide = SURFACES[2].slide;
+                c.side = 1;
+                var pk = c.plank.piece;
+                if (load > pk.load)
+                {
+                    pk.load = load;
+                    pk.full = onGap > PL.gap;
+                }
             }
             if (c.log)
             {
@@ -865,7 +917,7 @@ public static class Vehicle
                 w.sink = Math.Max(Math.Max(Math.Min(w.sink, w.dug), w.sink - 0.5 * dt), 0);
                 continue;
             }
-            if (c.log || c.rock)
+            if (c.plank != null || c.log || c.rock)
             {
                 // On a log or a stone it neither digs nor marks the ground; rolling, its old sinkage is left behind.
                 w.sink += (w.dug - w.sink) * Math.Min(1, Math.Abs(c.vx) * dt / M_.recoverLength);
