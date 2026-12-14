@@ -91,6 +91,8 @@ public partial class Drive : Node3D
     public DeformPatch Patch => _patch;
     /// <summary>The world's model (the barn's crane is put into it: scripts/BarnCrane.cs).</summary>
     public Simulation Sim => _sim;
+    /// <summary>Where each of the toolkit's things stands at home in the barn (world), or null: the mat by her nose (scripts/Barn.cs BenchHomes).</summary>
+    public System.Collections.Generic.Dictionary<string, Transform3D> BenchHomes;
     /// <summary>An intent for something not hers (the barn's crane): said as her own are.</summary>
     public void SayWorld(string control, double value, double[] args) => Say(control, value, args);
     /// <summary>Places the hands-off drive goes through on its way (the test bogs beside the trail), in order.</summary>
@@ -351,11 +353,11 @@ public partial class Drive : Node3D
         _hands.Pulse = (h, i, sec) => { if (h >= 0 && _p.Xr) (h == 0 ? _p.Left : _p.Right).TriggerHapticPulse("haptic", 0, i, sec, 0); };
         _bay = new EngineBay(model, _body, ControlsPath, this, _s, FromControl);
         _bay.Hands.Pulse = _hands.Pulse;
-        // The tools and supplies on a mat on the ground at her left, by her nose.
+        // The tools and supplies on a mat on the ground at her left, by her nose (in the barn: on its bench, BenchHomes).
         var matAt = W(Vehicle.DesignToWorld(_t, new[] { -1.75, 0, -2.2 }));
         matAt.Y = _c.HeightAt(matAt.X, matAt.Z);
         var fwd = W(Vehicle.DesignToWorld(_t, new[] { 0.0, 0, -1 })) - W(Vehicle.DesignToWorld(_t, new[] { 0.0, 0, 0 }));
-        _tools = new Toolkit(_sim, _bay, ME, this, matAt, MathF.Atan2(-fwd.X, -fwd.Z), (c, v, r) => SayRef(c, v, r));
+        _tools = new Toolkit(_sim, _bay, ME, this, matAt, MathF.Atan2(-fwd.X, -fwd.Z), (c, v, r) => SayRef(c, v, r), BenchHomes);
         if (!_p.Xr)
         {
             // A small ring in the middle of the screen, in the seat: what it is on lights up.
