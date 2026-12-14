@@ -2,6 +2,7 @@
   "_doc": "Detail levels by device (scripts/Detail.cs, docs/MAPS.md): quest on the headset's own build, pc elsewhere, ultra only by choice (--detail=ultra or the menu). Each level's keys are laid over data/stage1.json's. Drawing settings only.",
   "levels": {
     "quest": {
+      "readout": false,
       "groundPerPixel": true,
       "groundEdgeRag": 0.6,
       "groundEdgeHeight": 0.6,
