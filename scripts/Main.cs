@@ -41,7 +41,7 @@ public partial class Main : Node3D
     bool _barnLights, _barnCheck, _gantryDemo;
     string _plankDemo;
     float[] _barnView;
-    bool _cranecheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    bool _cranecheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -85,6 +85,7 @@ public partial class Main : Node3D
             if (a == "--partcheck") _partcheck = true;
             if (a == "--mechanic") _mechanic = true;
             if (a == "--inputcheck") _inputcheck = true;
+            if (a == "--seatcheck") _seatcheck = true;
             if (a == "--showhelp") _showHelp = true;
             if (a.StartsWith("--fault=")) Drive.StartCondition = a.Substring(8);
             if (a.StartsWith("--seatlook=")) _seatLook = Array.ConvertAll(a.Substring(11).Split(','), float.Parse);
@@ -289,6 +290,7 @@ public partial class Main : Node3D
         _drive.PartCheck = _partcheck;
         _drive.AskMechanic = _mechanic;
         _drive.InputCheck = _inputcheck;
+        _drive.SeatCheck = _seatcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
         _drive.StartView = _startView;
