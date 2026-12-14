@@ -2,6 +2,12 @@
   "_doc": "Detail levels by device (scripts/Detail.cs, docs/MAPS.md): quest on the headset's own build, pc elsewhere, ultra only by choice (--detail=ultra or the menu). Each level's keys are laid over data/stage1.json's. Drawing settings only.",
   "levels": {
     "quest": {
+      "grass": true,
+      "grassRange": 35,
+      "grassFull": 12,
+      "grassCell": 0.35,
+      "grassMax": 16000,
+      "grassBudget": 2,
       "readout": false,
       "groundPerPixel": true,
       "groundEdgeRag": 0.6,
@@ -15,6 +21,12 @@
       "groundTreeShade": 0.12
     },
     "pc": {
+      "grass": true,
+      "grassRange": 100,
+      "grassFull": 25,
+      "grassCell": 0.32,
+      "grassMax": 90000,
+      "grassBudget": 3,
       "groundPerPixel": true,
       "groundEdgeRag": 0.6,
       "groundEdgeHeight": 0.6,
@@ -27,6 +39,12 @@
       "groundTreeShade": 0.12
     },
     "ultra": {
+      "grass": true,
+      "grassRange": 150,
+      "grassFull": 32,
+      "grassCell": 0.32,
+      "grassMax": 120000,
+      "grassBudget": 4,
       "groundPerPixel": true,
       "groundEdgeRag": 0.6,
       "groundEdgeHeight": 0.6,

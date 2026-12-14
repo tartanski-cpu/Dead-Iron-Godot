@@ -59,6 +59,7 @@ public partial class Main : Node3D
     /// <summary>Which kind of truck to drive (data/&lt;kind&gt;.glb), if not data/stage1.json's `truck` (the start menu may set it, or --truck=).</summary>
     public static string TruckKind;
     GroundClutter _clutter;
+    GrassField _grass;
 
     public override async void _Ready()
     {
@@ -190,6 +191,14 @@ public partial class Main : Node3D
             _clutter = new GroundClutter { Name = "Clutter" };
             AddChild(_clutter);
             _clutter.Build(_c.Place, _s);
+            // Map pass 3: the grass by land class (its detail level's numbers); the tufts and rushes are then its.
+            if (GrassField.Wanted(_c.Place, _s))
+            {
+                _grass = new GrassField { Name = "Grass" };
+                AddChild(_grass);
+                _grass.Build(_c.Place, _s);
+                _clutter.LeaveGrass();
+            }
         }
         else Trees.Build(trees, _c, _s);
         await Breathe("clutter");
@@ -533,10 +542,12 @@ public partial class Main : Node3D
         UpdateVeil(delta);
         _terrain.Update(_player.Eye.GlobalPosition);
         _clutter?.Update(_player.Eye.GlobalPosition);
+        _grass?.Update(_player.Eye.GlobalPosition);
         if (_shot != null && (_shotAt >= 0 ? _drive.Time >= _shotAt : _frame == 30))
         {
             var img = GetViewport().GetTexture().GetImage();
             img.SavePng(_shot);
+            if (_grass != null) GD.Print($"grass: {_grass.Count} clumps drawn, eye at {_player.Eye.GlobalPosition}");
             GD.Print($"saved {_shot}");
             GetTree().Quit();
         }
