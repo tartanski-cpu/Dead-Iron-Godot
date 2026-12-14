@@ -16,6 +16,8 @@ public partial class MenuBoard : Node3D
     public MenuUi Ui;
     /// <summary>The two hands' aim poses (null without a headset).</summary>
     public XRController3D[] Hands;
+    /// <summary>Drawn over everything (the in-game menu in a cab: her dash and screen are nearer than the board).</summary>
+    public bool OnTop;
 
     readonly MeshInstance3D[] _beam = new MeshInstance3D[2];
     readonly MeshInstance3D[] _dot = new MeshInstance3D[2];
@@ -48,10 +50,12 @@ public partial class MenuBoard : Node3D
             AlphaScissorThreshold = 0.5f,
             DisableFog = true,
             TextureFilter = BaseMaterial3D.TextureFilterEnum.Linear,
+            NoDepthTest = OnTop,
+            RenderPriority = OnTop ? 1 : 0,
         };
         AddChild(new MeshInstance3D { Name = "Board", Mesh = new QuadMesh { Size = new Vector2(W, Hm) }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 
-        var beamMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.65f, 0.83f, 1f, 0.75f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, DisableFog = true };
+        var beamMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.65f, 0.83f, 1f, 0.75f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, DisableFog = true, NoDepthTest = OnTop, RenderPriority = OnTop ? 2 : 0 };
         var dotMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.8f, 0.92f, 1f), DisableFog = true, NoDepthTest = true, RenderPriority = 2 };
         for (int h = 0; h < 2; h++)
         {

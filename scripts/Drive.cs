@@ -638,7 +638,7 @@ public partial class Drive : Node3D
     bool Pressed(XRController3D c, string button)
     {
         string key = c.Name + button;
-        bool down = c.IsButtonPressed(button);
+        bool down = FakeButtons != null ? FakeButtons.Contains(key) : c.IsButtonPressed(button);
         bool was = _was.TryGetValue(key, out var w) && w;
         _was[key] = down;
         return down && !was;
@@ -655,10 +655,12 @@ public partial class Drive : Node3D
         if (ToolCheck) { RunToolCheck(dt); FootAim(dt); return; }
         if (PartCheck) { RunPartCheck(dt); if (_sim.time >= 12.9) FootAim(dt); return; }
         if (InputCheck) RunInputCheck();
+        if (SeatCheck) RunSeatCheck();
         if (_p.Xr)
         {
             // Y or X: in by her door, out from the seat.
-            bool inOut = (Barn.I?.PendantHand ?? -1) != 0 && (Pressed(_p.Left, "by_button") | Pressed(_p.Left, "ax_button"));
+            // (Not while the in-game menu is up: its board takes Y as "back".)
+            bool inOut = (Pressed(_p.Left, "by_button") | Pressed(_p.Left, "ax_button")) && (Barn.I?.PendantHand ?? -1) != 0 && !MenuReturn.Open;
             if (inOut) { if (_seated) Leave(); else if (NearDoor()) Board(); }
             // Right B: ask the old mechanic (again: put his card away).
             if (Pressed(_p.Right, "by_button") && (Barn.I?.PendantHand ?? -1) != 1) _mechanic.Toggle(_p.Eye);   // (not while that hand works the crane's pendant: its B winds up)
@@ -698,7 +700,11 @@ public partial class Drive : Node3D
                 var parts = _partHands.UpdateXR(frames, HandBases(), _t);
                 for (int h = 0; h < 2; h++) if (parts[h]) frames[h] = new CabHands.Frame { Tracked = false };
                 _bay.Hands.UpdateXR(frames);
-                _was.Clear();
+                // The seat's own buttons are read on foot too, so each press is seen once. (They were
+                // forgotten here every frame, so Y still held a moment after getting out counted as a
+                // new press and put you straight back in: you could not get out.)
+                Pressed(_p.Left, "primary_click");
+                Pressed(_p.Right, "ax_button");
                 return;
             }
             // The pointer is for a truck standing or crawling: under way the triggers are only pedals.
