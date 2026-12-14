@@ -18,7 +18,8 @@ Each step ends in a build to try in the headset and on desktop.
    each starting fault can be found and fixed; a fault dealt at the start (`startFault`).
 3. **Bolts and parts that come off** (built): the parts register, the spanner on bolts, the starter,
    the bonnet top and the radiator off and on.
-4. **The old mechanic's opinion** (`hints.ts`).
+4. **The old mechanic's opinion** (built; `hints.ts`): asked for, he names the one thing most in
+   the way now, read from her state.
 
 ## How it is built
 
@@ -31,6 +32,7 @@ Each step ends in a build to try in the headset and on desktop.
 | `Simulation.cs` | `simulation.ts` | the intents `bonnetLeft`/`bonnetRight`, `locker`, `fuelCap`, `radCap`, `oilCap`, `drainTap`, `bleed`, `prime`, `stopOil`, `stopWork`, `addFuel`, `addCoolant`, `addOil`, `boost`, `fitBatteries` |
 | `State.cs` | `world.ts` | `TruckState.bonnet` |
 | `Loose.cs` | `parts.ts`, `simulation.ts` | step 3: `LoosePart`, `TurnBolt` (by whoever holds the spanner), `CanTakeOff`, `InTheWay` / `Reachable` (the parts over it, her bonnet open if it wants it), `TakeOff`, `DetachPart` (her radiator off: her water on the ground, its cap gone with it), `TakePart`, `LayPart`, `FitPart` / `SeatPart` (on loose: its bolts to put back); intents `bolt`, `partOff`, `partTake`, `partLay`, `partFit`; numbers `CONFIG.parts` (`handMost`, `boltTime`) |
+| `Hints.cs` | `hints.ts` | step 4: `Mechanic`, the old mechanic's opinion, line for line, for the faults the port has (not yet: engines and gearboxes out, wheels and tyres, coil springs, tracks, the lorry's deck) |
 | `Items.cs` | `items.ts` | `ItemState`, `TakeItem`, `DropItem` (the booster and batteries on at her open locker), `PourItem` (a can into its own open filler), `StepItems` (the booster's leads pull off if she drives away); intents `itemTake`, `itemDrop`, `pour`; numbers `CONFIG.tools` |
 
 `cd tests/Golden && dotnet run -- --fixes` deals each fault, shows she will not start, sends the
@@ -79,6 +81,12 @@ held, a pale copy shows its place, and let go there (desktop: a click at it) it 
 anywhere else it lies on the ground (desktop: Q, or a click elsewhere) and a hand picks it up again.
 Her radiator off, her water is on the ground: put back, it is to be filled again.
 
+**The old mechanic** (`scripts/MechanicCard.cs`, step 4): desktop H on foot, a controller's D-pad
+down on foot, the headset's right B (anywhere): a card stands in the air before your eyes where you
+asked, with what to notice and what to do, read again each frame so it moves on as you do the job.
+Asked again, it goes. The game still never says what is wrong unless you ask (the web game's rule).
+`--mechanic` opens it 1.5 s in (pictures).
+
 `data/stage1.json` `startFault`: `none` (she is sound, as before), a condition by name, or
 `random` (one of flat batteries, a dry tank, the seized stop lever, as the web game deals).
 
@@ -95,6 +103,9 @@ Her radiator off, her water is on the ground: put back, it is to be filled again
   radiator; the log shows her `gone`, `unbolted` and the loose parts, and her water gone.
 - `cd tests/Golden && dotnet run -- --fixes` has the same in the model alone (`starter: unbolt, off,
   down, up, on, bolt`; `radiator: bonnet top off first, then out`).
+- `--fixes` also asks the mechanic as the web game's `tests/hints.test.ts` does: the tarpaulin, the
+  master switch, the stop knob, no radiator, each fault, the abandoned truck one thing at a time, the
+  fuel fix step by step, a loose starter, boiled, and nothing wrong once she runs.
 - `--fault=stop|fuel|water|batteries|abandoned`: she is found with that fault (healthy otherwise).
 - `--open=bonnetLeft,fuelCap,...` opens those at the start; `--bayview=x,y,z,yaw,pitch` puts the
   desktop's eye in her own frame, for pictures.

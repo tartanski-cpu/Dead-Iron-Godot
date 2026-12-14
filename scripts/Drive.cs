@@ -255,6 +255,9 @@ public partial class Drive : Node3D
     EngineBay _bay;
     Toolkit _tools;
     PartHands _partHands;
+    MechanicCard _mechanic;
+    /// <summary>--mechanic: his card asked for 1.5 s in (pictures, checks).</summary>
+    public bool AskMechanic;
 
     public void Setup(Chunk c, Player p, Hud hud, PackedScene model, IReadOnlyList<Transform3D> parked, Settings s, Terrain terrain, System.Text.Json.JsonElement deform)
     {
@@ -404,6 +407,8 @@ public partial class Drive : Node3D
         // Her parts that come off by hand (step 3: starter, radiator, bonnet top), their bolts worked by the toolkit's spanner.
         _partHands = new PartHands(_sim, _t, model, _body, ControlsPath, this, ME, (x, z) => _c.HeightAt(x, z), SayAll);
         _tools.Parts = _partHands;
+        // The old mechanic's opinion, asked for (step 4: sim/Hints.cs).
+        _mechanic = new MechanicCard(this);
         if (!_p.Xr)
         {
             // A small ring in the middle of the screen, in the seat: what it is on lights up.
@@ -567,6 +572,7 @@ public partial class Drive : Node3D
             if (e.IsActionReleased("k_use")) { FootClick(false); GetViewport().SetInputAsHandled(); return; }
             if (!k.Pressed) return;
             if (_tools.DeskKey(e)) { GetViewport().SetInputAsHandled(); return; }
+            if (Keys.Hit(e, "hint")) { _mechanic.Toggle(_p.Eye); GetViewport().SetInputAsHandled(); return; }
             if (Keys.Hit(e, "putDown")) { if (_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) return; if (Barn.I != null && Barn.I.CraneLetGo()) return; h.DeskLetGo(); }
         }
     }
@@ -645,6 +651,8 @@ public partial class Drive : Node3D
             // Y or X: in by her door, out from the seat.
             bool inOut = (Barn.I?.PendantHand ?? -1) != 0 && (Pressed(_p.Left, "by_button") | Pressed(_p.Left, "ax_button"));
             if (inOut) { if (_seated) Leave(); else if (NearDoor()) Board(); }
+            // Right B: ask the old mechanic (again: put his card away).
+            if (Pressed(_p.Right, "by_button")) _mechanic.Toggle(_p.Eye);
             var frames = new CabHands.Frame[2];
             for (int h = 0; h < 2; h++)
             {
@@ -824,6 +832,7 @@ public partial class Drive : Node3D
         int step = (pad.Pressed(Pad.Btn.Rb) ? 1 : 0) - (pad.Pressed(Pad.Btn.Lb) ? 1 : 0);
         if (step != 0) _tools.Step(step);
         if (pad.Pressed(Pad.Btn.Up)) Help.I?.Toggle();
+        if (pad.Pressed(Pad.Btn.Down)) _mechanic.Toggle(_p.Eye);
         if (pad.Pressed(Pad.Btn.Back)) FootView();
     }
 
@@ -1051,6 +1060,8 @@ public partial class Drive : Node3D
         foreach (var c in _controls) c.Sync(_t);
         _bay.Sync(_t, delta);
         _tools.Draw(_t, _p.Eye, _p.Xr, HandBases(), new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
+        if (AskMechanic && _sim.time > 1.5) { AskMechanic = false; _mechanic.Toggle(_p.Eye); }
+        _mechanic.Update(_t, _sim.items, _p.Xr);
         _partHands.Draw(_t, _p.Eye, _p.Xr, HandBases(), new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
         if (BayView != null && !_seated && !_p.Xr)
         {

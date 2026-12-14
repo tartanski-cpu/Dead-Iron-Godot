@@ -53,7 +53,7 @@ public static class Keys
         K("plan", Key.G, Where.Foot, "Your map rolled out as a table", false),
         K("view", Key.V, Where.Both, "Your view: your own eyes or from behind (yourself on foot, her in the seat); mouse wheel nearer, further"),
         K("menu", Key.N, Where.Both, "The menu", false),
-        K("hint", Key.H, Where.Foot, "Ask the old mechanic", false),
+        K("hint", Key.H, Where.Foot, "Ask the old mechanic what is in the way (again: put his card away)"),
         K("recover", Key.Backspace, Where.Both, "Hold: back to the yard", false),
         K("jetSuit", Key.X, Where.Foot, "The jet suit", false),
         K("talk", Key.B, Where.Both, "Talk on the radio", false),
@@ -162,7 +162,8 @@ CONTROLLER on foot
   RS click      crouch (LB + RS: lie down)
   View          yourself from behind, or your own eyes
   RB / LB tap   next / last thing from the mat
-  D-pad up      this help";
+  D-pad up      this help
+  D-pad down    ask the old mechanic";
 
     /// <summary>The help on F1, in two columns: the keys that work, by where; the controller, then the keys kept for what is to come.</summary>
     public static (string keys, string pad) Help()

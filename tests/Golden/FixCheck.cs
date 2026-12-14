@@ -154,6 +154,43 @@ public static class FixCheck
             bool whole = r.t.gone.Count == Parts.GoneAtStart("ranger").Count && r.t.unbolted.Count == 0 && r.sim.parts.Count == 0;
             Check("radiator: bonnet top off first, then out", blocked && dry && whole, $"bolts held under the top {blocked}, out and dry {dry}, all back on and bolted {whole}");
         }
+        // Step 4: the old mechanic's opinion (the web game's tests/hints.test.ts): it names the one thing most in the way.
+        {
+            string Hint(string c, Action<Bench> prep = null)
+            {
+                var r = New(ground, c);
+                prep?.Invoke(r);
+                var (n, d) = Hints.Mechanic(r.t, r.sim.items);
+                return $"{n} {d}";
+            }
+            void Ready(Bench r) { r.Say("master", 1); r.Say("stop", 0); r.Wait(0.5); }
+            bool Has(string text, string pattern) => System.Text.RegularExpressions.Regex.IsMatch(text, pattern);
+            string tarp = Hint("neglected", r => r.t.parts.tarp = true);
+            string master = Hint("neglected", r => r.Wait(0.1));
+            string stopKnob = Hint("neglected", r => { r.Say("master", 1); r.Say("stop", 1); r.Wait(0.1); });
+            string noRad = Hint("neglected", r => r.t.gone.Add("radiator"));
+            string go = Hint("healthy", Ready);
+            Check("mechanic: tarpaulin, master, stop knob, radiator", Has(tarp, "tarpaulin") && Has(master, "master switch") && Has(stopKnob, "stop knob") && Has(noRad, "no radiator.*board in the barn") && Has(go, "Hold the starter"), $"{go}");
+            string flat = Hint("batteries", Ready), dry = Hint("fuel", Ready), stop = Hint("stop", Ready);
+            Check("mechanic: names each fault", Has(flat, "batteries are flat") && Has(dry, "tank is dry") && Has(stop, "stop lever .* rusted solid"), "");
+            string first = Hint("abandoned", Ready);
+            string second = Hint("abandoned", r =>
+            {
+                Ready(r);
+                r.Say("stopOil", 1);
+                for (int i = 0; i < 40 && r.t.systems.stopSeized; i++) r.Say("stopWork", 1);
+                r.Wait(0.2);
+            });
+            Check("mechanic: abandoned, one thing at a time", Has(first, "stop lever .* rusted solid|air in the line") && Has(second, "air in the line"), $"{second}");
+            string fuel1 = Hint("fuel", r => { Ready(r); r.Say("addFuel", 20); r.Wait(0.1); });
+            string fuel2 = Hint("fuel", r => { Ready(r); r.Say("addFuel", 20); r.Say("bleed", 1); r.Wait(0.1); });
+            Check("mechanic: follows the fuel fix", Has(fuel1, "air in the line") && Has(fuel2, "bleed screw .* is open"), "");
+            string loose = Hint("healthy", r => { Ready(r); r.Say("bonnetRight", 1); r.Say("itemTake", 1, "spanner"); r.Bolts("starter", true); });
+            string boiled = Hint("neglected", r => { Ready(r); r.t.systems.temp = 115; });
+            string fine = Hint("healthy", r => { Ready(r); r.Say("starter", 1); r.Wait(4); });
+            string jumped = Hint("jumped");
+            Check("mechanic: loose starter, boiled, old batteries, fine", Has(loose, "not bolted up") && Has(boiled, "boiled") && Has(jumped, "old batteries|batteries are flat|master") && Has(fine, "Nothing wrong"), $"loose: {loose} / boiled: {boiled} / fine: {fine}");
+        }
         Console.WriteLine(failed == 0 ? "ALL FIXED" : $"{failed} check(s) bad");
         return failed == 0 ? 0 : 1;
     }
