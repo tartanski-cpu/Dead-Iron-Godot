@@ -76,8 +76,17 @@ no mist puffs (the PC's billows need sorting each frame), two bow waves at once 
   `PlaceGround.Reshape`). `--watercheck` on the whole Rubicon: 6,600 points, PASS.
 - The sea is still drawn only: nobody wades in it yet.
 
+## Its sound (14 Dec 2026)
+
+`sound/WaterSound.cs`, in her sound's thread (scripts/EngineAudio.cs), numbers in `data/sound.json` `water`.
+Real recordings (data/audio/water, CREDITS.md), not the web game's filtered hiss: the wash by the web's
+`swash` (wet wheels' depth times speed through), the bow wave's rush by her speed and bow wave's height, a
+splash when a wheel runs in fast (the web's `plunge`), and a river (by its current) or lapping still water at
+the nearest edge within 60 m of your ears (looked for 4 times a second). Measured in a recording of a ford
+run: the wash sits a few dB under the engine; nobody has listened to it from a session.
+
 ## Not yet
 
-- Her sound in water (the wash) and her tyres washed clean by it.
+- Her tyres washed clean by it.
 - Spate, the sea, fords on the real map's trail.
 - Measured on the Quest: the readout's draws and tris, and a frame rate, are David's test.
