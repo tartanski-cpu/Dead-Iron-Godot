@@ -6,6 +6,8 @@ const fs = require('fs');
 // Her numbers are data/sim/vehicles/<kind>.json (the web repo's `npm run golden`, docs/port/).
 const KIND = process.argv[2] ?? 'ranger';
 const OUT = process.env.OUT ?? `/tmp/exp/out/${KIND}.glb`;
+// The register places worked off and on by hand in the Godot port so far (sim/Loose.cs).
+const PARTS_APART = ['starter', 'radiator', 'bonnetTop'];
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-certificate-errors'] });
   const p = await b.newPage({ ignoreHTTPSErrors: true, viewport: { width: 800, height: 600 } });
@@ -18,19 +20,22 @@ const OUT = process.env.OUT ?? `/tmp/exp/out/${KIND}.glb`;
   // A whole truck, shut: a start truck comes with the decay of a used one (her bonnet, a wing, the
   // mirror... off her) and her bonnet open. Only what every truck of her kind comes without stays off:
   // her add-ons and the parts left off every truck (the web game's goneAtStart, sim/parts.ts).
-  await p.evaluate(async (k) => {
+  await p.evaluate(async ([k, PARTS_APART]) => {
     const id = [...window.app.rigs.keys()].find((i) => window.app.state.trucks[i].spec === k);
     const st = window.app.state.trucks[id];
     const { placesOf } = await import('/src/sim/parts.ts');
     const { CONFIG } = await import('/src/config.ts');
     const keep = placesOf(k).filter((q) => q.addon || CONFIG.parts.leftOff.includes(q.id)).map((q) => q.id);
-    st.gone = st.gone.filter((g) => keep.includes(g));
+    // STAGE 5 step 3: the parts that come off by hand so far are drawn by the Godot side on their own
+    // (prt<i>_<k>, below), so her body goes out without them.
+    const apart = (window.__exportParts = placesOf(k).filter((q) => PARTS_APART.includes(q.id)).map((q) => q.id));
+    st.gone = [...st.gone.filter((g) => keep.includes(g)), ...apart];
     st.bonnet = [false, false];
     // (Her doors and tail door shut too: a start truck may stand with them open.)
     if (Array.isArray(st.doors)) st.doors = st.doors.map(() => false);
     if ('gate' in st) st.gate = false;
     if (st.bonnetUp) st.bonnetUp = [false, false];
-  }, KIND);
+  }, [KIND, PARTS_APART]);
   await p.waitForTimeout(2500);
   // The moving parts every kind may have beyond these (dials, cab light, a cab that tips, a crane, the hook): extras.cjs.
   await require('./extras.cjs').install(p);
@@ -184,14 +189,34 @@ const OUT = process.env.OUT ?? `/tmp/exp/out/${KIND}.glb`;
       mesh.name = ctl ? `${ctl.name}_${(ctlNamed[ctl.name] = (ctlNamed[ctl.name] ?? -1) + 1)}` : mov ? `${mov.name}_${(ctlNamed[mov.name] = (ctlNamed[mov.name] ?? -1) + 1)}` : wk >= 0 ? `wheel${wk}_${(named[wk] = (named[wk] ?? -1) + 1)}` : 'body';
       copy.add(mesh);
     });
+    // The parts apart (stage 5 step 3): each one's shape as the web game draws it loose (partShape:
+    // her drawing's pieces named for it, merged, with its grip at the origin), named prt<i>_0; its grip
+    // in her body's frame goes in <out>.controls.json's `parts`.
+    const { partShape } = await import('/src/view/partsView.ts');
+    const partMat = new Map();
+    const parts = (window.__exportParts ?? []).map((pid, i) => {
+      const src = partShape(KIND, pid);
+      if (!src) return null;
+      const geo = src.clone();
+      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) geo.deleteAttribute(k);
+      geo.morphAttributes = {};
+      geo.clearGroups();
+      const vc = !!geo.attributes.color;
+      if (!partMat.has(vc)) partMat.set(vc, new THREE.MeshStandardMaterial({ color: vc ? 0xffffff : 0x525c3d, roughness: 0.8, vertexColors: vc }));
+      const mesh = new THREE.Mesh(geo, partMat.get(vc));
+      mesh.name = `prt${i}_0`;
+      copy.add(mesh);
+      return { id: pid, mesh: `prt${i}` };
+    }).filter(Boolean);
+    info.parts = parts.map((q) => q.id);
     info.exported = copy.children.length; info.hiddenLayer = 0; g.traverse((o) => { if (o.isMesh && seen(o) && !o.layers.test(new THREE.Layers())) info.hiddenLayer++; });
     const glb = await new GLTFExporter().parseAsync(copy, { binary: true, onlyVisible: true });
     info.kind = KIND;
     info.movers = Object.keys(movers);
-    return { info, controls: [...controls, ...more.controls], outside: [...outside, ...more.outside], places, movers, extras: more.extras, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };
+    return { info, parts, controls: [...controls, ...more.controls], outside: [...outside, ...more.outside], places, movers, extras: more.extras, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };
   }, KIND);
   fs.writeFileSync(OUT, Buffer.from(out.b64, 'base64'));
-  fs.writeFileSync(OUT.replace(/\.glb$/, '.controls.json'), JSON.stringify({ note: 'The cab controls worked by hand: tools/export/truck.cjs, read by scripts/Controls.cs. root: the control\'s place in her frame (centre of mass), column-major; moving: its moving part\'s rest place in the control.', controls: out.controls, outside: out.outside, places: out.places, movers: out.movers, extras: out.extras }, null, 1));
+  fs.writeFileSync(OUT.replace(/\.glb$/, '.controls.json'), JSON.stringify({ note: 'The cab controls worked by hand: tools/export/truck.cjs, read by scripts/Controls.cs. root: the control\'s place in her frame (centre of mass), column-major; moving: its moving part\'s rest place in the control.', controls: out.controls, outside: out.outside, places: out.places, movers: out.movers, parts: out.parts, extras: out.extras }, null, 1));
   console.log(JSON.stringify(out.info));
   await b.close();
 })();

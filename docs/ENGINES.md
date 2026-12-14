@@ -16,8 +16,8 @@ Each step ends in a build to try in the headset and on desktop.
 2. **Tools and supplies** (built): the spanner (the bleed screw), the cans (diesel, engine oil,
    water, penetrating oil), the booster pack and the charged batteries, on a mat by her nose, so
    each starting fault can be found and fixed; a fault dealt at the start (`startFault`).
-3. **Bolts and parts that come off**: the parts register, the spanner on bolts, the starter and the
-   radiator off and on.
+3. **Bolts and parts that come off** (built): the parts register, the spanner on bolts, the starter,
+   the bonnet top and the radiator off and on.
 4. **The old mechanic's opinion** (`hints.ts`).
 
 ## How it is built
@@ -30,6 +30,7 @@ Each step ends in a build to try in the headset and on desktop.
 | `Systems.cs` | `systems.ts` | `PrimerStroke`, `WorkStopLever` |
 | `Simulation.cs` | `simulation.ts` | the intents `bonnetLeft`/`bonnetRight`, `locker`, `fuelCap`, `radCap`, `oilCap`, `drainTap`, `bleed`, `prime`, `stopOil`, `stopWork`, `addFuel`, `addCoolant`, `addOil`, `boost`, `fitBatteries` |
 | `State.cs` | `world.ts` | `TruckState.bonnet` |
+| `Loose.cs` | `parts.ts`, `simulation.ts` | step 3: `LoosePart`, `TurnBolt` (by whoever holds the spanner), `CanTakeOff`, `InTheWay` / `Reachable` (the parts over it, her bonnet open if it wants it), `TakeOff`, `DetachPart` (her radiator off: her water on the ground, its cap gone with it), `TakePart`, `LayPart`, `FitPart` / `SeatPart` (on loose: its bolts to put back); intents `bolt`, `partOff`, `partTake`, `partLay`, `partFit`; numbers `CONFIG.parts` (`handMost`, `boltTime`) |
 | `Items.cs` | `items.ts` | `ItemState`, `TakeItem`, `DropItem` (the booster and batteries on at her open locker), `PourItem` (a can into its own open filler), `StepItems` (the booster's leads pull off if she drives away); intents `itemTake`, `itemDrop`, `pour`; numbers `CONFIG.tools` |
 
 `cd tests/Golden && dotnet run -- --fixes` deals each fault, shows she will not start, sends the
@@ -65,6 +66,19 @@ holding a thing does not work her controls (the other one does). Desktop: keys 1
 in hand, where it works on her is ringed (any truck's place, never by fault), faint while it is
 shut. They are plain shapes for now, not the web game's models.
 
+**Parts that come off** (`scripts/PartHands.cs`, step 3): the starter, the bonnet top and the
+radiator are exported apart (`prt<i>`, list `parts` in `data/ranger.controls.json`: the web game's
+own loose shape of each, `partShape`), and her body without them; each is drawn on her at its place,
+in a hand, or lying on the ground (turned flat, as the web game lays one). Their bolts' heads are
+drawn while in (one draw call for all ten). The spanner held on a bolt for `parts.boltTime` s turns
+it out, or back in (headset: its jaws on the bolt, the trigger held; desktop: the click held on it);
+the ring shows the bolt and the readout how many are out. A part is got at only when what is over it
+is off (the radiator is under the bonnet top) and her bonnet is open where it wants it (the starter).
+With all its bolts out an EMPTY hand takes it off (headset: a grip on it; desktop: a click on it);
+held, a pale copy shows its place, and let go there (desktop: a click at it) it goes on, loose;
+anywhere else it lies on the ground (desktop: Q, or a click elsewhere) and a hand picks it up again.
+Her radiator off, her water is on the ground: put back, it is to be filled again.
+
 `data/stage1.json` `startFault`: `none` (she is sound, as before), a condition by name, or
 `random` (one of flat batteries, a dry tank, the seized stop lever, as the web game deals).
 
@@ -75,6 +89,12 @@ shut. They are plain shapes for now, not the web game's models.
 - `--toolcheck --fault=abandoned`: a made-up headset hand pours the diesel can into her filler,
   opens and shuts the bleed screw with the spanner, puts the booster on at her locker, oils the stop
   lever; on desktop key 6 (the web game's hot bar) and a held click pour water into her radiator; then she starts.
+- `--partcheck`: a made-up headset hand undoes the starter's two bolts with the spanner, takes it
+  off, lays it on the ground, picks it up, puts it back and bolts it; then on desktop (key 2 and a
+  held click) the bonnet top's four bolts come out, it is taken off and set down, and the same for the
+  radiator; the log shows her `gone`, `unbolted` and the loose parts, and her water gone.
+- `cd tests/Golden && dotnet run -- --fixes` has the same in the model alone (`starter: unbolt, off,
+  down, up, on, bolt`; `radiator: bonnet top off first, then out`).
 - `--fault=stop|fuel|water|batteries|abandoned`: she is found with that fault (healthy otherwise).
 - `--open=bonnetLeft,fuelCap,...` opens those at the start; `--bayview=x,y,z,yaw,pitch` puts the
   desktop's eye in her own frame, for pictures.
@@ -91,7 +111,15 @@ triangles exported, from 140k: the worn one's dents and rust holes cut her faces
 Step 2: the mat and its seven things, one draw call each (8 in all, fewer than 1k triangles), the
 ring one more while a thing is held.
 
+Step 3: the three parts one draw call each (about 220 triangles; they were in her body before), the
+bolts' heads one (10 hexagons), a loose part one each, the pale copy one while held.
+
 ## Not yet
+
+- More parts off: the register has every panel, wheel, the engine and gearbox (the crane's); only
+  the three above are drawn apart so far. A part off is the truck's in the model; it is not yet a
+  thing that can go on another truck of her kind in play (the model allows it).
+- Heavy parts in two hands (the web game drags one held in one hand); the screwdriver's screws.
 
 - The bonnet's fold about its centre hinge (the web game folds each half up over the engine).
 - The tools' own models (the web game's), and the drain pan, the starting spray and the rest.

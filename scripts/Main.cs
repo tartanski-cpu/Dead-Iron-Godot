@@ -41,7 +41,7 @@ public partial class Main : Node3D
     bool _barnLights, _barnCheck, _gantryDemo;
     string _plankDemo;
     float[] _barnView;
-    bool _cranecheck, _footcheck, _toolcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    bool _cranecheck, _footcheck, _toolcheck, _partcheck, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -60,6 +60,7 @@ public partial class Main : Node3D
     /// <summary>Which kind of truck to drive (data/&lt;kind&gt;.glb), if not data/stage1.json's `truck` (the start menu may set it, or --truck=).</summary>
     public static string TruckKind;
     GroundClutter _clutter;
+    GrassField _grass;
 
     public override async void _Ready()
     {
@@ -81,6 +82,7 @@ public partial class Main : Node3D
             if (a == "--footcheck") _footcheck = true;
             if (a == "--cranecheck") _cranecheck = true;
             if (a == "--toolcheck") _toolcheck = true;
+            if (a == "--partcheck") _partcheck = true;
             if (a == "--inputcheck") _inputcheck = true;
             if (a == "--showhelp") _showHelp = true;
             if (a.StartsWith("--fault=")) Drive.StartCondition = a.Substring(8);
@@ -193,6 +195,14 @@ public partial class Main : Node3D
             _clutter = new GroundClutter { Name = "Clutter" };
             AddChild(_clutter);
             _clutter.Build(_c.Place, _s);
+            // Map pass 3: the grass by land class (its detail level's numbers); the tufts and rushes are then its.
+            if (GrassField.Wanted(_c.Place, _s))
+            {
+                _grass = new GrassField { Name = "Grass" };
+                AddChild(_grass);
+                _grass.Build(_c.Place, _s);
+                _clutter.LeaveGrass();
+            }
         }
         else Trees.Build(trees, _c, _s);
         await Breathe("clutter");
@@ -251,7 +261,7 @@ public partial class Main : Node3D
         _drive = new Drive { Name = "Drive", WaterPools = pools };
         AddChild(_drive);
         // In the barn, the cans, booster and batteries stand on its bench, as in the web game (the scripted checks keep the mat).
-        if (inBarn && !_toolcheck && !_footcheck) _drive.BenchHomes = barn.BenchHomes();
+        if (inBarn && !_toolcheck && !_partcheck && !_footcheck) _drive.BenchHomes = barn.BenchHomes();
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
         Diag.Step("truck set up", clock);
         barn?.AddWalls(_drive.Ground);
@@ -275,6 +285,7 @@ public partial class Main : Node3D
         _drive.FootCheck = _footcheck;
         _drive.CraneCheck = _cranecheck;
         _drive.ToolCheck = _toolcheck;
+        _drive.PartCheck = _partcheck;
         _drive.InputCheck = _inputcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
@@ -519,6 +530,7 @@ public partial class Main : Node3D
         Drive.RestWheels(src, Sim.Data.Pack(Drive.Kind).spec);
         ControlData.PlaceAtRest(src, Drive.ControlsData());
         EngineBay.PlaceAtRest(src, Drive.ControlsPath);
+        PartHands.PlaceAtRest(src, Drive.ControlsPath, Drive.Kind);
         // (A tracked kind's road wheels and tracks are drawn apart from her shape: put in standing, scripts/TrackGear.cs.)
         if (Sim.Data.Pack(Drive.Kind).spec.track != null && TrackGear.Exported(Drive.Kind)) src.AddChild(TrackGear.AtRest(Drive.Kind, Sim.Data.Pack(Drive.Kind).spec));
         TruckParts.PlaceAtRest(src, Drive.ControlsPath);
@@ -575,10 +587,12 @@ public partial class Main : Node3D
         UpdateVeil(delta);
         _terrain.Update(_player.Eye.GlobalPosition);
         _clutter?.Update(_player.Eye.GlobalPosition);
+        _grass?.Update(_player.Eye.GlobalPosition);
         if (_shot != null && (_shotAt >= 0 ? _drive.Time >= _shotAt : _frame == 30))
         {
             var img = GetViewport().GetTexture().GetImage();
             img.SavePng(_shot);
+            if (_grass != null) GD.Print($"grass: {_grass.Count} clumps drawn, eye at {_player.Eye.GlobalPosition}");
             GD.Print($"saved {_shot}");
             GetTree().Quit();
         }

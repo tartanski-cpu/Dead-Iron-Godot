@@ -71,6 +71,9 @@ public partial class GroundClutter : Node3D
         _lumps = Make(Shifted(ball), _maxLumps, "Heather");
     }
 
+    /// <summary>Map pass 3's grass is drawn (GrassField): the tufts and rushes are its, and only the heather is left here.</summary>
+    public void LeaveGrass() { _tufts = 0; _rushes = 0; _at = new Vector2(1e9f, 1e9f); }
+
     MultiMesh Make(Mesh shape, int max, string name)
     {
         var mm = new MultiMesh

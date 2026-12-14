@@ -90,7 +90,7 @@ public sealed class DigConfig { public double cell, unit, tread, from, ahead, ch
 public sealed class OilAge { public double perHour, sludge, clog; public Dictionary<string, double> start; }
 public sealed class OilChange { public OilAge age; }
 public sealed class DecayConfig { public double own; }
-public sealed class PartsConfig { public List<string> leftOff; }
+public sealed class PartsConfig { public List<string> leftOff; public double handMost; public double[] boltTime; }
 public sealed class StarterCat { public double worn; }
 public sealed class CatalogueConfig { public StarterCat starter; }
 public sealed class Tread { public string label; public double[] grip; public double mud, rolling; public double? cut, snow, sand; }

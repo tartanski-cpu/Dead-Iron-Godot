@@ -42,3 +42,27 @@ Keys and their values per level: `data/detail.json`. Quest cost: not yet measure
   round the truck both multiply their colour by it (`groundLight`, `groundLightOpen`).
 - Every level has it: it costs one texture read. Not yet: the trees, rocks and buildings themselves
   aren't darkened in hollows; the PC's real-time shadows over the hills.
+
+## Pass 3: grass by land class
+
+`scripts/GrassField.cs`, `shaders/grass.gdshader`: the web game's PC grass (`view/grassField.ts`) on every
+detail level. A clump of five one-triangle blades in every `grassCell` m square of open ground: none on
+made ground (gravel, earth, concrete, with 0.3 m kept clear round it), in water, on slopes steeper than
+`steepest`, where the land cover says nothing grows, or through a trunk; little under a crown; a share of
+squares bare in drifts. Rushes, taller and the moor's colour, on wet ground. Colour: the mean of the
+place's verge photos (what the ground near you is drawn with) times the baked light at its foot, so it
+darkens in hollows and under trees as the ground does. Wind in the shader.
+
+Worked out per 7 m square as it comes in range, nearest first, `grassBudget` ms a frame; out to
+`grassFull` m every clump, beyond only (full / d)^2 of them by rank, wider, fading out to `grassRange`.
+One draw call. While it is on, GroundClutter keeps only the heather.
+
+| level | range | full | cell | most clumps |
+|---|---|---|---|---|
+| quest | 35 m | 12 m | 0.35 m | 16,000 |
+| pc | 100 m | 25 m | 0.32 m | 90,000 |
+| ultra | 150 m | 32 m | 0.32 m | 120,000 |
+
+Etive's trail start, desktop: PC about 58,000 clumps (+290k triangles, no draw call more than the tufts
+it replaces); Quest about 7,200 (+36k triangles). Quest frame time not measured yet.
+Not ported: blades lying down in the wheel ruts, none on a trail's wheel lines or footpaths.
