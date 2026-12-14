@@ -21,7 +21,7 @@ namespace DeadIron;
 /// </summary>
 public partial class EngineAudio : Node
 {
-    struct Post_ { public EngineFrame e; public ChassisFrame c; public double lx, ly, lz, fx, fy, fz, ux, uy, uz; }
+    struct Post_ { public EngineFrame e; public ChassisFrame c; public WaterSound.Frame w; public double lx, ly, lz, fx, fy, fz, ux, uy, uz; }
 
     /// <summary>The recordings, decoded once (by the browser's own decoder: tools/audio/decode.cjs) and shared by every truck.</summary>
     static Dictionary<string, Recording> _recs;
@@ -30,6 +30,11 @@ public partial class EngineAudio : Node
     /// <summary>The rest of her (sound/ChassisSound.cs: tyres on the ground, springs' blows, creaks, wind), null if its recordings are missing.</summary>
     ChassisSound _chassis;
     ChassisConfig _K;
+    /// <summary>The water round her and near you (sound/WaterSound.cs), null if its recordings are missing.</summary>
+    WaterSound _water;
+    /// <summary>The game's water frames, used in turn as the chassis frames are.</summary>
+    readonly WaterSound.Frame[] _wframes = new WaterSound.Frame[16];
+    int _nextW;
     ChassisTracker _tracker;
     double _lastTime = -1;
     /// <summary>Frames handed to the sound's thread, used in turn (never more than 8 wait, so 16 are never in use at once).</summary>
@@ -64,6 +69,14 @@ public partial class EngineAudio : Node
         _sound = new EngineSound(config, T, kind, Recordings(), rate, _ears);
         SetupChassis(config, T, rate);
         _sound.steering = new SteeringSound(SteeringSound.FromJson(Godot.FileAccess.GetFileAsString("res://data/sound.json")), Recordings()["steering"], rate);
+        try
+        {
+            Recording rec(string id) => Recording.FromPcm16(Godot.FileAccess.GetFileAsBytes($"res://data/audio/water/{id}.pcm16"), 48000);
+            _water = new WaterSound(WaterSound.FromJson(Godot.FileAccess.GetFileAsString("res://data/sound.json")), rec,
+                Godot.FileAccess.GetFileAsString("res://data/audio/water/water.json"), rate, _ears);
+            for (int i = 0; i < _wframes.Length; i++) _wframes[i] = new WaterSound.Frame();
+        }
+        catch (Exception e) { GD.PushWarning($"[sound] the water's sound did not load: {e.Message}"); _water = null; }
         var gen = new AudioStreamGenerator { MixRate = (float)rate, BufferLength = (float)Math.Max(0.05, config.latency + 0.04) };
         _player = new AudioStreamPlayer { Stream = gen, Name = "EngineSound" };
         AddChild(_player);
@@ -115,7 +128,16 @@ public partial class EngineAudio : Node
     /// (her springs are read only when it has moved on, over the world's own time between, as the web game's);
     /// `surface`: the ground under her; `inside`: 0 heard from outside .. 1 from her shut cab.
     /// </summary>
-    public void Post(TruckState t, double time, Transform3D ears, double gearClunk = 0, int surface = 0, double inside = 0)
+    /// <summary>The water's state for the next Post (scripts/Drive.cs, once a frame): filled in place, then handed over with her state.</summary>
+    public WaterSound.Frame WaterFrame()
+    {
+        if (_water == null) return null;
+        var w = _wframes[_nextW];
+        _nextW = (_nextW + 1) % _wframes.Length;
+        return w;
+    }
+
+    public void Post(TruckState t, double time, Transform3D ears, double gearClunk = 0, int surface = 0, double inside = 0, WaterSound.Frame water = null)
     {
         if (_sound == null) return;
         var f = -ears.Basis.Z;
@@ -132,7 +154,7 @@ public partial class EngineAudio : Node
         }
         _posts.Enqueue(new Post_
         {
-            e = EngineFrame.Of(t, time, gearClunk), c = c,
+            e = EngineFrame.Of(t, time, gearClunk), c = c, w = water,
             lx = ears.Origin.X, ly = ears.Origin.Y, lz = ears.Origin.Z, fx = f.X, fy = f.Y, fz = f.Z, ux = u.X, uy = u.Y, uz = u.Z,
         });
         // (Never more than a few waiting: if the sound's thread has fallen behind, the oldest go.)
@@ -164,10 +186,12 @@ public partial class EngineAudio : Node
                     _ears.UX.SetTarget(p.ux, 0.02, sr); _ears.UY.SetTarget(p.uy, 0.02, sr); _ears.UZ.SetTarget(p.uz, 0.02, sr);
                     _sound.Update(p.e);
                     if (p.c != null) _chassis.Update(p.c);
+                    if (p.w != null) _water?.Update(p.w);
                 }
                 Array.Clear(L); Array.Clear(R);
                 _sound.Render(L, R, 0);
                 _chassis?.Render(L, R, 0);
+                _water?.Render(L, R);
                 _ears.Step();
                 for (int i = 0; i < B; i++) frames[i] = new Vector2(L[i], R[i]);
                 _out.PushBuffer(frames);

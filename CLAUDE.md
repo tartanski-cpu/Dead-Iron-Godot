@@ -10,7 +10,10 @@ in `tartanski-cpu/Dead-Iron` (its `docs/GODOT_PORT.md` is the plan). Read `docs/
   explain everything else in plain words. He tests in the headset and on desktop.
 - Godot 4.7.2 .NET, Vulkan Mobile renderer, OpenXR (multiview). C# targets net9.0 (the Android
   export template's). The Quest export is a Gradle build with the Godot OpenXR Vendors plugin,
-  fetched by `tools/fetch_addons.sh` (pinned, not in the repo).
+  fetched by `tools/fetch_addons.sh` (pinned, not in the repo). Keep `xr/openxr/foveation_with_subsampled_images`
+  OFF in `project.godot`: on (4.7's default) the Quest showed one flat grey picture once its dynamic foveation rose
+  under a map's load (Godot issue 123406, fixed in 4.8: the viewport's VRS mode is not XR, so the game draws full size
+  pictures that the headset then read as squeezed ones). `--sub` and `--fovfixed=N` (`scripts/Diag.cs`) test it.
 - **The scene is built from data.** `data/stage1.json` holds the tuning numbers; place data
   and models are exported from the web game (`tools/export/`). Nothing hand-placed in scenes.
 - **72 Hz on the Quest is the bar.** Say what a change costs in draw calls and triangles.

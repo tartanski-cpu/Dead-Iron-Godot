@@ -64,13 +64,14 @@ public partial class Main : Node3D
     public override async void _Ready()
     {
         MenuPrefs.ApplyGlobal();
+        Diag.ReadArgs();
         _s = Settings.Load("res://data/stage1.json");
         // The web game's keys and controller (scripts/Keys.cs, Pad.cs; F1 shows them).
         Keys.Register();
         var pad = new Pad { Name = "Pad" };
         AddChild(pad);
         pad.Configure(_s);
-        foreach (var a in OS.GetCmdlineUserArgs())
+        foreach (var a in Args.User)
         {
             if (a == "--bench") _benchThenQuit = true;
             if (a.StartsWith("--shot=")) _shot = a.Substring(7);
@@ -118,7 +119,7 @@ public partial class Main : Node3D
         // and with no frame drawn the headset shows only grey. Two frames are drawn with the card up,
         // so the headset keeps showing it while the place is built.
         Node3D loading = null;
-        if (whole)
+        if (whole && !Diag.NoCard)
         {
             loading = LoadingCard(xr, map);
             AddChild(loading);
@@ -146,7 +147,7 @@ public partial class Main : Node3D
         var bogs = DeformPatch.LayWallows(_c, whole ? default : deform.GetProperty("wallows"));
         // The test water (data/water.json pools): its beds cut before anything reads the ground.
         Water.Dir = whole ? $"res://data/places/{map}" : _s.S("place");
-        var pools = Water.LayPools(_c);
+        var pools = Water.On("pools") ? Water.LayPools(_c) : new System.Collections.Generic.List<DeadIron.Sim.WaterMap.Pool>();
         if (_along >= 0) StartAlong(_along);
 
         await Breathe("ground data");
@@ -206,6 +207,7 @@ public partial class Main : Node3D
         // (Out of the tree at once, not at the frame's end: its camera and origin were the current ones,
         // and the player's, made next, must take over. Left in, the headset drew from a camera no longer there: grey.)
         if (loading != null) { RemoveChild(loading); loading.QueueFree(); }
+        Diag.Step("card removed", clock);
         Drive.LoadData();
         // Which truck (port goal 7: her kind names her data, shape and controls), falling back to the Ranger
         // for a kind not exported yet.
@@ -213,6 +215,7 @@ public partial class Main : Node3D
         if (!Drive.Exported(Drive.Kind)) { GD.PushWarning($"truck {Drive.Kind} is not exported (data/{Drive.Kind}.glb): the Ranger instead"); Drive.Kind = "ranger"; }
         var model = GD.Load<PackedScene>(Drive.ModelPath(Drive.Kind));
         var parked = PlaceTrucks(model);
+        Diag.Step("trucks placed", clock);
 
         _player = new Player { Name = "Player" };
         AddChild(_player);
@@ -220,6 +223,7 @@ public partial class Main : Node3D
         var fwd = new Vector3(-MathF.Sin(_c.StartYaw), 0, -MathF.Cos(_c.StartYaw));
         if (inBarn) _player.Setup(_c, xr, footStart, footYaw);
         else _player.Setup(_c, xr, _c.Start - fwd * 9 + new Vector3(fwd.Z, 0, -fwd.X) * 2.5f, _c.StartYaw);
+        Diag.Step("player made", clock);
         barn?.Bind(_player);
         if (_barnLights) barn?.SetLights(true);
         if (_barnCheck) { barn?.Check(); GetTree().Quit(); return; }
@@ -229,6 +233,7 @@ public partial class Main : Node3D
             _player.Look(new Vector3(eye.X, _barnView[1], eye.Z), barn.Transform.Basis.GetEuler().Y + Mathf.DegToRad(_barnView[3]), Mathf.DegToRad(_barnView[4]));
         }
         _player.Eye.MakeCurrent();
+        Diag.Step("eye current", clock);
         // A veil over the eye until the frames settle: the first frames of a place draw everything for the
         // first time and on the Quest took about 5 s at 4 frames a second (the headset showed grey). The world
         // is drawn behind it, so it is ready when the veil lifts.
@@ -240,6 +245,7 @@ public partial class Main : Node3D
         if (!(_hud.Refresh > 0)) _hud.Refresh = 60;
         AddChild(_hud);
         _hud.Setup(_player, GetViewport());
+        Diag.Step("readout made", clock);
         _hud.Visible = _s.B("readout", true);
         _hud.Footer = xr ? "left stick walk · right stick turn · Y or X: get in the truck · right trigger: 60 s bench drive · left menu button: menu" : "click: take the mouse · WASD walk · Shift run · C crouch · Space jump · E or click: use · F: get in · F1: all the controls · F3: readout · B: 60 s bench drive · Esc: menu";
         if (!xr)
@@ -254,15 +260,20 @@ public partial class Main : Node3D
         // In the barn, the cans, booster and batteries stand on its bench, as in the web game (the scripted checks keep the mat).
         if (inBarn && !_toolcheck && !_footcheck) _drive.BenchHomes = barn.BenchHomes();
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
+        Diag.Step("truck set up", clock);
         barn?.AddWalls(_drive.Ground);
         barn?.CutGround(_terrain, _drive.Patch);
         // The overhead crane, in the world's model (sim/Gantry.cs), worked by its pendant (scripts/BarnCrane.cs).
         barn?.AddCrane(_drive.Sim, _drive.SayWorld);
         if (barn != null) barn.Demo = _gantryDemo;
         // The water's surface: the place's rivers and lakes and the test pools, one mesh (scripts/Water.cs).
-        var water = new Water { Name = "Water" };
-        AddChild(water);
-        water.Build(_c, _drive.Ground.Water, Water.Dir, GetNode<Node3D>("Sun").GlobalBasis.Z);
+        if (Water.On("surface"))
+        {
+            var water = new Water { Name = "Water" };
+            AddChild(water);
+            water.Build(_c, _drive.Ground.Water, Water.Dir, GetNode<Node3D>("Sun").GlobalBasis.Z);
+        }
+        Diag.Step("water built", clock);
         if (_waterCheck) { WaterCheck(); GetTree().Quit(); return; }
         _drive.Auto = _autodrive;
         _drive.HandCheck = _handcheck;
@@ -285,7 +296,11 @@ public partial class Main : Node3D
         _bench = new Bench { Name = "Bench" };
         AddChild(_bench);
         _bench.Setup(_player, _hud, _c, _s);
+        Diag.Step("bench made", clock);
         if (_benchThenQuit) _bench.Start();
+        // What the headset is drawn from, in the log (scripts/Diag.cs), only with its switches (on the headset from
+        // its args file, scripts/Args.cs): a game played as usual writes nothing.
+        if (Diag.Switches() != "") AddChild(new Diag { Name = "Diag", Game = this, Player = _player, C = _c, Ground = _terrain });
     }
 
     /// <summary>The start moved `along` m up the trail (its route measured from the point nearest the start), facing along it.</summary>
@@ -389,17 +404,29 @@ public partial class Main : Node3D
     {
         string name = MapInfo.Load().Find(m => m.Id == map)?.Name ?? map;
         var root = new Node3D { Name = "Loading" };
-        Node3D holder = root;
+        var card = new Node3D { Position = new Vector3(0, 1.5f, -2.2f) };
         if (xr)
         {
-            var origin = new XROrigin3D { Name = "LoadingOrigin" };
+            // In the headset the card goes with the head, inside a dark sphere: the tracking space's origin
+            // (where a card stood before) can be metres from where the player sits, and was never seen.
+            var origin = new XROrigin3D { Name = "LoadingOrigin", Current = true };
             root.AddChild(origin);
-            origin.AddChild(new XRCamera3D { Name = "Head", Current = true });
-            holder = origin;
+            var head = new XRCamera3D { Name = "Head", Current = true };
+            origin.AddChild(head);
+            head.AddChild(new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = 4, Height = 8, RadialSegments = 16, Rings = 8 },
+                MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.03f, 0.03f, 0.025f), CullMode = BaseMaterial3D.CullModeEnum.Disabled },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+            card.Position = new Vector3(0, -0.1f, -2.2f);
+            head.AddChild(card);
         }
-        else root.AddChild(new Camera3D { Name = "Eye", Current = true, Position = new Vector3(0, 1.6f, 0) });
-        var card = new Node3D { Position = new Vector3(0, 1.5f, -2.2f) };
-        holder.AddChild(card);
+        else
+        {
+            root.AddChild(new Camera3D { Name = "Eye", Current = true, Position = new Vector3(0, 1.6f, 0) });
+            root.AddChild(card);
+        }
         card.AddChild(new MeshInstance3D
         {
             Mesh = new QuadMesh { Size = new Vector2(1.6f, 0.5f) },
@@ -420,6 +447,9 @@ public partial class Main : Node3D
 
     bool StartXr()
     {
+        // (--fakexr: the headset's nodes without a headset, scripts/Diag.cs.)
+        if (Diag.FakeXr) return true;
+        if (Diag.StartMobileVr(GetViewport())) return true;
         var xr = XRServer.FindInterface("OpenXR") as OpenXRInterface;
         if (xr == null || !xr.IsInitialized()) return false;
         var vp = GetViewport();
@@ -427,6 +457,15 @@ public partial class Main : Node3D
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         vp.Msaa3D = _s.I("msaaQuest", 2) >= 4 ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Msaa2X;
         vp.Scaling3DScale = _s.F("renderScale", 1);
+        if (Diag.Msaa0) vp.Msaa3D = Viewport.Msaa.Disabled;
+        if (Diag.Scale1) { vp.Scaling3DScale = 1; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; }
+        // (The grey picture after a map loaded: project.godot keeps xr/openxr/foveation_with_subsampled_images
+        // off. Godot 4.7 has it on by default, and with this viewport's VRS mode not XR the game draws its pictures
+        // full size while the headset reads them as foveation's squeezed ones: right while the headset's dynamic
+        // foveation rests at level 0, one flat grey once it rises under load (a whole map). Godot issue 123406,
+        // fixed in 4.8. --sub puts it back on and --fovfixed=N holds foveation at level N (0-3), to test it.)
+        if (Diag.Sub) xr.FoveationWithSubsampledImages = true;
+        if (Diag.FovFixed >= 0) { xr.FoveationDynamic = false; xr.FoveationLevel = Diag.FovFixed; }
         xr.SessionBegun += () =>
         {
             float want = _s.F("refreshRate", 72);
