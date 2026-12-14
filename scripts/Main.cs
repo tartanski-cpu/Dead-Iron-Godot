@@ -115,6 +115,8 @@ public partial class Main : Node3D
         }
 
         bool xr = StartXr();
+        // The cheap cel look, if chosen (scripts/Cel.cs): every mesh from here on lit in bands.
+        Cel.Begin(GetTree(), _s);
         // A whole place of the web game's (data/places/), else the stage 1 square.
         // (--place= wins, then the start menu's choice, then data/stage1.json "map".)
         string map = PlaceId ?? GameStart.MapId ?? _s.S("map");
@@ -576,6 +578,7 @@ public partial class Main : Node3D
             t.Rotation = new Vector3(0, yaw, 0);
             t.Name = $"Ranger{k}";
             holder.AddChild(t);
+            Cel.Ink(t);
             placed.Add(t.Transform);
         }
         merged.Free();
@@ -595,6 +598,7 @@ public partial class Main : Node3D
             var img = GetViewport().GetTexture().GetImage();
             img.SavePng(_shot);
             if (_grass != null) GD.Print($"grass: {_grass.Count} clumps drawn, eye at {_player.Eye.GlobalPosition}");
+            GD.Print($"drawn: {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draw calls, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} triangles, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)} objects{(Cel.On ? " (cel look)" : "")}, her body at {_drive.BodyAt}");
             GD.Print($"saved {_shot}");
             GetTree().Quit();
         }

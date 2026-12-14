@@ -486,6 +486,8 @@ public partial class MenuUi : Godot.Control
             help: "Headset only: the picture's resolution against the Quest's own. Above 100 % is sharper and costs the graphics chip; below gives it room."));
         pic.AddChild(Choice("Headset smoothing", new[] { "2× MSAA", "4× MSAA" }, s.I("msaaQuest", 2) >= 4 ? 1 : 0, i => MenuPrefs.Set("msaaQuest", i == 1 ? 4 : 2),
             help: "Headset only: how much the edges of things are smoothed. 4× is smoother and costs more."));
+        pic.AddChild(Choice("Cel look", new[] { "Off", "On" }, On("celLook", false) ? 1 : 0, i => MenuPrefs.Set("celLook", i == 1),
+            help: "A drawn look: the sun in two flat tones, paint, rust and mud kept, and a dark outline round the trucks and the barn. The tones cost nothing; each outline is one more draw call (both eyes in one). Taken when a map starts."));
         pic.AddChild(Choice("Frame readout", new[] { "Off", "On" }, On("readout", true) ? 1 : 0, i => MenuPrefs.Set("readout", i == 1),
             help: "The frame rate and draw counts in the corner (desktop) or low in front of you (headset). H hides it in play."));
 

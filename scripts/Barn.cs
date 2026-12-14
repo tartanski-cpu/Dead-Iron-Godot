@@ -126,6 +126,7 @@ public partial class Barn : Node3D
         for (int k = 0; k < still.Mesh.GetSurfaceCount(); k++)
             if (still.Mesh.SurfaceGetMaterial(k) is BaseMaterial3D bm) bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
         AddChild(still);
+        Cel.Ink(still, near: false);
         // What moves (the crane, scripts/BarnCrane.cs), each its own mesh, kept as exported.
         foreach (var key in new[] { "gantryBridge", "gantryTrolley", "gantryHook", "gantryWires", "gantryPendant" })
         {

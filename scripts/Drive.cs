@@ -43,6 +43,8 @@ public partial class Drive : Node3D
     Player _p;
     Hud _hud;
     Node3D _body;
+    /// <summary>Where her body is (for pictures).</summary>
+    public Vector3 BodyAt => _body?.GlobalPosition ?? Vector3.Zero;
     readonly List<Node3D> _holders = new();
     readonly List<MeshInstance3D> _tyres = new();
     /// <summary>A tracked kind's road wheels and tracks (scripts/TrackGear.cs), or null.</summary>
@@ -344,6 +346,7 @@ public partial class Drive : Node3D
         var body = TruckMerge.Merge(src, n => WheelIndex(n) < 0 && TruckParts.InBody(n, extras));
         body.Name = "Body";
         _body.AddChild(body);
+        Cel.Ink(body);
         // One wheel's shape (all four are alike), drawn at each corner.
         var wheel = TruckMerge.Merge(src, n => WheelIndex(n) == 0);
         src.Free();
