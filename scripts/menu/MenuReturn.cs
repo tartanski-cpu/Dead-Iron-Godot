@@ -25,7 +25,7 @@ public partial class MenuReturn : Node
     {
         Open = false;
         // (--ingamemenu: open it at the start, for a picture.)
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--ingamemenu") >= 0) Callable.From(Toggle).CallDeferred();
+        if (System.Array.IndexOf(Args.User, "--ingamemenu") >= 0) Callable.From(Toggle).CallDeferred();
     }
     public override void _ExitTree() => Open = false;
 
