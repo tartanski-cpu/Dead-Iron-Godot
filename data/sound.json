@@ -1,5 +1,5 @@
 {
-  "_about": "The port's own sound numbers (the web game's are in data/sim/config.json, audio). steering: sound/SteeringSound.cs.",
+  "_about": "The port's own sound numbers (the web game's are in data/sim/config.json, audio). steering: sound/SteeringSound.cs; water: sound/WaterSound.cs (levels of the wash, bow wave's rush, splashes, a river and still water near you; swash for full wash; speeds for the bow's rush; the water near you heard within `near` m, a river by its `current`).",
   "steering": {
     "gain": 2.0,
     "full": 1.2,
@@ -9,6 +9,38 @@
     "rateSlow": 0.9,
     "rateFast": 1.1,
     "grain": 0.24,
-    "pieces": [[0.15, 1.7], [1.94, 2.41], [3.07, 4.2], [4.3, 4.75]]
+    "pieces": [
+      [
+        0.15,
+        1.7
+      ],
+      [
+        1.94,
+        2.41
+      ],
+      [
+        3.07,
+        4.2
+      ],
+      [
+        4.3,
+        4.75
+      ]
+    ]
+  },
+  "water": {
+    "wash": 1.8,
+    "bow": 2.0,
+    "splash": 2.0,
+    "river": 0.5,
+    "lap": 0.35,
+    "washFull": 0.83,
+    "bowFrom": 1.2,
+    "bowFull": 4.5,
+    "rateSlow": 0.85,
+    "rateFast": 1.15,
+    "grain": 0.5,
+    "near": 60,
+    "current": 1.5
   }
 }

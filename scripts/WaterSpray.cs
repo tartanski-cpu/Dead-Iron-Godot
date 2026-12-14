@@ -187,9 +187,14 @@ public partial class WaterSpray : Node3D
     /// `feet`: each wheel's lowest point (world); `body`: her body's place (her model frame, centre
     /// of mass at its origin); `com` her centre of mass in her design frame.
     /// </summary>
+    /// <summary>For her sound (sound/WaterSound.cs), from the last Truck call: the web's swash (each wet wheel's depth
+    /// times how fast it goes through, summed) and plunge (the hardest wheel run into water), and her bow wave's height.</summary>
+    public double Swash, Plunge, BowHeight;
+
     public void Truck(string id, TruckState t, VehicleSpec T, Transform3D body, Vector3 com, IReadOnlyList<Vector3> feet, bool[] inWater, double radius, double dt)
     {
         if (dt <= 0) return;
+        Swash = Plunge = 0;
         var fwd = -body.Basis.Z;
         var right = body.Basis.X;
         double v = Math.Abs(t.speed);
@@ -224,11 +229,14 @@ public partial class WaterSpray : Node3D
                 var pv = ahead * (float)(0.6 * v);
                 pv.Y = (float)(2 + 0.5 * v);
                 Burst(at, pv, 1.4, 0.4, plungeDrops * hard, life * 1.3);
+                Plunge = Math.Max(Plunge, hard);
             }
+            Swash += depth * going;
         }
         var rub = T.body.rub;
         Vector3 W(double x, double y, double z) => body * new Vector3((float)x - com.X, (float)y - com.Y, (float)z - com.Z);
         Hull(id, W(0, rub.y, rub.ends[0]), W(0, rub.y, rub.ends[1]), rub.half, new Vector3((float)t.vel[0], (float)t.vel[1], (float)t.vel[2]), T.water.bow, dt);
+        BowHeight = _waves.Find(x => x.id == id)?.h ?? 0;
     }
 
     /// <summary>Her bow wave, her wake, and the water lapping round her (the web's WaterSpray.hull).</summary>

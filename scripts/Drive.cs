@@ -108,6 +108,48 @@ public partial class Drive : Node3D
     int _viaAt;
     Chunk _c;
     int _routeAt;
+    // The water near you (for its sound): looked for a few times a second.
+    double _nearAgain, _nearDist = -1, _nearCurrent;
+    Vector3 _nearAt;
+
+    /// <summary>
+    /// What the water sound needs this frame (sound/WaterSound.cs): her wash, plunge and bow wave from the spray,
+    /// and the nearest water's edge to your ears, found by looking out in 16 directions at widening rings
+    /// (2 m to 60 m) four times a second; its current there tells a river from still water.
+    /// </summary>
+    Sound.WaterSound.Frame WaterHeard(double dt)
+    {
+        var f = _audio.WaterFrame();
+        if (f == null) return null;
+        var ears = _p.Eye.GlobalPosition;
+        var map = _sim.ground.Water;
+        _nearAgain -= dt;
+        if (_nearAgain <= 0 && map != null)
+        {
+            _nearAgain = 0.25;
+            _nearDist = -1;
+            if (map.At(ears.X, ears.Z, out var s0, out _, out var c0x, out var c0z))
+            { _nearDist = 0; _nearAt = new Vector3(ears.X, (float)s0, ears.Z); _nearCurrent = DeadIron.Sim.M.len2(c0x, c0z); }
+            else
+                foreach (double r in new[] { 2.0, 4, 7, 11, 16, 23, 32, 44, 60 })
+                {
+                    for (int k = 0; k < 16; k++)
+                    {
+                        double a = k * Math.PI / 8 + r * 0.37;
+                        double x = ears.X + r * Math.Cos(a), z = ears.Z + r * Math.Sin(a);
+                        if (!map.At(x, z, out var sf, out _, out var cx, out var cz)) continue;
+                        _nearDist = r; _nearAt = new Vector3((float)x, (float)sf, (float)z); _nearCurrent = DeadIron.Sim.M.len2(cx, cz);
+                        break;
+                    }
+                    if (_nearDist >= 0) break;
+                }
+        }
+        f.x = _t.pos[0]; f.y = _t.pos[1]; f.z = _t.pos[2];
+        f.swash = _spray.Swash; f.plunge = _spray.Plunge; f.bow = _spray.BowHeight; f.speed = _t.speed;
+        f.wdist = _nearDist; f.wx = _nearAt.X; f.wy = _nearAt.Y; f.wz = _nearAt.Z; f.wcurrent = _nearCurrent;
+        return f;
+    }
+
     /// <summary>Her engine heard (stage 3: the web game's engine sound, scripts/EngineAudio.cs).</summary>
     EngineAudio _audio;
     readonly List<Control> _controls = new();
@@ -1018,7 +1060,7 @@ public partial class Drive : Node3D
         double clunk = 0;
         foreach (var ev in _sim.events) if (ev.kind == "gear") clunk = _t.gear == 0 ? 0.4 : 1;
         _sim.events.Clear();
-        _audio.Post(_t, _sim.time, _p.Eye.GlobalTransform, clunk, _sim.ground.Surface(_t.pos[0], _t.pos[2]), _seated && !Outside ? 1 : 0);
+        _audio.Post(_t, _sim.time, _p.Eye.GlobalTransform, clunk, _sim.ground.Surface(_t.pos[0], _t.pos[2]), _seated && !Outside ? 1 : 0, WaterHeard(delta));
         ShowView(delta);
         Readout();
     }
