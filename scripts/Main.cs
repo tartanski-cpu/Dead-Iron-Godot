@@ -264,8 +264,9 @@ public partial class Main : Node3D
         _bench.Setup(_player, _hud, _c, _s);
         Diag.Step("bench made", clock);
         if (_benchThenQuit) _bench.Start();
-        // What the headset is drawn from, in the log (scripts/Diag.cs): always in the headset, and with its switches on a desktop.
-        if (xr || Diag.Switches() != "") AddChild(new Diag { Name = "Diag", Game = this, Player = _player, C = _c, Ground = _terrain });
+        // What the headset is drawn from, in the log (scripts/Diag.cs), only with its switches (on the headset from
+        // its args file, scripts/Args.cs): a game played as usual writes nothing.
+        if (Diag.Switches() != "") AddChild(new Diag { Name = "Diag", Game = this, Player = _player, C = _c, Ground = _terrain });
     }
 
     /// <summary>The start moved `along` m up the trail (its route measured from the point nearest the start), facing along it.</summary>

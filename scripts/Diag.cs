@@ -5,8 +5,9 @@ using Godot;
 namespace DeadIron;
 
 /// <summary>
-/// What the headset is drawn from, written to the log (adb logcat -s godot), for the grey picture
-/// after a place loads on the Quest. In the headset it writes, once a second for the first 40 s and
+/// What the headset is drawn from, written to the log (adb logcat -s godot), made for the grey picture
+/// after a place loaded on the Quest (its cause: scripts/Main.cs StartXr). With any of the switches below
+/// (on the headset from its args file, scripts/Args.cs) it writes, once a second for the first 40 s and
 /// then every 5 s: the XR world origin (what the headset's picture is drawn from) beside the player's
 /// origin node and eye, the ground under the eye, the camera in use and what was drawn last frame.
 ///
@@ -111,11 +112,10 @@ public partial class Diag : Node
         }
     }
 
-    /// <summary>A step of the game's start written to the log with the time since the place began loading (in the headset, or with a switch).</summary>
+    /// <summary>A step of the game's start written to the log with the time since the place began loading (with a switch).</summary>
     public static void Step(string what, System.Diagnostics.Stopwatch clock)
     {
-        if (Switches() != "" || XRServer.PrimaryInterface != null && XRServer.PrimaryInterface.IsInitialized())
-            Out($"diag step: {what} at {clock.ElapsedMilliseconds} ms");
+        if (Switches() != "") Out($"diag step: {what} at {clock.ElapsedMilliseconds} ms");
     }
 
     /// <summary>The switches that change the scene, said in one line (empty: none).</summary>
@@ -158,8 +158,6 @@ public partial class Diag : Node
         if (xr != null && xr.IsInitialized())
         {
             if (Fov0) { xr.FoveationDynamic = false; xr.FoveationLevel = 0; }
-            // (In the headset the small pictures are always taken, so a session started as usual from the menu has them.)
-            Pictures = true;
             var vp = GetViewport();
             Out($"diag start: switches[{Switches()} ] foveation {xr.FoveationLevel} dynamic {xr.FoveationDynamic} subsampled {xr.FoveationWithSubsampledImages} vrs {vp.VrsMode}, render size {xr.GetRenderTargetSize()}, multiplier {xr.RenderTargetSizeMultiplier}, msaa {vp.Msaa3D}, scale {vp.Scaling3DScale} {vp.Scaling3DMode}, play area {xr.XRPlayAreaMode}, refresh {xr.DisplayRefreshRate}, adapter {RenderingServer.GetVideoAdapterName()}, reference space setting {ProjectSettings.GetSetting("xr/openxr/reference_space")}, depth submitted {ProjectSettings.GetSetting("xr/openxr/submit_depth_buffer")}");
             xr.SessionVisible += () => Out($"diag t={_t:0.0}: XR session VISIBLE (not focused)");
