@@ -452,6 +452,25 @@ public partial class Main : Node3D
         return root;
     }
 
+    /// <summary>
+    /// The headset's picture (the menu's too, scripts/menu/StartMenu.cs). Its sharpness (the grainy look a few
+    /// metres off, 14 Dec 2026): each eye's picture is drawn at the headset's recommended size times renderScale (the
+    /// menu's Headset sharpness; a Quest 3's 1680 x 1760 at 1, about 1.2 matching its screen) and never drawn smaller
+    /// and stretched: project.godot turns off the OpenXR vendors plugin's Meta dynamic resolution (on by default),
+    /// which drew it smaller, "somewhat pixelated", whenever the graphics chip was busy, as a whole map kept it.
+    /// Instead foveation takes the load off the picture's edges, drawn coarser than its middle by the headset's own
+    /// density map: that is used only with the viewport's VRS mode XR (before, the level was set and drew nothing).
+    /// </summary>
+    public static void HeadsetPicture(OpenXRInterface xr, Viewport vp, Settings s)
+    {
+        vp.Msaa3D = s.I("msaaQuest", 2) >= 4 || Diag.Msaa4 ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Msaa2X;
+        vp.Scaling3DScale = 1;
+        xr.RenderTargetSizeMultiplier = Diag.Rts > 0 ? Diag.Rts : Math.Clamp(s.F("renderScale", 1), 0.5f, 2f);
+        vp.VrsMode = (s.B("foveation", true) || Diag.Vrs) && !Diag.NoVrs ? Viewport.VrsModeEnum.XR : Viewport.VrsModeEnum.Disabled;
+        xr.FoveationLevel = Math.Clamp(s.I("foveationLevel", 3), 0, 3);
+        xr.FoveationDynamic = s.B("foveationDynamic", true);
+    }
+
     bool StartXr()
     {
         // (--fakexr: the headset's nodes without a headset, scripts/Diag.cs.)
@@ -462,8 +481,7 @@ public partial class Main : Node3D
         var vp = GetViewport();
         vp.UseXR = true;
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-        vp.Msaa3D = _s.I("msaaQuest", 2) >= 4 ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Msaa2X;
-        vp.Scaling3DScale = _s.F("renderScale", 1);
+        HeadsetPicture(xr, vp, _s);
         if (Diag.Msaa0) vp.Msaa3D = Viewport.Msaa.Disabled;
         if (Diag.Scale1) { vp.Scaling3DScale = 1; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; }
         // (The grey picture after a map loaded: project.godot keeps xr/openxr/foveation_with_subsampled_images

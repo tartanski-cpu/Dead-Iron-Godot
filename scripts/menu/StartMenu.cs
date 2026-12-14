@@ -123,7 +123,10 @@ public partial class StartMenu : Node3D
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         // The headset's session begins while the menu is up, so the menu asks for the game's refresh
         // rate (Main's own request comes after the session has begun when it is loaded from here).
-        float want = Settings.Load("res://data/stage1.json").F("refreshRate", 72);
+        var settings = Settings.Load("res://data/stage1.json");
+        float want = settings.F("refreshRate", 72);
+        // (Its picture as the game's: size, smoothing and foveation, scripts/Main.cs HeadsetPicture.)
+        Main.HeadsetPicture(xr, vp, settings);
         void Rate()
         {
             foreach (var r in xr.GetAvailableDisplayRefreshRates())
