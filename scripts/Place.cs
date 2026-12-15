@@ -171,7 +171,7 @@ public sealed class Place
         return new Vector3(x, HeightAt(x, z), z);
     }
 
-    static byte[] Bytes(string path)
+    public static byte[] Bytes(string path)
     {
         var raw = Godot.FileAccess.GetFileAsBytes(path);
         using var gz = new GZipStream(new MemoryStream(raw), CompressionMode.Decompress);

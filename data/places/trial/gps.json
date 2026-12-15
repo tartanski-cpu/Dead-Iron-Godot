@@ -1,0 +1,48 @@
+{
+ "cell": 4,
+ "width": 60,
+ "height": 60,
+ "shades": [
+  11187596,
+  8687722,
+  5923908,
+  2501916
+ ],
+ "route": {
+  "width": 3,
+  "dash": [
+   6,
+   3
+  ]
+ },
+ "size": [
+  0.2,
+  0.15
+ ],
+ "pixels": [
+  240,
+  180
+ ],
+ "hz": 5,
+ "awake": 12,
+ "jump": 60,
+ "range": [
+  320,
+  1200
+ ],
+ "rangeSpeed": 15,
+ "chartCell": 4,
+ "contour": 20,
+ "budget": 3,
+ "trail": {
+  "every": 8,
+  "most": 600
+ },
+ "zoom": [
+  0.5,
+  1,
+  2,
+  4,
+  8
+ ]
+}

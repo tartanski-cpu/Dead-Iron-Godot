@@ -76,3 +76,22 @@ Not ported: blades lying down in the wheel ruts, none on a trail's wheel lines o
   Desktop M (held 0.5 m before the eyes, over the world); headset: grip over the shoulder.
 - **Hand compass**: the web's card picture (`data/compass/card.png`) on a disc that swings to north (world -Z)
   as the web's `Swing` does. Desktop K on foot; headset: grip at the belt. Two draw calls while out.
+- **Dash compass** (`scripts/CabCompass.cs`): every exported cab already carries the web's compass housing and
+  drum, frozen. The drum (the small piece wearing the 2048 x 256 drum picture) is left out of her merged body
+  (`TruckMerge`) and drawn again on its own, swinging to north. One draw call more in her cab. A tipping cab's
+  drum rides in her cab.
+- **Dash GPS** (`scripts/GpsUnit.cs`): the web's 1990s unit on every cab's dash (works `cab.map`, turned and
+  scaled as the web's). Its chart is the web's own (`data/places/<id>/gps.u8.gzdata`, a shade number a pixel, from
+  `tools/export/maps.cjs`); the 240 x 180 screen is drawn on the CPU 5 times a second while you are within 12 m
+  (map turned under her arrow, zoom by speed, dotted trail, speed / heading / height, north ring, scale, 5 x 7 pixel
+  lettering). Zoom buttons on its chin. The Ranger's export already has the case and buttons (her screen is drawn
+  over the exported one); other kinds get case + buttons drawn here. Draw calls: 1 (Ranger) or 4. Not yet: routes
+  and rumours on it.
+- **Your map rolled out as a table** (`scripts/MapTable.cs`, the web's map table, change sets 277/294/304): the same
+  print, 1.2 m a side on a folding table, north to north, your arrow on it. Laid a step ahead of you: desktop G on
+  foot (again: rolled up); headset: the trigger of the hand holding the map. Zoom: desktop mouse wheel while looking
+  at the sheet (about where you look); the - and + buttons on the edge nearest you (about your arrow when it is in
+  view), down to a 16th of the sheet (`shaders/paper_map.gdshader`'s `view_rect`; the arrow keeps its size).
+  Headset: a grip on the sheet drags it; a trigger at a button presses it. ROLL UP puts it away. 4 draw calls while
+  out. `--showtable --tablezoom=N` for pictures. Not yet: pencil lines and measuring, the photo side, rumours,
+  sharing a table's view with other players.

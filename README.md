@@ -27,7 +27,9 @@ diff lock, O stop knob, V view from behind, F out.
 
 Your map and compass: M holds the paper map up (a red arrow is you), K the hand compass (on foot).
 In the headset, grip with a hand reached over your shoulder for the map, at your belt for the compass;
-let go to put it away.
+let go to put it away. G (on foot) rolls your map out as a table in front of you: the mouse wheel zooms
+where you look, - / + / ROLL UP on its edge. In the headset, the trigger of the hand holding the map lays it
+out; grip the sheet to drag it, trigger a button to press it.
 
 ## Builds
 

@@ -299,7 +299,17 @@ public partial class Drive : Node3D
     MechanicCard _mechanic;
     /// <summary>Your paper map and hand compass (scripts/MapHands.cs).</summary>
     MapHands _maps;
+    /// <summary>Her dash compass's drum (null if her model has none).</summary>
+    CabCompass _compass;
+    /// <summary>Her dash GPS (null off a whole place).</summary>
+    GpsUnit _gps;
     public MapHands Maps => _maps;
+    /// <summary>Your map rolled out as a table (scripts/MapTable.cs).</summary>
+    MapTable _table;
+    public MapTable Table => _table;
+    /// <summary>--showtable: lay your map table out this many frames in (for pictures).</summary>
+    public int LayTableIn, LayTableZoom;
+    int LayTableZoomSoon;
     /// <summary>--mechanic: his card asked for 1.5 s in (pictures, checks).</summary>
     public bool AskMechanic;
 
@@ -393,6 +403,9 @@ public partial class Drive : Node3D
         // (Her body is all that stands still on her: not her wheels, controls, or the moving parts of scripts/TruckParts.cs.)
         var extras = TruckParts.Read(ControlsPath);
         TruckParts.PlaceStill(src, extras, false);
+        // (Her dash compass's drum is left out of her merged body and drawn turning: scripts/CabCompass.cs.)
+        var drum = CabCompass.Find(src);
+        var gpsScreen = GpsUnit.ExportedScreen(src);
         var body = TruckMerge.Merge(src, n => WheelIndex(n) < 0 && TruckParts.InBody(n, extras));
         body.Name = "Body";
         _body.AddChild(body);
@@ -433,6 +446,23 @@ public partial class Drive : Node3D
         _parts = new TruckParts(model, _body, ControlsPath, _T);
         _parts.TakeIntoCab(_controls);
         _dials = new Dials(model, _parts, _T);
+        // Her dash GPS (scripts/GpsUnit.cs), on a whole place with its chart: in her cab at her works' place.
+        if (_c.Place != null && Godot.FileAccess.FileExists($"res://data/places/{_c.Place.Id}/gps.json") && _T.trailer == null)
+        {
+            var w = System.Text.Json.JsonDocument.Parse(Godot.FileAccess.GetFileAsString($"res://data/sim/vehicles/{_t.spec}.json")).RootElement.GetProperty("works").GetProperty("cab");
+            var mp = w.GetProperty("map");
+            float lettering = w.TryGetProperty("lettering", out var lt) ? (float)lt.GetDouble() : 1;
+            var dtb = TruckParts.Read(ControlsPath).DesignToBody;
+            var parent = _parts.Cab ?? _body;
+            _gps = new GpsUnit(_c.Place, parent, _parts.InCabFrame(Transform3D.Identity), new Vector3((float)mp[0].GetDouble(), (float)mp[1].GetDouble(), (float)mp[2].GetDouble()), lettering, dtb, gpsScreen, FromControl);
+            _controls.AddRange(_gps.Buttons);
+        }
+        if (drum is { } d)
+        {
+            // (A tipping cab's pieces come out in her cab's own frame, as the drum's middle is then.)
+            var at = new Transform3D(Basis.Identity, d.at);
+            _compass = d.inCab && _parts.Cab != null ? new CabCompass(_parts.Cab, at, d.radius, d.height) : new CabCompass(_body, at, d.radius, d.height);
+        }
         _cabLamp = new CabLamp(_parts, _controls.Find(c => c.Id == "dome")?.Mesh ?? "");
         Draw(1, 0);
     }
@@ -478,6 +508,7 @@ public partial class Drive : Node3D
         _mechanic = new MechanicCard(this);
         // Your paper map and hand compass: M and K, or a grip over the shoulder and at the belt.
         _maps = new MapHands(this, _c.Place);
+        _table = new MapTable(this, _maps, (x, z) => _c.HeightAt(x, z));
         if (!_p.Xr)
         {
             // A small ring in the middle of the screen, in the seat: what it is on lights up.
@@ -505,6 +536,8 @@ public partial class Drive : Node3D
     /// <summary>A control's value, as an intent (the wheel's also becomes where the keys and stick start from).</summary>
     void FromControl(string channel, double value)
     {
+        // (The GPS's zoom buttons work your own unit, not her: scripts/GpsUnit.cs.)
+        if (channel is "gpsIn" or "gpsOut") { if (value > 0) _gps?.Zoom(channel == "gpsIn" ? 1 : -1); return; }
         if (channel == "steer") { _steer = value; _steerBy = SteerBy.Hand; _steerTouched = false; }
         Say(channel, value);
     }
@@ -617,6 +650,8 @@ public partial class Drive : Node3D
         // (A plank carried is laid where you look; empty-handed, the rack or a laid plank looked at: scripts/BarnKit.cs.)
         // (The winch hook carried takes the click: round a tree, or down: scripts/HookHands.cs.)
         if (_hook.Busy) { if (down) _hook.DeskClick(); return true; }
+        // (Your map table's buttons looked at: scripts/MapTable.cs.)
+        if (down && _table.DeskClick(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z)) return true;
         // (The strap carried: round a tree, or down: scripts/StrapHands.cs.)
         if (_strap.Busy) { if (down) _strap.DeskClick(); return true; }
         // (The ground anchor carried: laid where you look: scripts/AnchorHands.cs.)
@@ -655,6 +690,8 @@ public partial class Drive : Node3D
         {
             // The mouse wheel: the view from behind nearer or further; else each thing from the mat in turn (the web game's hot bar).
             if (_footBehind) ZoomBehind(w.ButtonIndex == MouseButton.WheelDown ? 0.12f : -0.12f);
+            // (Looking at your map table: it zooms about where you look.)
+            else if (_table.DeskWheel(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, w.ButtonIndex == MouseButton.WheelUp ? 1 : -1)) { }
             else _tools.Step(w.ButtonIndex == MouseButton.WheelDown ? 1 : -1);
             GetViewport().SetInputAsHandled();
         }
@@ -675,6 +712,7 @@ public partial class Drive : Node3D
         if (_p.Xr || e is not InputEventKey k || !k.Pressed || k.Echo) return;
         if (Keys.Hit(e, "map")) { if (!_maps.ToggleMap()) Note("This map has no printed sheet yet"); return; }
         if (!_seated && Keys.Hit(e, "compass")) { _maps.ToggleCompass(); return; }
+        if (!_seated && Keys.Hit(e, "plan")) { if (_table.Out) _table.RollUp(); else if (_table.Lay(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z)) _maps.PutAwayMap(); else Note("This map has no printed sheet yet"); return; }
         if (Keys.Hit(e, "board")) { if (_seated) { _hands.ReleaseAll(); Leave(); } else if (NearDoor()) Board(); return; }
         if (!_seated) { if (Keys.Hit(e, "view")) FootView(); return; }
         foreach (var a in SEAT_KEYS) if (Keys.Hit(e, a)) SeatDo(a);
@@ -778,6 +816,15 @@ public partial class Drive : Node3D
             {
                 var mh = _maps.UpdateXR(_p.Eye, new[] { _p.GripAt(0), _p.GripAt(1) }, new[] { frames[0].Tracked && frames[0].GripDown, frames[1].Tracked && frames[1].GripDown });
                 for (int h = 0; h < 2; h++) if (mh[h]) frames[h] = new CabHands.Frame { Tracked = false };
+                // (The map in hand laid out as a table by its trigger; the table's buttons and its sheet dragged: scripts/MapTable.cs.)
+                if (!_seated)
+                {
+                    bool L = _p.Left.GetIsActive() && !MenuReturn.Open, R = _p.Right.GetIsActive() && !MenuReturn.Open;
+                    var tb = _table.UpdateXR(_p.Eye, new[] { _p.GripAt(0), _p.GripAt(1) }, new[] { L, R },
+                        new[] { _p.Left.GetFloat("grip") > 0.6f, _p.Right.GetFloat("grip") > 0.6f },
+                        new[] { _p.Left.GetFloat("trigger") > 0.6f, _p.Right.GetFloat("trigger") > 0.6f });
+                    for (int h = 0; h < 2; h++) if (tb[h]) frames[h] = new CabHands.Frame { Tracked = false };
+                }
             }
             // On foot: her engine bay's hands (the stick walks, as before).
             if (!_seated)
@@ -1212,6 +1259,9 @@ public partial class Drive : Node3D
         _tools.Draw(_t, _p.Eye, _p.Xr, HandBases(), new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
         if (AskMechanic && _sim.time > 1.5) { AskMechanic = false; _mechanic.Toggle(_p.Eye); }
         _mechanic.Update(_t, _sim.items, _p.Xr);
+        if (LayTableIn > 0 && --LayTableIn == 0) { _table.Lay(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z); if (!_p.Xr && !_seated) _p.Pitch(-0.75f); LayTableZoomSoon = LayTableZoom; }
+        { var fw = -_p.Eye.GlobalBasis.Z; var o = _maps.Origin; _table.Mark(_p.Eye.GlobalPosition.X + o.X, _p.Eye.GlobalPosition.Z + o.Y, MathF.Atan2(-fw.X, -fw.Z)); }
+        if (LayTableZoomSoon > 0 && LayTableIn == 0) { _table.Zoom(1); LayTableZoomSoon--; }
         _maps.Draw(_p.Eye, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero }, HandBases(), delta);
         _strap.Draw(_p.Eye.GlobalTransform, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
         _anchor.Draw(_p.Eye.GlobalTransform, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
@@ -1262,6 +1312,12 @@ public partial class Drive : Node3D
         {
             _parts.Update(_t, dt, _sim.Fairlead(_t), _t.winch.hook == "home" ? _sim.HookHome(_t) : _t.winch.hookPos);
             _dials.Update(_t, dt);
+            _compass?.Update(dt);
+            if (_gps != null)
+            {
+                var fw = -_body.GlobalBasis.Z;
+                _gps.Update(dt, _body.GlobalPosition, MathF.Atan2(-fw.X, -fw.Z), _p.Eye.GlobalPosition);
+            }
             _cabLamp.Update(_t);
         }
         for (int i = 0; i < _holders.Count; i++)

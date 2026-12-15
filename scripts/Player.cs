@@ -233,6 +233,9 @@ public partial class Player : Node3D
     /// <summary>Desktop: the free-fly camera (J) is on.</summary>
     public bool Flying { get => _fly; set => _fly = value; }
 
+    /// <summary>Desktop, on foot: look up or down (rad; for pictures).</summary>
+    public void Pitch(float pitch) { _pitch = pitch; Eye.Rotation = new Vector3(_pitch, _yaw, 0); }
+
     public void Look(Vector3 at, float yaw, float pitch)
     {
         _fly = true;
