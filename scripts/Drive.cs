@@ -206,10 +206,31 @@ public partial class Drive : Node3D
     /// <summary>Whether a kind has been exported (her shape and controls are in data/).</summary>
     public static bool Exported(string kind) => ResourceLoader.Exists(ModelPath(kind)) && Godot.FileAccess.FileExists(ControlsPathOf(kind));
 
+    /// <summary>The kinds you can drive (exported: data/&lt;kind&gt;.glb), each with her name from her pack (the start menu's choice).</summary>
+    public static List<(string kind, string name)> Trucks()
+    {
+        var list = new List<(string, string)>();
+        foreach (var kind in KindsIn())
+        {
+            if (!Exported(kind)) continue;
+            string name = kind;
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(Godot.FileAccess.GetFileAsString($"res://data/sim/vehicles/{kind}.json"));
+                if (doc.RootElement.GetProperty("spec").TryGetProperty("name", out var n)) name = n.GetString();
+            }
+            catch (Exception) { }
+            list.Add((kind, name));
+        }
+        // (The Ranger first: the game's own truck.)
+        list.Sort((a, b) => a.Item1 == "ranger" ? -1 : b.Item1 == "ranger" ? 1 : string.CompareOrdinal(a.Item2, b.Item2));
+        return list;
+    }
+
     /// <summary>The model's numbers and every kind's pack, from res://data/sim (once, before anything asks for them).</summary>
     public static void LoadData() => Data.Load("res://data/sim", path => Godot.FileAccess.GetFileAsString(path), KindsIn());
     /// <summary>The kinds whose packs are in data/sim/vehicles (read from the folder, so an exported pck finds them too).</summary>
-    static IEnumerable<string> KindsIn()
+    public static IEnumerable<string> KindsIn()
     {
         var kinds = new List<string>();
         foreach (var f in DirAccess.GetFilesAt("res://data/sim/vehicles"))
@@ -660,7 +681,9 @@ public partial class Drive : Node3D
         {
             // Y or X: in by her door, out from the seat.
             // (Not while the in-game menu is up: its board takes Y as "back".)
-            bool inOut = (Pressed(_p.Left, "by_button") | Pressed(_p.Left, "ax_button")) && (Barn.I?.PendantHand ?? -1) != 0 && !MenuReturn.Open;
+            // (X not while the left hand holds a control whose thumb button it is: a car handbrake's release.)
+            bool xFree = _hands?.HeldBy(0)?.UsesThumb != true;
+            bool inOut = (Pressed(_p.Left, "by_button") | (Pressed(_p.Left, "ax_button") && xFree)) && (Barn.I?.PendantHand ?? -1) != 0 && !MenuReturn.Open;
             if (inOut) { if (_seated) Leave(); else if (NearDoor()) Board(); }
             // Right B: ask the old mechanic (again: put his card away).
             if (Pressed(_p.Right, "by_button") && (Barn.I?.PendantHand ?? -1) != 1) _mechanic.Toggle(_p.Eye);   // (not while that hand works the crane's pendant: its B winds up)
@@ -677,6 +700,7 @@ public partial class Drive : Node3D
                     GripDown = aim.GetFloat("grip") > 0.6f,
                     Trigger = aim.GetFloat("trigger"),
                     TriggerDown = aim.GetFloat("trigger") > 0.6f,
+                    Thumb = aim.IsButtonPressed("ax_button"),
                 };
             }
             // On foot: her engine bay's hands (the stick walks, as before).
@@ -731,7 +755,8 @@ public partial class Drive : Node3D
             else if (_snapReady && Math.Abs(lx) > 0.6f) { _snapReady = false; _p.SeatSnap(Math.Sign(lx)); }
             if (Pressed(_p.Left, "primary_click")) _p.Recentre();
             // A: the handbrake, the lever most reached for.
-            if (Pressed(_p.Right, "ax_button")) Say("handbrake", _t.handbrake ? 0 : 1);
+            // (Not while that hand holds a control whose thumb button it is: a car handbrake's release.)
+            if (Pressed(_p.Right, "ax_button") && _hands.HeldBy(1)?.UsesThumb != true) Say("handbrake", _t.handbrake ? 0 : 1);
             if (throttle != _t.throttle) Say("throttle", throttle);
             if (brake != _t.brake) Say("brake", brake);
             if (_steerBy != SteerBy.Hand && Math.Abs(_steer - _t.steer) > 0.002) Say("steer", _steer);
@@ -969,7 +994,11 @@ public partial class Drive : Node3D
         {
             _gripL ??= C("handbrake").GrabPoint();
             float k = (float)Math.Clamp((s - 3.7) / 0.4, 0, 1);
-            On(0, _gripL.Value + Fwd(C("handbrake")) * 0.25f * k, s > 3.6, false);
+            // (A car's handbrake goes down, its button in under the thumb; a lever pushes forward.)
+            bool car = C("handbrake") is CarHandbrake;
+            var way = car ? -(C("handbrake").Root.GlobalBasis * Vector3.Up).Normalized() * 0.15f : Fwd(C("handbrake")) * 0.25f;
+            On(0, _gripL.Value + way * k, s > 3.6, false);
+            f[0].Thumb = car && s > 3.65;
         }
         else if (s > 5.8 && s < 7.4)
         {
@@ -1012,7 +1041,7 @@ public partial class Drive : Node3D
         {
             (0.4, () => Aim("master")), (0.6, () => { Click(true); Click(false); }),
             (1.0, () => Aim("starter")), (1.2, () => Click(true)), (3.0, () => Click(false)),
-            (3.3, () => Aim("handbrake")), (3.5, () => { Click(true); Click(false); }), (3.7, () => Drag(0, -60)), (3.9, () => { Click(true); Click(false); }),
+            (3.3, () => Aim("handbrake")), (3.5, () => { Click(true); Click(false); }), (3.7, () => Drag(0, C("handbrake") is CarHandbrake ? 200 : -60)), (3.9, () => { Click(true); Click(false); }),
             (4.2, () => Aim("gear")), (4.4, () => { Click(true); Click(false); }), (4.6, () => Drag(0, -50)), (4.7, () => Drag(0, -60)), (4.9, () => Input.ParseInputEvent(new InputEventKey { Keycode = Key.Q, PhysicalKeycode = Key.Q, Pressed = true })),
             (5.2, () => Aim("wheel")), (5.4, () => { Click(true); Click(false); }), (5.6, () => Drag(60, 0)), (5.8, () => Drag(60, 0)),
         };

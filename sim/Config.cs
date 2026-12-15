@@ -23,6 +23,7 @@ public sealed class SimConfig
     public ToolsConfig tools;
     public GantryConfig gantry;
     public KitConfig kit;
+    public ControlsConfig controls;
 }
 
 /// <summary>The recovery kit (the web game's CONFIG.kit): so far only the planks (sim/Planks.cs).</summary>
@@ -47,6 +48,11 @@ public sealed class GantrySpeed { public double bridge, trolley, hoist; }
 public sealed class GantryCable { public double min, max; }
 public sealed class GantryStart { public double x, z, cable; }
 public sealed class GantryPendant { public double x, z, y, reach, grab; }
+
+/// <summary>The cab controls' numbers the port reads (the web game's CONFIG.controls).</summary>
+public sealed class ControlsConfig { public CarHandbrakeConfig carHandbrake; }
+/// <summary>A car's handbrake (controls/CarHandbrake.ts): angles off and right up (rad), the ratchet's teeth, the grip's length (m), rad per pixel of mouse.</summary>
+public sealed class CarHandbrakeConfig { public double rest, top, grip, mouse; public int teeth; }
 
 /// <summary>Tools and supplies (the web game's CONFIG.tools: cans' litres and pour rates, reaches).</summary>
 public sealed class ToolsConfig

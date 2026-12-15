@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using static DeadIron.MenuLook;
 
@@ -187,7 +188,11 @@ public partial class MenuUi : Godot.Control
         panel.AddChild(Place(opts, 24, 414, 392, 140));
         opts.AddChild(Choice("Weather", new[] { "Comes later" }, 0, null, small: true));
         opts.AddChild(Choice("Time of day", new[] { "Comes later" }, 0, null, small: true));
-        opts.AddChild(Choice("Start with a truck", new[] { "Tarbert Ranger" }, 0, null, small: true));
+        // The kinds exported so far (port goal 7: each is data + model), kept as the setting `truck`.
+        var trucks = Drive.Trucks();
+        string want = Settings.Load("res://data/stage1.json").S("truck", "ranger");
+        int at = Math.Max(0, trucks.FindIndex(k => k.kind == want));
+        opts.AddChild(Choice("Start with a truck", trucks.Select(k => k.name).ToArray(), at, i => MenuPrefs.Set("truck", trucks[i].kind), small: true));
         _start = BigButton("Start");
         _start.Pressed += () => { if (_sel != null && _sel.Ported) Go(_sel); };
         panel.AddChild(Place(_start, 24, 566, 392, 56));

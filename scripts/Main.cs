@@ -576,7 +576,7 @@ public partial class Main : Node3D
             t.Mesh = merged.Mesh;
             t.Position = at + Vector3.Up * lift;
             t.Rotation = new Vector3(0, yaw, 0);
-            t.Name = $"Ranger{k}";
+            t.Name = $"Truck{k}";
             holder.AddChild(t);
             placed.Add(t.Transform);
         }
