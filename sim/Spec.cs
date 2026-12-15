@@ -42,6 +42,9 @@ public sealed class VehicleSpec
     /// <summary>Her cab tips forward to open the engine (the Drover's): she has no bonnet panels.</summary>
     public CabTilt cabTilt;
     public string id, name;
+    /// <summary>Where she carries each kind of her recovery kit (design frame, the web game's `kitStow`), and whether her planks lie flat on a roof rack (`kitFlat`).</summary>
+    public Dictionary<string, double[]> kitStow;
+    public bool kitFlat;
     public double mass, drag;
     public double[] com;
     public Inertia inertia;

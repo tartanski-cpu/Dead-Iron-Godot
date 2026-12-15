@@ -99,3 +99,49 @@ public partial class Drive
         }
     }
 }
+
+/// <summary>
+/// --kitcheck (the recovery kit, step 2): her planks ride on her and are worked from her, logged. On
+/// desktop the eye looks at her plank stack and clicks (one in hand), looks at the ground beside her and
+/// clicks (laid), looks at it and clicks (taken up), and Q by her puts it back on her.
+/// </summary>
+public partial class Drive
+{
+    public bool KitCheck;
+    int _kitCheckStep;
+
+    void RunKitCheck()
+    {
+        double s = _sim.time;
+        Input.MouseMode = Input.MouseModeEnum.Captured;
+        int Count(string place) { int n = 0; foreach (var k in _sim.kit.Values) if (k.kind == "plank" && k.place == place) n++; return n; }
+        void LookAt(Vector3 at, Vector3 eye)
+        {
+            var d = (at - eye).Normalized();
+            _p.Look(new Vector3(eye.X, eye.Y - _c.HeightAt(eye.X, eye.Z), eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y));
+        }
+        void Click() { Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true }); Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false }); }
+        void Q() => Input.ParseInputEvent(new InputEventKey { Keycode = Key.Q, PhysicalKeycode = Key.Q, Pressed = true });
+        var side = -_body.GlobalBasis.X;
+        Vector3 Beside(float out_) { var p = _body.GlobalPosition + side * out_ + _body.GlobalBasis.Z * 1.2f; p.Y = _c.HeightAt(p.X, p.Z) + 1.65f; return p; }
+        (double at, Action act)[] steps =
+        {
+            (0.3, () => GD.Print($"[kitcheck] {(Count("stowed") > 0 ? "PASS" : "FAIL")}: {Count("stowed")} planks stowed on her")),
+            (0.4, () => { var at = Barn.I?.StowedPlankAt(); if (at == null) { GD.Print("[kitcheck] FAIL: no stowed plank drawn"); return; } LookAt(at.Value, Beside(2.2f)); }),
+            (0.6, Click),
+            (0.9, () => GD.Print($"[kitcheck] {(Count("held") == 1 ? "PASS" : "FAIL")}: took a plank off her ({Count("stowed")} left)")),
+            (1.0, () => { var e = Beside(2.2f); LookAt(e + side * 2.5f + Vector3.Down * 1.65f, e); }),
+            (1.2, Click),
+            (1.5, () => GD.Print($"[kitcheck] {(Count("laid") == 1 ? "PASS" : "FAIL")}: laid it on the ground")),
+            (1.6, () => { var e = Beside(2.2f); LookAt(e + side * 2.5f + Vector3.Down * 1.6f, e); }),
+            (1.8, Click),
+            (2.1, () => GD.Print($"[kitcheck] {(Count("held") == 1 ? "PASS" : "FAIL")}: took it up again")),
+            (2.2, () => { var e = Beside(1.4f); LookAt(e + side * 3, e); }),
+            (2.4, Q),
+            (2.7, () => GD.Print($"[kitcheck] {(Count("held") == 0 && Count("laid") == 0 && Count("stowed") == 4 ? "PASS" : "FAIL")}: Q by her put it back on her ({Count("stowed")} stowed)")),
+            (2.8, () => { var e = Beside(5f) + Vector3.Up * 1.5f + _body.GlobalBasis.Z * 2; LookAt(_body.GlobalPosition + Vector3.Up * 1.2f + _body.GlobalBasis.Z * 1.5f, e); }),
+            (6.0, () => GetTree().Quit()),
+        };
+        while (_kitCheckStep < steps.Length && s >= steps[_kitCheckStep].at) steps[_kitCheckStep++].act();
+    }
+}

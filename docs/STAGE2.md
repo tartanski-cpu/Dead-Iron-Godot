@@ -38,6 +38,13 @@ controller's X) winds her in. Carried past her cable it is pulled from your hand
 draw call while shown. `--hookcheck` (with `--place=rubicon --start=trail --fault=none`) does it all
 with made-up hands and winds her 1.5 m to a tree. The Scout's and Laird's exports have no hook yet.
 
+**Her planks ride on her (the recovery kit, step 2).** Each player's truck (`truck-<n>`) starts with her
+loadout's planks stowed (`Planks.NewKit`, `CONFIG.kit.loadout`; only the kinds worked so far, `Planks.WORKED`),
+drawn where the web game carries them (`kitStow`, on edge two deep or flat on a roof rack: `Barn.StowAt`), in
+the planks' one multimesh. Desktop: look at her stack and click to take one; Q by her puts it back on her
+(intent `kitStow`). Headset: grip on her stack takes one; let go by it puts it back. `--kitcheck` does it all.
+(The planks are worked by `scripts/BarnKit.cs`, so on a map with a barn: every real map.)
+
 **Tracked kinds (the Morvern Brock, 11 Dec 2026).** Her driving was in the model from the first
 port (`straight-brock`); added: her SPADE ANCHOR (`sim/Spade.cs`, the web's `spade.ts`; the force in
 `Vehicle.Step` where the web's is), the winch box's `hoistIn` / `hoistOut`, and three traces of hers

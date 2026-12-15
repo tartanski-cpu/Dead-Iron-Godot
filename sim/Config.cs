@@ -27,7 +27,9 @@ public sealed class SimConfig
 }
 
 /// <summary>The recovery kit (the web game's CONFIG.kit): so far only the planks (sim/Planks.cs).</summary>
-public sealed class KitConfig { public PlankConfig plank; }
+public sealed class KitConfig { public PlankConfig plank; public Dictionary<string, int> perTruck; public Dictionary<string, LoadoutConfig> loadout; public double stowReach; }
+/// <summary>What a kind goes out with (CONFIG.kit.loadout): here only her recovery kit, how many of each.</summary>
+public sealed class LoadoutConfig { public Dictionary<string, int> kit; }
 public sealed class PlankConfig { public double mass, length, width, thick, mu, soft, spread, creep, maxSink, groundLoad, bridgeLoad, gap, crackRate, fatigueFrom, fatigue, snap, tuck; }
 
 /// <summary>The barn's overhead crane (the web game's CONFIG.gantry; sim/Gantry.cs).</summary>

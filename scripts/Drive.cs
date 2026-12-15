@@ -96,6 +96,15 @@ public partial class Drive : Node3D
     /// <summary>An intent for something not hers (the barn's crane): said as her own are.</summary>
     public void SayWorld(string control, double value, double[] args) => Say(control, value, args);
     /// <summary>An intent for the recovery kit (scripts/BarnKit.cs): a piece by its id or kind, and where.</summary>
+    Vector3? _d2b;
+    /// <summary>A truck's design frame in the world as she is drawn now (her body, less the export's offset), or null.</summary>
+    public Transform3D? DesignOf(string id)
+    {
+        if (id != ID || _body == null) return null;
+        _d2b ??= PartHands.D2B(ControlsPath);
+        return _body.GlobalTransform * new Transform3D(Basis.Identity, _d2b.Value);
+    }
+
     public void SayKit(string control, double value, string @ref, double[] args)
     {
         _due.Add(new Intent { playerId = ME, targetId = ID, control = control, value = value, @ref = @ref, args = args });
@@ -308,7 +317,7 @@ public partial class Drive : Node3D
         IDig dig = deform.GetProperty("model").GetString() == "dig"
             ? new DigMap()
             : new SoilMap(ground, SoilConfig.FromJson(deform.GetProperty("soil").GetRawText()));
-        _sim = new Simulation(ground, dig);
+        _sim = new Simulation(ground, dig) { CarryKit = true };
         _patch = new DeformPatch { Name = "Soil" };
         AddChild(_patch);
         _patch.Setup(dig, ground, terrain, c, deform.GetProperty("patch"), terrain.Detail);
@@ -680,6 +689,7 @@ public partial class Drive : Node3D
         if (DeskCheck) RunDeskCheck();
         if (FootCheck) { RunFootCheck(); FootAim(dt); return; }
         if (HookCheck) { RunHookCheck(); FootAim(dt); return; }
+        if (KitCheck) { RunKitCheck(); FootAim(dt); return; }
         if (CraneCheck) { RunCraneCheck(); FootAim(dt); return; }
         if (ToolCheck) { RunToolCheck(dt); FootAim(dt); return; }
         if (PartCheck) { RunPartCheck(dt); if (_sim.time >= 12.9) FootAim(dt); return; }

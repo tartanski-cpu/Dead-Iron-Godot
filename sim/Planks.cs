@@ -122,6 +122,40 @@ public static class Planks
         return id;
     }
 
+    /// <summary>The kinds of her kit that are worked so far (the rest of her loadout comes with the stages that work it).</summary>
+    public static readonly string[] WORKED = { "plank" };
+
+    /// <summary>
+    /// Her recovery kit, new, stowed on her (the web game's `newKit`): her kind's own loadout
+    /// (CONFIG.kit.loadout, else `perTruck`), of the kinds worked so far.
+    /// </summary>
+    public static void NewKit(Dictionary<string, KitPiece> kit, TruckState t)
+    {
+        var K = Data.Config.kit;
+        var counts = K.loadout != null && K.loadout.TryGetValue(t.spec, out var l) && l.kit != null ? l.kit : K.perTruck;
+        if (counts == null || Data.SpecOf(t).kitStow == null) return;
+        foreach (var kind in WORKED)
+        {
+            if (!counts.TryGetValue(kind, out int n)) continue;
+            for (int i = 1; i <= n; i++)
+            {
+                var id = $"{kind}-{i}@{t.id}";
+                kit[id] = new KitPiece { id = id, kind = kind, place = "stowed", on = t.id, hand = 1 };
+            }
+        }
+    }
+
+    /// <summary>Put back on a truck (any that carries kit: a mate's plank can ride home on yours): the web's `stowKit`.</summary>
+    public static void Stow(Dictionary<string, KitPiece> kit, string id, string player, string truck)
+    {
+        if (!kit.TryGetValue(id, out var k) || k.place != "held" || k.holder != player) return;
+        k.place = "stowed";
+        k.holder = null;
+        k.on = truck;
+        k.sink = 0;
+        k.full = false;
+    }
+
     /// <summary>A piece in a hand put back on the shelves.</summary>
     public static bool ToShelf(Dictionary<string, KitPiece> kit, string id, string player)
     {
@@ -130,13 +164,14 @@ public static class Planks
         return true;
     }
 
-    /// <summary>A hand takes a piece up off the ground. What that hand held of the kit is put down at `feet` first.</summary>
-    public static void Take(Dictionary<string, KitPiece> kit, string id, string player, int hand, double[] feet)
+    /// <summary>A hand takes a piece (off her, or up off the ground). What that hand held of the kit goes back on its truck first (`isTruck`), or one that is no truck's is put down at `feet`.</summary>
+    public static void Take(Dictionary<string, KitPiece> kit, string id, string player, int hand, double[] feet, Func<string, bool> isTruck = null)
     {
         if (!kit.TryGetValue(id, out var k) || k.place == "held") return;
         foreach (var o in kit.Values)
         {
             if (o.place != "held" || o.holder != player || o.hand != (hand != 0 ? 1 : 0)) continue;
+            if (!string.IsNullOrEmpty(o.on) && isTruck != null && isTruck(o.on)) { Stow(kit, o.id, player, o.on); continue; }
             o.place = "laid"; o.holder = null; o.at = feet ?? o.at; o.yaw = 0; o.sink = 0; o.full = false;
         }
         k.place = "held";

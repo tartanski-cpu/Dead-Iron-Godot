@@ -46,10 +46,15 @@ public sealed class Simulation
         this.dig = dig ?? new DigMap();
     }
 
+    /// <summary>Trucks added carry their recovery kit (the game's; the golden traces' trucks carry none, as the web game's tests).</summary>
+    public bool CarryKit;
+
     public TruckState Add(string id, double x, double z, double yaw, string condition = "healthy", string kind = "ranger")
     {
         var t = Vehicle.NewTruck(ground, id, x, z, yaw, condition, kind);
         trucks[id] = t;
+        // (Her recovery kit stowed on her: a player's truck, `truck-<n>`, as the web game's `carriesKit`.)
+        if (CarryKit && System.Text.RegularExpressions.Regex.IsMatch(id, @"^truck-\d+$")) Planks.NewKit(kit, t);
         return t;
     }
 
@@ -210,7 +215,11 @@ public sealed class Simulation
                 return;
             case "kitTake": // ref a piece on the ground into hand `value`; args where the feet are, for what that hand held
                 about = null;
-                Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null);
+                Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null, trucks.ContainsKey);
+                return;
+            case "kitStow": // ref the piece in a hand, onto truck targetId (her kit's place)
+                about = null;
+                if (i.targetId != null && trucks.ContainsKey(i.targetId)) { Planks.Stow(kit, i.@ref, i.playerId, i.targetId); Emit("click"); }
                 return;
             case "kitLay": // ref laid: args x, z, yaw
                 about = null;
