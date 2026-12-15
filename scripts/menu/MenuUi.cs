@@ -488,7 +488,7 @@ public partial class MenuUi : Godot.Control
             help: "How far off trees are drawn. Each 256 m square of forest is one draw call, so further costs the Quest more."));
         float[] scales = { 0.8f, 0.9f, 1.0f, 1.1f, 1.2f };
         pic.AddChild(Choice("Headset sharpness", new[] { "80 %", "90 %", "100 %", "110 %", "120 %" }, IndexOf(scales, s.F("renderScale", 1)), i => MenuPrefs.Set("renderScale", scales[i]),
-            help: "Headset only: the picture's resolution against the Quest's own. Above 100 % is sharper and costs the graphics chip; below gives it room."));
+            help: "Headset only: the size each eye's picture is drawn at, against the Quest's own recommended size (about 120 % matches a Quest 3's screen). Above 100 % is sharper and costs the graphics chip; below gives it room."));
         pic.AddChild(Choice("Headset smoothing", new[] { "2× MSAA", "4× MSAA" }, s.I("msaaQuest", 2) >= 4 ? 1 : 0, i => MenuPrefs.Set("msaaQuest", i == 1 ? 4 : 2),
             help: "Headset only: how much the edges of things are smoothed. 4× is smoother and costs more."));
         pic.AddChild(Choice("Frame readout", new[] { "Off", "On" }, On("readout", true) ? 1 : 0, i => MenuPrefs.Set("readout", i == 1),

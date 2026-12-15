@@ -21,6 +21,10 @@ namespace DeadIron;
 /// --fov0 (foveation off), --fixorigin (the XR world origin put on the player's origin every frame),
 /// --nocard (no loading card while the place is built), --sub (foveation's squeezed "subsampled" pictures back on:
 /// the grey picture's cause, scripts/Main.cs StartXr), --fovfixed=N (foveation held at level N, 0-3, not dynamic). The start menu's --menuto=id starts a map from the menu by itself.
+/// For the picture's sharpness and its cost (scripts/Main.cs StartXr): --rts=X (each eye's picture X times the
+/// headset's recommended size, over renderScale), --novrs (no foveated drawing), --vrs (foveated drawing whatever the
+/// data says), --msaa4, --nograss. Each line then also gives the frame's GPU time (mean and worst over the line's
+/// interval) and the frames late.
 /// --fakexr (a desktop only): the menu and the game build their headset nodes (XR origins and cameras) as in the
 /// headset, without one, so the XR world origin's handling can be watched on a desktop.
 /// --mobilevr (a desktop only): drawn in stereo by Godot's own phone-viewer interface, both eyes in one pass as
@@ -33,7 +37,9 @@ public partial class Diag : Node
     public Chunk C;
     public Terrain Ground;
 
-    public static bool MobileVr, FakeXr, NoCard, Pictures, NoFog, SkyColour, NoTerrain, NoNear, NoFar, PlainGround, NoThings, NoClutter, NoWater, NoBarn, NoTrucks, NoHud, NoShadows, Fov0, FixOrigin, Scale1, Msaa0, Centre, Sub;
+    public static bool MobileVr, FakeXr, NoCard, Pictures, NoFog, SkyColour, NoTerrain, NoNear, NoFar, PlainGround, NoThings, NoClutter, NoWater, NoBarn, NoTrucks, NoHud, NoShadows, Fov0, FixOrigin, Scale1, Msaa0, Centre, Sub, Msaa4, Vrs, NoVrs, NoGrass;
+    /// <summary>--rts=X: each eye's picture X times the headset's recommended size; 0 none.</summary>
+    public static float Rts;
     /// <summary>--fovfixed=N: foveation held at level N (0-3), not dynamic; -1 none.</summary>
     public static int FovFixed = -1;
     static bool _read;
@@ -107,7 +113,12 @@ public partial class Diag : Node
                 case "--fakexr": FakeXr = true; break;
                 case "--mobilevr": MobileVr = true; break;
                 case "--sub": Sub = true; break;
+                case "--msaa4": Msaa4 = true; break;
+                case "--vrs": Vrs = true; break;
+                case "--novrs": NoVrs = true; break;
+                case "--nograss": NoGrass = true; break;
             }
+            if (a.StartsWith("--rts=") && float.TryParse(a.Substring(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float rts)) Rts = Math.Clamp(rts, 0.5f, 2f);
             if (a.StartsWith("--fovfixed=") && int.TryParse(a.Substring(11), out int lv)) FovFixed = Math.Clamp(lv, 0, 3);
         }
     }
@@ -126,7 +137,9 @@ public partial class Diag : Node
         S(Pictures, "diag"); S(NoFog, "nofog"); S(SkyColour, "skycolour"); S(NoTerrain, "noterrain"); S(NoNear, "nonear"); S(NoFar, "nofar");
         S(PlainGround, "plainground"); S(NoThings, "nothings"); S(NoClutter, "noclutter"); S(NoWater, "nowater"); S(NoBarn, "nobarn");
         S(NoTrucks, "notrucks"); S(NoHud, "nohud"); S(NoShadows, "noshadows"); S(Fov0, "fov0"); S(FixOrigin, "fixorigin"); S(Scale1, "scale1"); S(Msaa0, "msaa0"); S(Centre, "centre"); S(NoCard, "nocard"); S(FakeXr, "fakexr"); S(MobileVr, "mobilevr"); S(Sub, "sub");
+        S(Msaa4, "msaa4"); S(Vrs, "vrs"); S(NoVrs, "novrs"); S(NoGrass, "nograss");
         if (FovFixed >= 0) b.Append(" fovfixed=").Append(FovFixed);
+        if (Rts > 0) b.Append(" rts=").Append(Rts.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return b.ToString();
     }
 
@@ -144,6 +157,9 @@ public partial class Diag : Node
     }
 
     double _t, _next = 0.5;
+    // The frames' GPU time and lateness since the last line.
+    double _gpuSum, _gpuMax;
+    int _frames, _late;
     int _line;
     readonly double[] _shotAt = { 3, 8, 15, 25 };
     int _shot;
@@ -153,6 +169,7 @@ public partial class Diag : Node
     public override void _Ready()
     {
         if (MobileVr) GetViewport().UseXR = true;
+        RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         Apply();
         var xr = XRServer.FindInterface("OpenXR") as OpenXRInterface;
         if (xr != null && xr.IsInitialized())
@@ -177,6 +194,7 @@ public partial class Diag : Node
         if (NoTerrain) Hide("Terrain");
         if (NoThings) { Hide("Place"); Hide("Trees"); }
         if (NoClutter) Hide("Clutter");
+        if (NoGrass) Hide("Grass");
         if (NoWater) Hide("Water");
         if (NoBarn) Hide("Barn");
         if (NoTrucks) Hide("Trucks");
@@ -201,6 +219,10 @@ public partial class Diag : Node
     public override void _Process(double delta)
     {
         _t += delta;
+        double gpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
+        _gpuSum += gpu; _gpuMax = Math.Max(_gpuMax, gpu); _frames++;
+        float hz = XRServer.PrimaryInterface is OpenXRInterface o && o.DisplayRefreshRate > 0 ? o.DisplayRefreshRate : 72;
+        if (delta > 1.5 / hz) _late++;
         var eye = Player.Eye;
         var origin = Player.Origin;
         if (FixOrigin && origin != null && origin.IsInsideTree()) XRServer.WorldOrigin = origin.GlobalTransform;
@@ -243,7 +265,9 @@ public partial class Diag : Node
         ulong prims = RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
         ulong draws = RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
         string tiles = Ground is PlaceTerrain pt ? $" tiles {pt.Tiles} hole {pt.Hole}" : "";
-        Out($"diag t={_t:0.0} fps {Engine.GetFramesPerSecond():0} | drawn-from {V(drawn.Origin)} look {V(-drawn.Basis.Z)} ground {groundDrawn:0.00} (head {drawn.Origin.Y - groundDrawn:0.00} m up) | world origin {V(wo.Origin)} scale {XRServer.WorldScale:0.00} | origin node {(origin != null ? V(origin.GlobalPosition) : "none")} current {origin?.Current} | eye node {V(ep)} local {V(eye.Position)} (ground {groundEye:0.00}) | hmd {V(hmd.Origin)} | camera {(cam != null ? cam.GetPath().ToString() : "NONE")} near {cam?.Near} far {cam?.Far} mask {cam?.CullMask} | frame objs {objs} prims {prims} draws {draws}{tiles}");
+        string gpu = _frames > 0 ? $" gpu {_gpuSum / _frames:0.0} ms (worst {_gpuMax:0.0}) late {_late}/{_frames}" : "";
+        _gpuSum = 0; _gpuMax = 0; _frames = 0; _late = 0;
+        Out($"diag t={_t:0.0} fps {Engine.GetFramesPerSecond():0}{gpu} | drawn-from {V(drawn.Origin)} look {V(-drawn.Basis.Z)} ground {groundDrawn:0.00} (head {drawn.Origin.Y - groundDrawn:0.00} m up) | world origin {V(wo.Origin)} scale {XRServer.WorldScale:0.00} | origin node {(origin != null ? V(origin.GlobalPosition) : "none")} current {origin?.Current} | eye node {V(ep)} local {V(eye.Position)} (ground {groundEye:0.00}) | hmd {V(hmd.Origin)} | camera {(cam != null ? cam.GetPath().ToString() : "NONE")} near {cam?.Near} far {cam?.Far} mask {cam?.CullMask} | frame objs {objs} prims {prims} draws {draws}{tiles}");
         // The XR origins and cameras in the scene (written again only when they change).
         var sb = new StringBuilder();
         foreach (var n in GetTree().Root.FindChildren("*", "XROrigin3D", true, false))
