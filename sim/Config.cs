@@ -27,9 +27,11 @@ public sealed class SimConfig
 }
 
 /// <summary>The recovery kit (the web game's CONFIG.kit): so far only the planks (sim/Planks.cs).</summary>
-public sealed class KitConfig { public PlankConfig plank; public StrapConfig strap; public Dictionary<string, int> perTruck; public Dictionary<string, LoadoutConfig> loadout; public double stowReach; }
+public sealed class KitConfig { public PlankConfig plank; public StrapConfig strap; public AnchorConfig anchor; public Dictionary<string, int> perTruck; public Dictionary<string, LoadoutConfig> loadout; public double stowReach; }
 /// <summary>The tree strap and its snatch block (CONFIG.kit.strap): what it takes (N) new, worn to `worn` of that, fraying above `fatigueFrom` of it; how near the block the hook must be to pass the cable through (m), how near a trunk to rig it.</summary>
 public sealed class StrapConfig { public double mass, rating, worn, fatigueFrom, fray, reeveReach, rigReach; }
+/// <summary>The ground anchor (CONFIG.kit.anchor): kg; what it holds set (N), the share of it held just laid, how far it drags to set fully (m), its fastest drag (m/s), the line's stiffness against it (N/m), its hold by softness (points), by surface, and the pull (N) above which it turns to face it.</summary>
+public sealed class AnchorConfig { public double mass, rated, setFrom, setLength, drag, give, turnFrom; public double[][] soil; public double[] surface; }
 /// <summary>What a kind goes out with (CONFIG.kit.loadout): here only her recovery kit, how many of each.</summary>
 public sealed class LoadoutConfig { public Dictionary<string, int> kit; }
 public sealed class PlankConfig { public double mass, length, width, thick, mu, soft, spread, creep, maxSink, groundLoad, bridgeLoad, gap, crackRate, fatigueFrom, fatigue, snap, tuck; }

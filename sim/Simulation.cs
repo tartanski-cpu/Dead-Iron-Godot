@@ -65,10 +65,13 @@ public sealed class Simulation
 
     public void Step(IReadOnlyList<Intent> intents, double dt)
     {
+        // (The ground anchors lying on the ground are anchors as trees are: sim/Planks.cs UseKitAnchors.)
+        if (kit.Count > 0) Planks.UseKitAnchors(kit, ground);
         foreach (var i in intents)
         {
             Apply(i);
             still.Remove(i.targetId);
+            if (kit.Count > 0) Planks.UseKitAnchors(kit, ground);
         }
         // The barn's overhead crane (sim/Gantry.cs): its motors, and its wire on whatever truck is on its hook.
         gantry?.Step(this, dt);
@@ -99,7 +102,7 @@ public sealed class Simulation
             Items.StepItems(items, t);
         }
         about = null;
-        if (kit.Count > 0) { Planks.StepStraps(kit, trucks.Values, dt, Emit); Planks.Step(kit, ground, dt, Emit); }
+        if (kit.Count > 0) { Planks.StepAnchors(kit, trucks.Values, ground, dt); Planks.StepStraps(kit, trucks.Values, dt, Emit); Planks.Step(kit, ground, dt, Emit); }
         dig.Step(dt);
         StepOil(dt);
         time += dt;
@@ -216,7 +219,7 @@ public sealed class Simulation
                 return;
             case "kitTake": // ref a piece on the ground into hand `value`; args where the feet are, for what that hand held
                 about = null;
-                Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null, trucks.ContainsKey, id => trucks.Values.Any(o => o.winch.via?.strap == id));
+                Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null, trucks.ContainsKey, id => trucks.Values.Any(o => o.winch.via?.strap == id), id => Planks.AnchorInUse(kit, trucks.Values, id));
                 return;
             case "kitRig": // ref `piece|anchor`: the strap round a tree or a post
             {

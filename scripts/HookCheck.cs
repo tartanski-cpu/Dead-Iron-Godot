@@ -228,4 +228,104 @@ public partial class Drive
             GD.Print($"[strapcheck] {s:0.0} s: hook {_t.winch.hook} {_t.winch.anchor} via {_t.winch.via?.strap ?? "-"} cable {_t.winch.cable:0.00} tension {_t.winch.tension / 1000:0.0} kN run {Run():0.00} m rpm {_t.engine.rpm:0} up {_body.GlobalBasis.Y.Y:0.00}");
         }
     }
+
+    /// <summary>
+    /// --anchorcheck (flat ground: --along=120): a ground anchor off the shelf into hand, Q by her puts it on her
+    /// floor, a click takes it again; laid by a click at the ground 15 m ahead of her; her hook taken and put on
+    /// its shackle; then she winches against it: it drags, sets, and holds. Each by the desktop's own clicks.
+    /// </summary>
+    public bool AnchorCheck;
+    int _anchorStep;
+    double _anchorLog, _anchorRun0 = -1;
+    Vector3 _anchorAim;
+    double[] _anchorAt0, _anchorAt1;
+
+    void RunAnchorCheck()
+    {
+        double s = _sim.time - 3;
+        if (s < 0) return;
+        Input.MouseMode = Input.MouseModeEnum.Captured;
+        var fd = _sim.Fairlead(_t);
+        var fair = new Vector3((float)fd[0], (float)fd[1], (float)fd[2]);
+        Vector3 HookNow() { var p = _t.winch.hook == "home" || _t.winch.hookPos == null ? _sim.HookHome(_t) : _t.winch.hookPos; return new Vector3((float)p[0], (float)p[1], (float)p[2]); }
+        Vector3 Design(double[] p) => DesignOf(ID).Value * new Vector3((float)p[0], (float)p[1], (float)p[2]);
+        KitPiece Anc() { foreach (var k in _sim.kit.Values) if (k.kind == "anchor") return k; return null; }
+        Vector3 AncAt() { var k = Anc(); return new Vector3((float)k.at[0], _c.HeightAt((float)k.at[0], (float)k.at[1]) + 0.1f, (float)k.at[1]); }
+        void LookAt(Vector3 at, Vector3 from, float back)
+        {
+            var away = new Vector3(from.X - at.X, 0, from.Z - at.Z).Normalized();
+            var eye = at + away * back;
+            eye.Y = _c.HeightAt(eye.X, eye.Z) + 1.65f;
+            var d = (at - eye).Normalized();
+            _p.Look(new Vector3(eye.X, 1.65f, eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y));
+        }
+        void Click() { Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true }); Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false }); }
+        double Run() => Anc() == null ? 0 : fair.DistanceTo(AncAt());
+        var fwd = -_body.GlobalBasis.Z;
+        (double at, Action act)[] steps =
+        {
+            (0.2, () =>
+            {
+                var fl = Data.SpecOf(_sim.trucks[ID]).loadFloor;
+                var c = Design(new[] { fl.x * 0.45, fl.y, (fl.z[0] + fl.z[1]) / 2 - 0.55 });
+                LookAt(c, c + _body.GlobalBasis.X * 3, 1.6f);
+                SayKit("kitNew", 1, "anchor", null);
+            }),
+            (0.5, () => GD.Print($"[anchorcheck] {(Anc()?.place == "held" ? "PASS" : "FAIL")}: a ground anchor off the shelf into hand ({Anc()?.id} {Anc()?.place})")),
+            (0.6, () => _anchor.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z)),
+            (0.9, () => GD.Print($"[anchorcheck] {(Anc()?.place == "stowed" && Anc()?.on == ID ? "PASS" : "FAIL")}: Q by her puts it on her load floor ({Anc()?.place} on {Anc()?.on})")),
+            (1.0, () =>
+            {
+                var t = _sim.trucks[ID];
+                var fl = Data.SpecOf(t).loadFloor;
+                var c = Design(new[] { fl.x * 0.45, fl.y, (fl.z[0] + fl.z[1]) / 2 - 0.55 });
+                LookAt(c, c + _body.GlobalBasis.X * 3, 1.8f);
+            }),
+            (1.2, Click),
+            (1.5, () => GD.Print($"[anchorcheck] {(Anc()?.place == "held" ? "PASS" : "FAIL")}: clicked off her floor ({Anc()?.place})")),
+            (1.6, () =>
+            {
+                _anchorAim = fair + new Vector3(fwd.X, 0, fwd.Z).Normalized() * 15;
+                _anchorAim.Y = _c.HeightAt(_anchorAim.X, _anchorAim.Z);
+                LookAt(_anchorAim, fair, 2.6f);
+            }),
+            (1.8, Click),
+            (2.1, () =>
+            {
+                var k = Anc();
+                double off = k == null ? 99 : new Vector2((float)k.at[0] - _anchorAim.X, (float)k.at[1] - _anchorAim.Z).Length();
+                GD.Print($"[anchorcheck] {(k?.place == "laid" && off < 1.0 && _sim.ground.AnchorById("ground:" + k.id) != null ? "PASS" : "FAIL")}: laid where looked ({k?.place}, {off:0.00} m off, an anchor: {_sim.ground.AnchorById("ground:" + k?.id) != null})");
+                _anchorAt0 = (double[])k?.at.Clone();
+            }),
+            (2.2, () => { var h = HookNow(); LookAt(h, h + (h - _body.GlobalPosition), 1.4f); }),
+            (2.4, Click),
+            (2.6, () => LookAt(AncAt(), fair, 1.4f)),
+            (2.8, Click),
+            (3.1, () => GD.Print($"[anchorcheck] {(_t.winch.hook == "anchored" && _t.winch.anchor == "ground:" + Anc()?.id ? "PASS" : "FAIL")}: hook on its shackle ({_t.winch.hook} {_t.winch.anchor})")),
+            (3.2, () => SayKit("kitTake", 1, Anc()?.id, null)),
+            (3.4, () => GD.Print($"[anchorcheck] {(Anc()?.place == "laid" ? "PASS" : "FAIL")}: not taken up with the hook on it ({Anc()?.place})")),
+            (3.5, () => { var m = fair.Lerp(AncAt(), 0.85f); var side = (AncAt() - fair).Cross(Vector3.Up).Normalized(); var eye = m - side * 4 + Vector3.Up * 1.6f; var d = (m - eye).Normalized(); _p.Look(new Vector3(eye.X, eye.Y - _c.HeightAt(eye.X, eye.Z), eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y)); }),
+            (4.0, () => { Board(); Say("master", 1); Say("stop", 0); Say("starter", 1); }),
+            (12.0, () => { Say("starter", 0); Say("gear", 0); }),
+            (12.5, () => { _anchorRun0 = Run(); Say("winch", 1); }),
+            (22.0, () => _anchorAt1 = (double[])Anc().at.Clone()),
+            (32.0, () =>
+            {
+                Say("winch", 0);
+                var k = Anc();
+                double late = new Vector2((float)(k.at[0] - _anchorAt1[0]), (float)(k.at[1] - _anchorAt1[1])).Length();
+                double dragged = new Vector2((float)(k.at[0] - _anchorAt0[0]), (float)(k.at[1] - _anchorAt0[1])).Length();
+                GD.Print($"[anchorcheck] {(k.sink > 0.5 && late < 0.1 ? "PASS" : "FAIL")}: the anchor dragged {dragged:0.00} m and set {k.sink * 100:0} %, then held ({late:0.00} m in the last 10 s): holds {Planks.AnchorHold(k, _sim.ground) / 1000:0.0} kN (pull {k.load / 1000:0.0} kN); she, handbrake on, was drawn {_anchorRun0 - Run():0.00} m toward it");
+            }),
+            (32.5, () => GetTree().Quit()),
+        };
+        while (_anchorStep < steps.Length && s >= steps[_anchorStep].at) steps[_anchorStep++].act();
+        if (_t.starter && _t.engine.running && s > 4.5) Say("starter", 0);
+        if (s >= _anchorLog && s > 3.5)
+        {
+            _anchorLog = Math.Floor(s + 1);
+            var k = Anc();
+            GD.Print($"[anchorcheck] {s:0.0} s: hook {_t.winch.hook} {_t.winch.anchor} cable {_t.winch.cable:0.00} tension {_t.winch.tension / 1000:0.0} kN anchor at {k?.at[0]:0.00},{k?.at[1]:0.00} set {k?.sink:0.00} pull {k?.load / 1000:0.0} kN hold {(k != null ? Planks.AnchorHold(k, _sim.ground) / 1000 : 0):0.0} kN run {Run():0.00} m");
+        }
+    }
 }

@@ -88,6 +88,7 @@ public sealed class HookHands
         _grid.Clear();
         foreach (var a in all.Values)
         {
+            if (a.kind == "ground") continue; // (the kit's ground anchors move: asked apart, in TargetsNear)
             var k = ((int)Math.Floor(a.x / GRID), (int)Math.Floor(a.z / GRID));
             if (!_grid.TryGetValue(k, out var l)) _grid[k] = l = new List<Anchor>();
             l.Add(a);
@@ -117,6 +118,14 @@ public sealed class HookHands
         _targets.Clear();
         string blockTree = _t.winch.via != null && _sim.kit.TryGetValue(_t.winch.via.strap, out var s) ? s.anchor : null;
         foreach (var a in AnchorsNear(p, r)) if (a.id != blockTree) _targets.Add((a.id, PointOf(a)));
+        // (The kit's ground anchors lying on the ground: a few at most.)
+        foreach (var id in _sim.ground.KitAnchors)
+        {
+            var a = _sim.ground.AnchorById(id);
+            if (a == null || a.id == blockTree) continue;
+            var at = PointOf(a);
+            if (at.DistanceTo(p) < r) _targets.Add((a.id, at));
+        }
         if (_t.winch.via != null && Data.SpecOf(_t).towPoints != null)
             foreach (var name in Data.SpecOf(_t).towPoints.Keys)
             {

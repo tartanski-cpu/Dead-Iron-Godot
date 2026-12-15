@@ -39,6 +39,11 @@ public partial class Barn
     /// <summary>Desktop: how far ahead the look lays a plank (m, the web game's), how near the look's line a thing must be.</summary>
     const float LAY_REACH = 4.5f, TAKE_REACH = 3.5f, LOOK_NEAR = 0.3f, RACK_REACH = 2.6f, HAND_RACK = 0.45f, HAND_PLANK = 0.3f;
 
+    /// <summary>Where the barn's ground anchors lie on its floor (world; their boom along the barn's depth), once the kit is set up.</summary>
+    public Transform3D? AnchorFloor { get; private set; }
+    /// <summary>The middle of the barn's ground anchors, where a hand or a look takes one.</summary>
+    public Vector3? AnchorSpot => AnchorFloor is Transform3D t ? t * new Vector3(0, 0.1f, 0.55f) : null;
+
     /// <summary>The kit's line for the readout: what a click would do, or what to do with what you carry.</summary>
     public string KitLine => _kitLine;
 
@@ -52,6 +57,8 @@ public partial class Barn
         // (The rack's place: the web game's SHELF_STOCK plank, at the back shelves' front edge; the hand reaches its middle.)
         float depth = (float)_plan.GetProperty("barn").GetProperty("depth").GetDouble();
         _rack = _toWorld * new Vector3(-11.15f, 0.62f + 0.15f, depth / 2 - 0.5f);
+        // (The ground anchors: a pair on the floor in front of the planks' rack, beyond the ramps: the web's SHELF_STOCK anchor.)
+        AnchorFloor = new Transform3D(_toWorld.Basis, _toWorld * new Vector3(-11.45f, 0, depth / 2 - 1.15f));
         var box = new BoxMesh { Size = new Vector3((float)P.width, (float)P.thick, (float)P.length) };
         var wood = new StandardMaterial3D { AlbedoColor = new Color(0.56f, 0.42f, 0.27f), Roughness = 0.9f };
         box.Material = wood;

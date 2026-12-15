@@ -50,6 +50,15 @@ trunk), take the hook and click the block (headset: the other button by the bloc
 the hook back on her own front tow hook: two lines, twice the pull at half the speed (`WinchState.via`, the block's load
 weighed against the strap's rating in `Planks.StepStraps`: it frays, and parts on a hard snatch). Drawn by
 `scripts/StrapHands.cs` (two draw calls a strap). `--strapcheck` does it all (use flat ground, e.g. `--along=120`).
+
+Recovery kit step 4, the ground anchor (web change set 406: `sim/kit.ts` `stepAnchors`, `anchorHold`; `sim/terrain.ts`
+`useKitAnchors`): no truck goes out with one; a pair lies on the barn floor in front of the planks' rack (as many as
+you take), and once taken Q by her puts it on her load floor. Laid on the ground (a click at the ground, shackle toward
+you) it is an anchor like a tree, `ground:<id>` (`Planks.UseKitAnchors` keeps it in `Ground.Anchors`), so the hook and
+the strap take it. Pulled harder than it holds (`CONFIG.kit.anchor`: 60 kN set, a quarter of that just laid, less in
+bog or on rock) it drags toward the pull and digs in as it goes. Not taken up with a hook or strap on it.
+`scripts/AnchorHands.cs` (two draw calls an anchor). `--anchorcheck` (with `--along=120`): it dragged 0.5 m, set to
+83 % and held 21 kN.
 (The planks are worked by `scripts/BarnKit.cs`, so on a map with a barn: every real map.)
 
 **Tracked kinds (the Morvern Brock, 11 Dec 2026).** Her driving was in the model from the first
