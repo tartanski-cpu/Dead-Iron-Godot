@@ -299,6 +299,8 @@ public partial class Drive : Node3D
     MechanicCard _mechanic;
     /// <summary>Your paper map and hand compass (scripts/MapHands.cs).</summary>
     MapHands _maps;
+    /// <summary>Her dash compass's drum (null if her model has none).</summary>
+    CabCompass _compass;
     public MapHands Maps => _maps;
     /// <summary>--mechanic: his card asked for 1.5 s in (pictures, checks).</summary>
     public bool AskMechanic;
@@ -379,6 +381,8 @@ public partial class Drive : Node3D
         // (Her body is all that stands still on her: not her wheels, controls, or the moving parts of scripts/TruckParts.cs.)
         var extras = TruckParts.Read(ControlsPath);
         TruckParts.PlaceStill(src, extras, false);
+        // (Her dash compass's drum is left out of her merged body and drawn turning: scripts/CabCompass.cs.)
+        var drum = CabCompass.Find(src);
         var body = TruckMerge.Merge(src, n => WheelIndex(n) < 0 && TruckParts.InBody(n, extras));
         body.Name = "Body";
         _body.AddChild(body);
@@ -419,6 +423,12 @@ public partial class Drive : Node3D
         _parts = new TruckParts(model, _body, ControlsPath, _T);
         _parts.TakeIntoCab(_controls);
         _dials = new Dials(model, _parts, _T);
+        if (drum is { } d)
+        {
+            // (A tipping cab's pieces come out in her cab's own frame, as the drum's middle is then.)
+            var at = new Transform3D(Basis.Identity, d.at);
+            _compass = d.inCab && _parts.Cab != null ? new CabCompass(_parts.Cab, at, d.radius, d.height) : new CabCompass(_body, at, d.radius, d.height);
+        }
         _cabLamp = new CabLamp(_parts, _controls.Find(c => c.Id == "dome")?.Mesh ?? "");
         Draw(1, 0);
     }
@@ -1248,6 +1258,7 @@ public partial class Drive : Node3D
         {
             _parts.Update(_t, dt, _sim.Fairlead(_t), _t.winch.hook == "home" ? _sim.HookHome(_t) : _t.winch.hookPos);
             _dials.Update(_t, dt);
+            _compass?.Update(dt);
             _cabLamp.Update(_t);
         }
         for (int i = 0; i < _holders.Count; i++)

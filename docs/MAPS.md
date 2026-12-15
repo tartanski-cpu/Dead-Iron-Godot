@@ -76,3 +76,7 @@ Not ported: blades lying down in the wheel ruts, none on a trail's wheel lines o
   Desktop M (held 0.5 m before the eyes, over the world); headset: grip over the shoulder.
 - **Hand compass**: the web's card picture (`data/compass/card.png`) on a disc that swings to north (world -Z)
   as the web's `Swing` does. Desktop K on foot; headset: grip at the belt. Two draw calls while out.
+- **Dash compass** (`scripts/CabCompass.cs`): every exported cab already carries the web's compass housing and
+  drum, frozen. The drum (the small piece wearing the 2048 x 256 drum picture) is left out of her merged body
+  (`TruckMerge`) and drawn again on its own, swinging to north. One draw call more in her cab. A tipping cab's
+  drum rides in her cab.
