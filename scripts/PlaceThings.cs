@@ -447,32 +447,80 @@ public static class PlaceThings
             return b;
         }
         var id = Transform3D.Identity;
-        // Boulders: spheres of granite with their centres below the ground, only their caps showing (sim/boulders.ts).
-        foreach (var bo in p.Meta.GetProperty("boulders").EnumerateArray())
+        // The rock gardens (the web game's view/sceneryView.ts boulderGeometry and slabGeometry, point for point):
+        // each stone a twenty-sided ball cut 0, 1 or 2 times by its size, pressed IN at each corner by up to
+        // `rockRough` of its radius (never out: a tyre never floats over drawn stone); each slab a box cut 8 by 3
+        // by 8, its points put on the rounded, domed solid the wheels feel (sim/Boulders.cs SlabShape). Faces
+        // wholly under the ground are left out. Every face is wound so its outside is its front (Godot's
+        // clockwise), checked against the unit shape's own outward way: the old balls and slab tops were
+        // wound the other way, so the Quest drew their far insides.
+        var gr = p.Ground.Rocks;
+        if (gr != null)
         {
-            float x = (float)bo[0].GetDouble() - p.Ox, y = (float)bo[1].GetDouble(), z = (float)bo[2].GetDouble() - p.Oz, r = (float)bo[3].GetDouble();
-            var shade = rock * (0.85f + 0.3f * (float)Hash(x + p.Ox, z + p.Oz, 3));
-            Sphere(At(x, z), new Vector3(x, y, z), r, shade, (int)(Hash(x, z, 4) * 100));
-        }
-        // Slabs: an upright box, its top a plane falling gx along its length and gz across.
-        foreach (var sl in p.Meta.GetProperty("slabs").EnumerateArray())
-        {
-            float x = (float)sl.GetProperty("x").GetDouble() - p.Ox, z = (float)sl.GetProperty("z").GetDouble() - p.Oz;
-            float c = (float)sl.GetProperty("c").GetDouble(), sn = (float)sl.GetProperty("s").GetDouble();
-            float e = (float)sl.GetProperty("e").GetDouble();
-            float a = (float)sl.GetProperty("a").GetDouble() + e, bb = (float)sl.GetProperty("b").GetDouble() + e;
-            float top = (float)sl.GetProperty("t").GetDouble(), gx = (float)sl.GetProperty("gx").GetDouble(), gz = (float)sl.GetProperty("gz").GetDouble();
-            float bot = sl.TryGetProperty("bot", out var be) && be.ValueKind == JsonValueKind.Number ? (float)be.GetDouble() : top - 1.5f;
-            var ax = new Vector3(c, 0, sn); var az = new Vector3(-sn, 0, c);
-            var mid = new Vector3(x, 0, z);
-            Vector3 P(float u, float v, bool up) => mid + ax * (u * a) + az * (v * bb) + Vector3.Up * (up ? top - gx * u * a - gz * v * bb : bot);
-            var b = At(x, z);
-            var shade = rock * 0.92f;
-            b.Quad(id, P(-1, -1, true), P(-1, 1, true), P(1, 1, true), P(1, -1, true), shade);
-            b.Quad(id, P(-1, -1, false), P(1, -1, false), P(1, -1, true), P(-1, -1, true), shade * 0.85f);
-            b.Quad(id, P(1, 1, false), P(-1, 1, false), P(-1, 1, true), P(1, 1, true), shade * 0.85f);
-            b.Quad(id, P(-1, 1, false), P(-1, -1, false), P(-1, -1, true), P(-1, 1, true), shade * 0.8f);
-            b.Quad(id, P(1, -1, false), P(1, 1, false), P(1, 1, true), P(1, -1, true), shade * 0.8f);
+            float rough = s.F("rockRough", 0.07f), slabRough = s.F("rockSlabRough", 0.03f), vary = s.F("rockVary", 0.22f);
+            var stoneBase = rock * s.F("rockLight", 0.9f);
+            var units = new[] { Icosphere(0), Icosphere(1), Icosphere(2) };
+            for (int bi = 0; bi < gr.BX.Length; bi++)
+            {
+                double r = gr.BR[bi];
+                var src = units[r < 0.4 ? 0 : r < 1 ? 1 : 2];
+                double turn = bi * 2.399, cs = Math.Cos(turn), sn = Math.Sin(turn);
+                var shade = stoneBase * (1 - vary + 2 * vary * (float)(Math.Abs(Math.Sin((gr.BX[bi] + p.Ox) * 1.7 + (gr.BZ[bi] + p.Oz) * 0.9)) % 1));
+                shade.A = 1;
+                var b = At((float)gr.BX[bi], (float)gr.BZ[bi]);
+                var tri = new Vector3[3];
+                for (int f = 0; f < src.Length; f += 3)
+                {
+                    int under = 0;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        var u = src[f + k];
+                        double h = Math.Abs(Math.Sin(u.X * 12.9898 + u.Y * 78.233 + u.Z * 37.719 + bi * 0.618) * 43758.5453) % 1;
+                        double m = r * (1 - rough * h);
+                        var q = new Vector3((float)(gr.BX[bi] + (u.X * cs - u.Z * sn) * m), (float)(gr.BY[bi] + u.Y * m), (float)(gr.BZ[bi] + (u.X * sn + u.Z * cs) * m));
+                        if (q.Y < p.HeightAt(q.X, q.Z) - 0.05f) under++;
+                        tri[k] = q;
+                    }
+                    if (under < 3) b.Tri(id, tri[0], tri[1], tri[2], shade);
+                }
+            }
+            var box = UnitBox(8, 3, 8);
+            var slabsJ = p.Meta.GetProperty("slabs");
+            for (int si = 0; si < gr.SX.Length; si++)
+            {
+                double a = gr.SA[si], bb = gr.SB[si], e = gr.SE[si];
+                var sj = slabsJ[si];
+                double bot = sj.TryGetProperty("bot", out var be) && be.ValueKind == JsonValueKind.Number ? be.GetDouble() : gr.ST[si] - 1.5;
+                // (Sheets are paler than the boulders: weathered granite pavement.)
+                var shade = stoneBase * (1.06f - vary * 0.5f + vary * (float)(Math.Abs(Math.Sin((gr.SX[si] + p.Ox) * 1.3 + (gr.SZ[si] + p.Oz) * 0.7)) % 1));
+                shade.A = 1;
+                var b = At((float)gr.SX[si], (float)gr.SZ[si]);
+                var tri = new Vector3[3];
+                for (int f = 0; f < box.Length; f += 3)
+                {
+                    int under = 0;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        var u = box[f + k];
+                        double X = Math.Abs(u.X) > 0.99 ? Math.Sign(u.X) * (a + e) : u.X * 1.5 * a;
+                        double Z = Math.Abs(u.Z) > 0.99 ? Math.Sign(u.Z) * (bb + e) : u.Z * 1.5 * bb;
+                        var sh = gr.SlabShape(si, X, Z);
+                        bool top = u.Y > 0.99;
+                        double Y = top ? sh.Top + e : u.Y > 0 ? sh.Top : u.Y > -0.99 ? (sh.Top + bot) / 2 : bot;
+                        double hp = Math.Max(0, sh.Out);
+                        double cx = X - sh.Dx * hp, cz = Z - sh.Dz * hp;
+                        double cy = Math.Min(Y, gr.SlabShape(si, cx, cz).Top);
+                        double dx = X - cx, dy = Y - cy, dz = Z - cz;
+                        double d = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                        if (d > 1e-6) { X = cx + dx / d * e; Y = cy + dy / d * e; Z = cz + dz / d * e; }
+                        if (top) Y -= slabRough * (Math.Abs(Math.Sin(X * 12.9898 + Z * 78.233 + si * 0.618) * 43758.5453) % 1);
+                        var q = new Vector3((float)(gr.SX[si] + X * gr.SC[si] - Z * gr.SS[si]), (float)Y, (float)(gr.SZ[si] + X * gr.SS[si] + Z * gr.SC[si]));
+                        if (q.Y < p.HeightAt(q.X, q.Z) - 0.05f) under++;
+                        tri[k] = q;
+                    }
+                    if (under < 3) b.Tri(id, tri[0], tri[1], tri[2], shade);
+                }
+            }
         }
         // The place's rocks: x, z, radius, height.
         foreach (var rk in p.Meta.GetProperty("rocks").EnumerateArray())
@@ -490,25 +538,64 @@ public static class PlaceThings
         }
     }
 
-    /// <summary>A low sphere (an icosahedron cut once), turned by `turn`, only its upper part (what is above its middle less a third).</summary>
-    static void Sphere(Builder b, Vector3 at, float r, Color col, int turn)
+    /// <summary>A unit twenty-sided ball cut `cuts` times, as loose triangles wound outside-front (Godot's
+    /// clockwise: Builder.Tri's (c - a) x (b - a) points out).</summary>
+    static Vector3[] Icosphere(int cuts)
     {
-        const int seg = 8, rings = 5;
-        var id = Transform3D.Identity;
-        float t0 = turn * 0.37f;
-        Vector3 P(int i, int j)
+        float t = (1 + MathF.Sqrt(5)) / 2;
+        var v = new[] { new Vector3(-1, t, 0), new Vector3(1, t, 0), new Vector3(-1, -t, 0), new Vector3(1, -t, 0), new Vector3(0, -1, t), new Vector3(0, 1, t),
+            new Vector3(0, -1, -t), new Vector3(0, 1, -t), new Vector3(t, 0, -1), new Vector3(t, 0, 1), new Vector3(-t, 0, -1), new Vector3(-t, 0, 1) };
+        int[] f = { 0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1 };
+        var tris = new List<Vector3>();
+        for (int i = 0; i < f.Length; i++) tris.Add(v[f[i]].Normalized());
+        for (int c = 0; c < cuts; c++)
         {
-            float th = Mathf.Pi * j / rings, ph = Mathf.Tau * i / seg + t0;
-            // A little lumpy, so a field of them is not a field of balls.
-            float k = 1 + 0.08f * MathF.Sin(i * 2.3f + j * 1.7f + turn);
-            return at + new Vector3(MathF.Sin(th) * MathF.Cos(ph), MathF.Cos(th), MathF.Sin(th) * MathF.Sin(ph)) * r * k;
-        }
-        for (int j = 0; j < rings - 1; j++)
-            for (int i = 0; i < seg; i++)
+            var next = new List<Vector3>();
+            for (int i = 0; i < tris.Count; i += 3)
             {
-                if (j == 0) { b.Tri(id, P(i, 0), P(i + 1, 1), P(i, 1), col); continue; }
-                b.Quad(id, P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), col);
+                Vector3 A = tris[i], B = tris[i + 1], C = tris[i + 2];
+                Vector3 ab = ((A + B) / 2).Normalized(), bc = ((B + C) / 2).Normalized(), ca = ((C + A) / 2).Normalized();
+                next.AddRange(new[] { A, ab, ca, ab, B, bc, ca, bc, C, ab, bc, ca });
             }
+            tris = next;
+        }
+        return Outward(tris);
+    }
+
+    /// <summary>The box -1..1 cut nx by ny by nz, as loose triangles wound outside-front.</summary>
+    static Vector3[] UnitBox(int nx, int ny, int nz)
+    {
+        var tris = new List<Vector3>();
+        void Face(Vector3 o, Vector3 du, Vector3 dv, int nu, int nv)
+        {
+            for (int j = 0; j < nv; j++)
+                for (int i = 0; i < nu; i++)
+                {
+                    Vector3 P(int a, int b) => o + du * (2f * a / nu) + dv * (2f * b / nv);
+                    tris.AddRange(new[] { P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j), P(i + 1, j + 1), P(i, j + 1) });
+                }
+        }
+        Face(new Vector3(-1, 1, -1), Vector3.Right, Vector3.Back, nx, nz);   // top
+        Face(new Vector3(-1, -1, -1), Vector3.Right, Vector3.Back, nx, nz);  // bottom
+        Face(new Vector3(-1, -1, -1), Vector3.Right, Vector3.Up, nx, ny);    // -z
+        Face(new Vector3(-1, -1, 1), Vector3.Right, Vector3.Up, nx, ny);     // +z
+        Face(new Vector3(-1, -1, -1), Vector3.Back, Vector3.Up, nz, ny);     // -x
+        Face(new Vector3(1, -1, -1), Vector3.Back, Vector3.Up, nz, ny);      // +x
+        return Outward(tris);
+    }
+
+    /// <summary>Each triangle turned, if need be, so Builder.Tri's normal ((c - a) x (b - a)) points away from the
+    /// shape's middle (both shapes are convex about the origin).</summary>
+    static Vector3[] Outward(List<Vector3> tris)
+    {
+        var o = tris.ToArray();
+        for (int i = 0; i < o.Length; i += 3)
+        {
+            var n = (o[i + 2] - o[i]).Cross(o[i + 1] - o[i]);
+            if (n.Dot(o[i] + o[i + 1] + o[i + 2]) < 0) (o[i + 1], o[i + 2]) = (o[i + 2], o[i + 1]);
+        }
+        return o;
     }
 
     // ---- fallen trees ----

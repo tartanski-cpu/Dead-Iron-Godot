@@ -96,6 +96,14 @@ public sealed class Boulders
         shGz = SGZ[s] - (rho < 1 ? 2 * SD[s] * lz / (B * B) : 0);
     }
 
+    /// <summary>A slab's shape at (lx, lz) of its own frame, for the drawing (the web game's `slabShape`): how far out of its core
+    /// and which way, and its top there.</summary>
+    public (double Out, double Dx, double Dz, double Top) SlabShape(int s, double lx, double lz)
+    {
+        Shape(s, lx, lz);
+        return (shOut, shDx, shDz, shTop);
+    }
+
     int slabWin = -1;
     double slabH;
     /// <summary>The top of the slabs at (x, z) (-infinity where there is none).</summary>

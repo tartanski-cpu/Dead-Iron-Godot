@@ -112,7 +112,7 @@ public partial class Water : Node3D
             // beyond, the ground cut back to the bank at `bank` m a metre where it stands higher.
             float level = c.HeightAt(mid.X, mid.Y) - 0.08f;
             const float lip = 0.2f, fall = 0.45f;
-            float reach = r + 16;
+            float reach = r + 16, blend = 14;
             // The pond's shape over the ground `h` at distance `d` from its middle.
             float Shape(float d, float h)
             {
@@ -121,7 +121,13 @@ public partial class Water : Node3D
                     float u = d / r;
                     return level - deep * (1 - u * u) * (1 - u * u * 0.3f) - 0.04f * u * u;
                 }
-                return Math.Max(Math.Min(h, level + (d - r) * bank), level + lip - Math.Max(0, d - r - 1) * fall);
+                float pond = Math.Max(Math.Min(h, level + (d - r) * bank), level + lip - Math.Max(0, d - r - 1) * fall);
+                // Over its last `blend` m the cut and bank ease back into the ground as it was, so the edge
+                // of what was reshaped is no step: on a hillside steeper than `bank` the cut never meets
+                // the ground, and the step left at `reach` (metres high) opened cracks in the drawn ground.
+                float t = Math.Clamp((d - (reach - blend)) / blend, 0, 1);
+                t = t * t * (3 - 2 * t);
+                return pond + (h - pond) * t;
             }
             float half = c.NearSize / 2;
             if (c.Place != null)
