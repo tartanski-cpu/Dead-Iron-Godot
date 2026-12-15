@@ -40,7 +40,7 @@ public partial class MenuUi : Godot.Control
     MapInfo _sel;
     TextureRect _selPic;
     Label _selName, _selBlurb, _selSize, _selGround, _selDetail;
-    Button _start;
+    Button _start, _carry;
     // Together
     Label[] _joinBoxes;
     string _joinCode = "";
@@ -121,7 +121,7 @@ public partial class MenuUi : Godot.Control
         list.AddThemeConstantOverride("separation", 2);
         Place(list, x, y + 2 * lh + 66, 620, 520);
         p.AddChild(list);
-        (_continue, _continueSub) = Item(list, "Continue", "", () => { var m = LastMap(); if (m != null) Go(m); });
+        (_continue, _continueSub) = Item(list, "Continue", "", () => { var m = LastMap(); if (m != null) Go(m, resume: true); });
         Item(list, "New game", null, () => Show("maps"));
         Item(list, "Play together", "Host, or join a friend with a code", () => Show("together"));
         Item(list, "Settings", null, () => Show("settings"));
@@ -193,10 +193,14 @@ public partial class MenuUi : Godot.Control
         string want = Settings.Load("res://data/stage1.json").S("truck", "ranger");
         int at = Math.Max(0, trucks.FindIndex(k => k.kind == want));
         opts.AddChild(Choice("Start with a truck", trucks.Select(k => k.name).ToArray(), at, i => MenuPrefs.Set("truck", trucks[i].kind), small: true));
+        // A map with a saved game (scripts/GameSave.cs) offers it, or a new game in the barn in its place.
+        _carry = BigButton("Carry on");
+        _carry.Pressed += () => { if (_sel != null && _sel.Ported) Go(_sel, resume: true); };
+        panel.AddChild(Place(_carry, 24, 566, 190, 56));
         _start = BigButton("Start");
-        _start.Pressed += () => { if (_sel != null && _sel.Ported) Go(_sel); };
+        _start.Pressed += () => { if (_sel != null && _sel.Ported) Go(_sel, resume: false); };
         panel.AddChild(Place(_start, 24, 566, 392, 56));
-        var note = Label("Each map keeps its own game once saves are ported.", Medium, 13, Muted);
+        var note = Label("Each map keeps its own game. A new game starts in the barn.", Medium, 13, Muted);
         note.HorizontalAlignment = HorizontalAlignment.Center;
         panel.AddChild(Place(note, 24, 640, 392, 20));
         return p;
@@ -228,7 +232,7 @@ public partial class MenuUi : Godot.Control
         }
         // Pointing at a card (or moving onto it with the keys) only lights its edge faintly; the map
         // stays the one you chose until you click (or press) another.
-        b.Pressed += () => { Select(m); _start.GrabFocus(); };
+        b.Pressed += () => { Select(m); (_carry.Visible ? _carry : _start).GrabFocus(); };
         _cards.Add(b);
         return b;
     }
@@ -268,7 +272,11 @@ public partial class MenuUi : Godot.Control
         _selName.Text = m.Name;
         _selBlurb.Text = m.Blurb;
         _selSize.Text = m.Size; _selGround.Text = m.Ground; _selDetail.Text = m.Detail;
-        _start.Text = m.Ported ? (m.Id == MenuPrefs.LastMap ? "CONTINUE THIS MAP" : "START") : "NOT PORTED YET";
+        bool saved = m.Ported && GameSave.Has(m.Id);
+        _carry.Visible = saved;
+        _start.Position = new Vector2(saved ? 226 : 24, _start.Position.Y);
+        _start.Size = new Vector2(saved ? 190 : 392, _start.Size.Y);
+        _start.Text = m.Ported ? (saved ? "NEW GAME" : "START") : "NOT PORTED YET";
         _start.Disabled = !m.Ported;
     }
 
@@ -671,8 +679,9 @@ public partial class MenuUi : Godot.Control
         Show(_back.Pop(), remember: false);
     }
 
-    void Go(MapInfo m)
+    void Go(MapInfo m, bool resume)
     {
+        GameStart.Resume = resume;
         _loading.Text = $"LOADING {m.Name.ToUpperInvariant()}…";
         foreach (var p in _pages.Values) p.Visible = false;
         _loading.Visible = true;

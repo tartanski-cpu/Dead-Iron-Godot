@@ -118,7 +118,7 @@ public partial class MenuReturn : Node
         list.AddChild(new Godot.Control { CustomMinimumSize = new Vector2(0, 10), MouseFilter = Godot.Control.MouseFilterEnum.Ignore });
         _resume = Item(list, "Resume", Close);
         Item(list, "Start menu", ToMenu);
-        Item(list, "Quit game", () => GetTree().Quit());
+        Item(list, "Quit game", () => { GameSave.SaveNow?.Invoke(); GetTree().Quit(); });
         return page;
     }
 
@@ -137,6 +137,7 @@ public partial class MenuReturn : Node
 
     void ToMenu()
     {
+        GameSave.SaveNow?.Invoke();
         Open = false;
         Input.MouseMode = Input.MouseModeEnum.Visible;
         GetTree().ChangeSceneToFile(StartMenu.ScenePath);

@@ -300,6 +300,14 @@ public partial class Drive : Node3D
     /// <summary>--mechanic: his card asked for 1.5 s in (pictures, checks).</summary>
     public bool AskMechanic;
 
+    /// <summary>Her state from a saved game (scripts/GameSave.cs), taken in Setup; null for a new one.</summary>
+    public TruckState Resumed;
+    /// <summary>The truck you drive, as the save keeps her.</summary>
+    public TruckState Truck => _t;
+    public bool Seated => _seated;
+    /// <summary>Into her seat (a saved game left in her).</summary>
+    public void BoardNow() => Board();
+
     public void Setup(Chunk c, Player p, Hud hud, PackedScene model, IReadOnlyList<Transform3D> parked, Settings s, Terrain terrain, System.Text.Json.JsonElement deform)
     {
         _s = s;
@@ -326,6 +334,12 @@ public partial class Drive : Node3D
         AddChild(_patch);
         _patch.Setup(dig, ground, terrain, c, deform.GetProperty("patch"), terrain.Detail);
         _t = _sim.Add(ID, c.Start.X, c.Start.Z, c.StartYaw, StartCondition ?? StartFault(_s.S("startFault", "none")), Kind);
+        // A saved game (scripts/GameSave.cs): her own state as she was left, in place of the new one.
+        if (Resumed != null && Resumed.spec == _t.spec && Resumed.wheels.Count == _t.wheels.Count)
+        {
+            Resumed.id = ID;
+            _sim.trucks[ID] = _t = GameSave.Settled(Resumed);
+        }
         _T = Data.SpecOf(_t);
         _kit = Kit.Of(_T);
         // The trucks standing along the trail are solid to her: three posts along each.

@@ -5,6 +5,8 @@
   "place": "res://data/rubicon",
   "startAt": "barn",
   "startAtHeadset": "barn",
+  "saveEvery": 60,
+  "_saveEvery": "Seconds between saves of the map's game (scripts/GameSave.cs; also saved on going to the menu, quitting, and the headset putting the game away).",
   "_startAtHeadset": "Where a game starts in the headset (barn as on desktop, or trail; the 13 Dec grey was foveation, not the barn).",
   "_startAt": "Where a game starts: 'barn' (her in the barn's third bay, nose out, you by the bench, as the web game's; a map with no barn starts on the trail) or 'trail' (the place's start on the trail). --start= wins; the test drives (--autodrive, --along, --chase, --bench) start on the trail.",
   "barnRange": 900,

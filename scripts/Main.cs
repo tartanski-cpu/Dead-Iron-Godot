@@ -59,6 +59,10 @@ public partial class Main : Node3D
     public static string PlaceId;
     /// <summary>Which kind of truck to drive (data/&lt;kind&gt;.glb), if not data/stage1.json's `truck` (the start menu may set it, or --truck=).</summary>
     public static string TruckKind;
+    /// <summary>The map whose saved game this one keeps (scripts/GameSave.cs), or null (the checks and test drives keep none).</summary>
+    string _saveMap;
+    bool _resume, _keepSave;
+    double _sinceSave;
     GroundClutter _clutter;
     GrassField _grass;
 
@@ -114,6 +118,9 @@ public partial class Main : Node3D
             if (a.StartsWith("--truck=")) TruckKind = a.Substring(8);
             if (a.StartsWith("--start=")) _startAt = a.Substring(8);
             if (a == "--barnlights") _barnLights = true;
+            // (--save keeps the map's saved game in a game started with --place=; --resume takes it back first.)
+            if (a == "--save") _keepSave = true;
+            if (a == "--resume") { _keepSave = true; _resume = true; }
             if (a == "--barncheck") _barnCheck = true;
             if (a == "--gantrydemo") _gantryDemo = true;
             if (a.StartsWith("--plankdemo=")) _plankDemo = a.Substring(12);
@@ -182,6 +189,13 @@ public partial class Main : Node3D
         await Breathe("barn");
         // A game starts in the barn, as the web game's: her in its third bay, nose out, and you by the bench
         // (data/stage1.json "startAt": "barn" or "trail"; the drives and clips for the tests keep the trail's start).
+        // The map's saved game (scripts/GameSave.cs): kept in a game started from the menu, taken back by its Continue.
+        bool checking = _handcheck || _deskcheck || _footcheck || _hookcheck || _kitcheck || _strapcheck || _anchorcheck || _shovelcheck || _bagcheck
+            || _cranecheck || _toolcheck || _partcheck || _inputcheck || _seatcheck || _barnCheck || _waterCheck || _mechanic || _gantryDemo || _plankDemo != null;
+        if (whole && !checking && _along < 0 && !_autodrive && !_chase && !_benchThenQuit && (_keepSave || (PlaceId == null && GameStart.MapId != null)))
+            _saveMap = map;
+        var saved = _saveMap != null && (_resume || (PlaceId == null && GameStart.Resume)) ? GameSave.Load(map) : null;
+        if (saved != null) GD.Print($"save: {map} taken back ({(saved.seated ? "in her seat" : "on foot")}, {MenuPrefs.Ago(saved.savedAt)})");
         bool inBarn = barn != null && (_startAt ?? (xr ? _s.S("startAtHeadset", _s.S("startAt", "barn")) : _s.S("startAt", "barn"))) == "barn" && _along < 0 && !_autodrive && !_chase && !_benchThenQuit;
         Vector3 footStart = default;
         float footYaw = 0;
@@ -223,6 +237,8 @@ public partial class Main : Node3D
         // Which truck (port goal 7: her kind names her data, shape and controls), falling back to the Ranger
         // for a kind not exported yet.
         Drive.Kind = TruckKind ?? _s.S("truck", "ranger");
+        // (A saved game is her own kind, whatever the menu shows now.)
+        if (saved != null && Drive.Exported(saved.kind)) Drive.Kind = saved.kind; else saved = null;
         if (!Drive.Exported(Drive.Kind)) { GD.PushWarning($"truck {Drive.Kind} is not exported (data/{Drive.Kind}.glb): the Ranger instead"); Drive.Kind = "ranger"; }
         var model = GD.Load<PackedScene>(Drive.ModelPath(Drive.Kind));
         var parked = PlaceTrucks(model);
@@ -232,7 +248,8 @@ public partial class Main : Node3D
         AddChild(_player);
         // Stand a few metres behind the first truck, looking at her.
         var fwd = new Vector3(-MathF.Sin(_c.StartYaw), 0, -MathF.Cos(_c.StartYaw));
-        if (inBarn) _player.Setup(_c, xr, footStart, footYaw);
+        if (saved != null) _player.Setup(_c, xr, new Vector3(saved.at[0], saved.at[1], saved.at[2]), saved.yaw);
+        else if (inBarn) _player.Setup(_c, xr, footStart, footYaw);
         else _player.Setup(_c, xr, _c.Start - fwd * 9 + new Vector3(fwd.Z, 0, -fwd.X) * 2.5f, _c.StartYaw);
         Diag.Step("player made", clock);
         barn?.Bind(_player);
@@ -270,7 +287,10 @@ public partial class Main : Node3D
         AddChild(_drive);
         // In the barn, the cans, booster and batteries stand on its bench, as in the web game (the scripted checks keep the mat).
         if (inBarn && !_toolcheck && !_partcheck && !_footcheck) _drive.BenchHomes = barn.BenchHomes();
+        _drive.Resumed = saved?.truck;
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
+        if (saved != null && saved.seated) _drive.BoardNow();
+        if (_saveMap != null) GameSave.SaveNow = SaveGame;
         Diag.Step("truck set up", clock);
         barn?.AddWalls(_drive.Ground);
         barn?.CutGround(_terrain, _drive.Patch);
@@ -614,8 +634,29 @@ public partial class Main : Node3D
         return placed;
     }
 
+    /// <summary>The game as it stands into the map's save (scripts/GameSave.cs).</summary>
+    void SaveGame()
+    {
+        if (_saveMap == null || _drive?.Truck == null || _player == null) return;
+        var (at, yaw) = _player.Where();
+        GameSave.Write(new GameSave.Data { map = _saveMap, kind = Drive.Kind, time = _drive.Time, seated = _drive.Seated, at = new[] { at.X, at.Y, at.Z }, yaw = yaw, truck = _drive.Truck });
+        _sinceSave = 0;
+    }
+
+    public override void _Notification(int what)
+    {
+        // (The headset puts a game away without warning: its menu button, taking it off, another app.)
+        if (what == NotificationWMCloseRequest || what == NotificationApplicationPaused || what == NotificationApplicationFocusOut) SaveGame();
+    }
+
+    public override void _ExitTree()
+    {
+        if (GameSave.SaveNow == (System.Action)SaveGame) GameSave.SaveNow = null;
+    }
+
     public override void _Process(double delta)
     {
+        if (_saveMap != null && _drive != null && (_sinceSave += delta) >= _s.F("saveEvery", 60)) SaveGame();
         if (_drive == null) return;   // (still building the place behind the loading card)
         _frame++;
         UpdateVeil(delta);
@@ -628,6 +669,7 @@ public partial class Main : Node3D
             img.SavePng(_shot);
             if (_grass != null) GD.Print($"grass: {_grass.Count} clumps drawn, eye at {_player.Eye.GlobalPosition}");
             GD.Print($"saved {_shot}");
+            SaveGame();
             GetTree().Quit();
         }
         if (_framesDir != null && _drive.Time >= _framesFrom)

@@ -93,6 +93,8 @@ public static class GameStart
     public static string MapId, Place;
     /// <summary>The round-trip check (--menugo): the game goes back to the menu by itself after a few seconds, and the menu then quits.</summary>
     public static bool RoundTrip;
+    /// <summary>Take the map's saved game back (the menu's Continue, a map's Carry on); false: a new game, in the barn.</summary>
+    public static bool Resume;
 }
 
 /// <summary>One country of data/maps.json.</summary>
