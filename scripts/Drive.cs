@@ -297,6 +297,9 @@ public partial class Drive : Node3D
     ShovelHands _shovel;
     BagHands _bag;
     MechanicCard _mechanic;
+    /// <summary>Your paper map and hand compass (scripts/MapHands.cs).</summary>
+    MapHands _maps;
+    public MapHands Maps => _maps;
     /// <summary>--mechanic: his card asked for 1.5 s in (pictures, checks).</summary>
     public bool AskMechanic;
 
@@ -473,6 +476,8 @@ public partial class Drive : Node3D
         _tools.Parts = _partHands;
         // The old mechanic's opinion, asked for (step 4: sim/Hints.cs).
         _mechanic = new MechanicCard(this);
+        // Your paper map and hand compass: M and K, or a grip over the shoulder and at the belt.
+        _maps = new MapHands(this, _c.Place);
         if (!_p.Xr)
         {
             // A small ring in the middle of the screen, in the seat: what it is on lights up.
@@ -668,6 +673,8 @@ public partial class Drive : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         if (_p.Xr || e is not InputEventKey k || !k.Pressed || k.Echo) return;
+        if (Keys.Hit(e, "map")) { if (!_maps.ToggleMap()) Note("This map has no printed sheet yet"); return; }
+        if (!_seated && Keys.Hit(e, "compass")) { _maps.ToggleCompass(); return; }
         if (Keys.Hit(e, "board")) { if (_seated) { _hands.ReleaseAll(); Leave(); } else if (NearDoor()) Board(); return; }
         if (!_seated) { if (Keys.Hit(e, "view")) FootView(); return; }
         foreach (var a in SEAT_KEYS) if (Keys.Hit(e, a)) SeatDo(a);
@@ -766,6 +773,11 @@ public partial class Drive : Node3D
                     TriggerDown = aim.GetFloat("trigger") > 0.6f,
                     Thumb = aim.IsButtonPressed("ax_button"),
                 };
+            }
+            // A grip over the shoulder takes your map, at the belt your compass: that hand is theirs while held.
+            {
+                var mh = _maps.UpdateXR(_p.Eye, new[] { _p.GripAt(0), _p.GripAt(1) }, new[] { frames[0].Tracked && frames[0].GripDown, frames[1].Tracked && frames[1].GripDown });
+                for (int h = 0; h < 2; h++) if (mh[h]) frames[h] = new CabHands.Frame { Tracked = false };
             }
             // On foot: her engine bay's hands (the stick walks, as before).
             if (!_seated)
@@ -1200,6 +1212,7 @@ public partial class Drive : Node3D
         _tools.Draw(_t, _p.Eye, _p.Xr, HandBases(), new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
         if (AskMechanic && _sim.time > 1.5) { AskMechanic = false; _mechanic.Toggle(_p.Eye); }
         _mechanic.Update(_t, _sim.items, _p.Xr);
+        _maps.Draw(_p.Eye, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero }, HandBases(), delta);
         _strap.Draw(_p.Eye.GlobalTransform, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
         _anchor.Draw(_p.Eye.GlobalTransform, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
         _bag.Draw(_p.Eye.GlobalTransform, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });

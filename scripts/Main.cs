@@ -28,6 +28,7 @@ public partial class Main : Node3D
     Bench _bench;
     Drive _drive;
     string _shot;
+    bool _showMap, _showCompass;
     /// <summary>--bayview=x,y,z,yawDeg,pitchDeg: the desktop's eye on foot in her own frame (for pictures of her engine bay); --open=bonnetLeft,fuelCap,...: what is opened on her at the start.</summary>
     float[] _bayView;
     string[] _open;
@@ -94,6 +95,9 @@ public partial class Main : Node3D
             if (a == "--toolcheck") _toolcheck = true;
             if (a == "--partcheck") _partcheck = true;
             if (a == "--mechanic") _mechanic = true;
+            // (--showmap, --showcompass: your paper map and hand compass out from the start, for pictures.)
+            if (a == "--showmap") _showMap = true;
+            if (a == "--showcompass") _showCompass = true;
             if (a == "--inputcheck") _inputcheck = true;
             if (a == "--seatcheck") _seatcheck = true;
             if (a == "--showhelp") _showHelp = true;
@@ -321,6 +325,8 @@ public partial class Main : Node3D
         _drive.ToolCheck = _toolcheck;
         _drive.PartCheck = _partcheck;
         _drive.AskMechanic = _mechanic;
+        if (_showMap) _drive.Maps.ToggleMap();
+        if (_showCompass) _drive.Maps.ToggleCompass();
         _drive.InputCheck = _inputcheck;
         _drive.SeatCheck = _seatcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
