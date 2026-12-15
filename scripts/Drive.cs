@@ -301,6 +301,8 @@ public partial class Drive : Node3D
     MapHands _maps;
     /// <summary>Her dash compass's drum (null if her model has none).</summary>
     CabCompass _compass;
+    /// <summary>Her dash GPS (null off a whole place).</summary>
+    GpsUnit _gps;
     public MapHands Maps => _maps;
     /// <summary>--mechanic: his card asked for 1.5 s in (pictures, checks).</summary>
     public bool AskMechanic;
@@ -383,6 +385,7 @@ public partial class Drive : Node3D
         TruckParts.PlaceStill(src, extras, false);
         // (Her dash compass's drum is left out of her merged body and drawn turning: scripts/CabCompass.cs.)
         var drum = CabCompass.Find(src);
+        var gpsScreen = GpsUnit.ExportedScreen(src);
         var body = TruckMerge.Merge(src, n => WheelIndex(n) < 0 && TruckParts.InBody(n, extras));
         body.Name = "Body";
         _body.AddChild(body);
@@ -423,6 +426,17 @@ public partial class Drive : Node3D
         _parts = new TruckParts(model, _body, ControlsPath, _T);
         _parts.TakeIntoCab(_controls);
         _dials = new Dials(model, _parts, _T);
+        // Her dash GPS (scripts/GpsUnit.cs), on a whole place with its chart: in her cab at her works' place.
+        if (_c.Place != null && Godot.FileAccess.FileExists($"res://data/places/{_c.Place.Id}/gps.json") && _T.trailer == null)
+        {
+            var w = System.Text.Json.JsonDocument.Parse(Godot.FileAccess.GetFileAsString($"res://data/sim/vehicles/{_t.spec}.json")).RootElement.GetProperty("works").GetProperty("cab");
+            var mp = w.GetProperty("map");
+            float lettering = w.TryGetProperty("lettering", out var lt) ? (float)lt.GetDouble() : 1;
+            var dtb = TruckParts.Read(ControlsPath).DesignToBody;
+            var parent = _parts.Cab ?? _body;
+            _gps = new GpsUnit(_c.Place, parent, _parts.InCabFrame(Transform3D.Identity), new Vector3((float)mp[0].GetDouble(), (float)mp[1].GetDouble(), (float)mp[2].GetDouble()), lettering, dtb, gpsScreen, FromControl);
+            _controls.AddRange(_gps.Buttons);
+        }
         if (drum is { } d)
         {
             // (A tipping cab's pieces come out in her cab's own frame, as the drum's middle is then.)
@@ -501,6 +515,8 @@ public partial class Drive : Node3D
     /// <summary>A control's value, as an intent (the wheel's also becomes where the keys and stick start from).</summary>
     void FromControl(string channel, double value)
     {
+        // (The GPS's zoom buttons work your own unit, not her: scripts/GpsUnit.cs.)
+        if (channel is "gpsIn" or "gpsOut") { if (value > 0) _gps?.Zoom(channel == "gpsIn" ? 1 : -1); return; }
         if (channel == "steer") { _steer = value; _steerBy = SteerBy.Hand; _steerTouched = false; }
         Say(channel, value);
     }
@@ -1259,6 +1275,11 @@ public partial class Drive : Node3D
             _parts.Update(_t, dt, _sim.Fairlead(_t), _t.winch.hook == "home" ? _sim.HookHome(_t) : _t.winch.hookPos);
             _dials.Update(_t, dt);
             _compass?.Update(dt);
+            if (_gps != null)
+            {
+                var fw = -_body.GlobalBasis.Z;
+                _gps.Update(dt, _body.GlobalPosition, MathF.Atan2(-fw.X, -fw.Z), _p.Eye.GlobalPosition);
+            }
             _cabLamp.Update(_t);
         }
         for (int i = 0; i < _holders.Count; i++)

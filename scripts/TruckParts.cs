@@ -33,7 +33,7 @@ public sealed class TruckParts
     };
 
     /// <summary>Whether a control in the export is worked in Godot (the main list's always; an extra one only if the model takes its channel).</summary>
-    public static bool Live(string mesh, string channel) => !(mesh.StartsWith("xct") || mesh.StartsWith("xou")) || SimChannels.Contains(channel);
+    public static bool Live(string mesh, string channel) => !(mesh.StartsWith("xct") || mesh.StartsWith("xou")) || SimChannels.Contains(channel) || channel is "gpsIn" or "gpsOut";   // (the dash GPS's zoom: scripts/GpsUnit.cs)
 
     /// <summary>Names of the meshes moved by this class or by Dials.cs (prefix before _&lt;k&gt;).</summary>
     static readonly string[] Own = { "ndl", "inc", "cab", "crn", "jib", "jbi", "jbc", "jbr", "lgb", "lgr", "hok" };
@@ -237,6 +237,8 @@ public sealed class TruckParts
     public Node3D ParentOf(string mesh) => Cab != null && _x.InCab.Contains(mesh) ? Cab : _body;
 
     /// <summary>A place in her body's frame, in the frame of the node `ParentOf(mesh)` gives.</summary>
+    /// <summary>A place of her body's frame in her tipping cab's frame (or her body's, with no such cab).</summary>
+    public Transform3D InCabFrame(Transform3D bodyFrame) => Cab != null ? _hinge.AffineInverse() * bodyFrame : bodyFrame;
     public Transform3D Into(string mesh, Transform3D bodyFrame) => ParentOf(mesh) == Cab && Cab != null ? _hinge.AffineInverse() * bodyFrame : bodyFrame;
 
     public Extras Data => _x;

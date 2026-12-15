@@ -80,3 +80,10 @@ Not ported: blades lying down in the wheel ruts, none on a trail's wheel lines o
   drum, frozen. The drum (the small piece wearing the 2048 x 256 drum picture) is left out of her merged body
   (`TruckMerge`) and drawn again on its own, swinging to north. One draw call more in her cab. A tipping cab's
   drum rides in her cab.
+- **Dash GPS** (`scripts/GpsUnit.cs`): the web's 1990s unit on every cab's dash (works `cab.map`, turned and
+  scaled as the web's). Its chart is the web's own (`data/places/<id>/gps.u8.gzdata`, a shade number a pixel, from
+  `tools/export/maps.cjs`); the 240 x 180 screen is drawn on the CPU 5 times a second while you are within 12 m
+  (map turned under her arrow, zoom by speed, dotted trail, speed / heading / height, north ring, scale, 5 x 7 pixel
+  lettering). Zoom buttons on its chin. The Ranger's export already has the case and buttons (her screen is drawn
+  over the exported one); other kinds get case + buttons drawn here. Draw calls: 1 (Ranger) or 4. Not yet: routes
+  and rumours on it.
