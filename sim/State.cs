@@ -39,7 +39,12 @@ public sealed class WinchState
     public double[] hookPos;
     public string holder, anchor;
     public bool slipping;
+    /// <summary>The cable run through a snatch block on a strapped tree (the web's `WinchState.via`), or null.</summary>
+    public ViaState via;
 }
+
+/// <summary>A snatch block the cable runs through: the strap it hangs on, where it is (world), the most its two lines put on it this tick (N).</summary>
+public sealed class ViaState { public string strap; public double[] at; public double load; }
 
 /// <summary>Her spade anchor's state (sim/Spade.cs; the web game's SpadeState).</summary>
 public sealed class SpadeState

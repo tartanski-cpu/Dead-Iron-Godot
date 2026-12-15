@@ -8,14 +8,16 @@ namespace DeadIron.Sim;
 /// pulls: once the hook is on an anchor and the cable out is shorter than the way to it, it pulls
 /// her nose toward the anchor. At the winch's limit its safety clutch slips and the cable creeps
 /// back out. Winding is done by the engine, faster with more revs, and it loads the engine.
-/// Not ported yet: a hook on another truck (towing), the snatch block, a crane's hung load.
+/// The cable can run THROUGH A SNATCH BLOCK on a strapped tree (`WinchState.via`): fairlead - block - hook,
+/// at one tension all along; hook back on her own tow hook and two lines pull her (twice the pull, half the speed).
+/// Not ported yet: a hook on another truck (towing), a crane's hung load.
 /// </summary>
 public static class Winch
 {
     const double RPM = 30 / Math.PI;
     /// <summary>A wrecker's hook lying on the ground hangs from her jib again once drawn within this (m, across) of under the head.</summary>
     const double CRANE_LIFT = 0.6;
-    static readonly V3 a = new(), u = new(), u2 = new();
+    static readonly V3 a = new(), u = new(), u2 = new(), b = new();
 
     public static WinchState New(VehicleSpec T) => new() { cable = T.winch.minCable, hook = "home" };
 
@@ -38,7 +40,8 @@ public static class Winch
     }
 
     /// <summary>One step. `fairlead`: where the cable leaves her (world) and how fast that point moves. `out`: the cable's force on her there (N).</summary>
-    public static void Step(TruckState t, double dt, Ground ground, V3 fairlead, V3 fairleadVel, V3 @out, V3 outHook = null)
+    /// `towAt`, `towVel`: when the hook is on a tow point (her own, through a block), where it is now and how fast it moves.
+    public static void Step(TruckState t, double dt, Ground ground, V3 fairlead, V3 fairleadVel, V3 @out, V3 outHook = null, double[] towAt = null, double[] towVel = null)
     {
         var T = Data.SpecOf(t);
         var W = T.winch;
@@ -50,6 +53,7 @@ public static class Winch
         double speed = Speed(t);
         if (w.hook == "home" || w.hookPos == null)
         {
+            w.via = null;
             if (t.jib == null) { w.cable = W.minCable; return; }
             // A wrecker's hook hangs from her jib's head: the hoist lets it down and winds it up.
             var C = T.crane;
@@ -69,13 +73,33 @@ public static class Winch
         {
             var anchor = ground.AnchorById(w.anchor);
             if (anchor != null) w.hookPos = ground.AnchorPoint(anchor);
+            else if (towAt != null) w.hookPos = new[] { towAt[0], towAt[1], towAt[2] };
             else { w.hook = "ground"; w.anchor = null; }
         }
+        // (A hook lying loose is not held in a snatch block: the cable has run out of it.)
+        if (w.hook == "ground") w.via = null;
         a.set(w.hookPos[0], w.hookPos[1], w.hookPos[2]);
-        u.subVectors(a, fairlead);
-        double d = u.length();
-        if (d > 1e-6) u.multiplyScalar(1 / d);
-        u2.copy(u).negate();
+        // The cable's run: straight to the hook, or by way of a snatch block (fairlead - block - hook).
+        // `u`: the way it leaves the fairlead. `u2`: the way it leaves the hook. `d`: its length.
+        double d;
+        if (w.via != null)
+        {
+            b.set(w.via.at[0], w.via.at[1], w.via.at[2]);
+            u.subVectors(b, fairlead);
+            double d1 = u.length();
+            if (d1 > 1e-6) u.multiplyScalar(1 / d1);
+            u2.subVectors(b, a);
+            double d2 = u2.length();
+            if (d2 > 1e-6) u2.multiplyScalar(1 / d2);
+            d = d1 + d2;
+        }
+        else
+        {
+            u.subVectors(a, fairlead);
+            d = u.length();
+            if (d > 1e-6) u.multiplyScalar(1 / d);
+            u2.copy(u).negate();
+        }
 
         if (w.hook == "held") { w.cable = M.clamp(d, W.minCable, W.maxCable); return; }
         double run = t.jib != null && w.hook == "ground" && CraneWorks(t) ? Math.Max(speed, T.crane.hookSpeed) : speed;
@@ -109,7 +133,7 @@ public static class Winch
         // Hooked on: the cable pulls once it is taut.
         double stretch = d - w.cable;
         if (stretch <= 0) return;
-        double opening = -fairleadVel.dot(u);
+        double opening = -(towVel != null ? towVel[0] * u2.x + towVel[1] * u2.y + towVel[2] * u2.z : 0) - fairleadVel.dot(u);
         double tension = Math.Max(0, W.stiffness * stretch + W.damping * opening);
         if (tension > W.pull)
         {
@@ -120,5 +144,7 @@ public static class Winch
         w.tension = tension;
         @out.copy(u).multiplyScalar(tension);
         outHook?.copy(u2).multiplyScalar(tension);
+        // The block carries both lines: their pulls added as vectors (twice the tension side by side, less as they open).
+        if (w.via != null) w.via.load = Math.Max(w.via.load, tension * b.copy(u).add(u2).length());
     }
 }

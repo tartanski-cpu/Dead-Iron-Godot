@@ -145,3 +145,87 @@ public partial class Drive
         while (_kitCheckStep < steps.Length && s >= steps[_kitCheckStep].at) steps[_kitCheckStep++].act();
     }
 }
+
+/// <summary>
+/// --strapcheck (the recovery kit, step 3): her tree strap and snatch block worked on foot by a made-up
+/// desktop hand, logged. Her strap off her and round the nearest tree within half her cable; her hook
+/// carried to it and the cable run through its block; the hook back on her own front tow hook (a double
+/// line). Then in, started, wound in: two lines pull her toward the tree.
+/// </summary>
+public partial class Drive
+{
+    public bool StrapCheck;
+    int _strapStep;
+    double _strapLog, _strapRun0 = -1;
+    Anchor _strapTree;
+
+    void RunStrapCheck()
+    {
+        // (Three seconds first for her to settle where she was put down.)
+        double s = _sim.time - 3;
+        if (s < 0) return;
+        Input.MouseMode = Input.MouseModeEnum.Captured;
+        var fd = _sim.Fairlead(_t);
+        var fair = new Vector3((float)fd[0], (float)fd[1], (float)fd[2]);
+        Vector3 TreeAt() { var p = _sim.ground.AnchorPoint(_strapTree); return new Vector3((float)p[0], (float)p[1], (float)p[2]); }
+        Vector3 HookNow() { var p = _t.winch.hook == "home" || _t.winch.hookPos == null ? _sim.HookHome(_t) : _t.winch.hookPos; return new Vector3((float)p[0], (float)p[1], (float)p[2]); }
+        Vector3 Design(double[] p) => DesignOf(ID).Value * new Vector3((float)p[0], (float)p[1], (float)p[2]);
+        KitPiece Strap() { foreach (var k in _sim.kit.Values) if (k.kind == "strap") return k; return null; }
+        void LookAt(Vector3 at, Vector3 from, float back)
+        {
+            var away = new Vector3(from.X - at.X, 0, from.Z - at.Z).Normalized();
+            var eye = at + away * back;
+            eye.Y = _c.HeightAt(eye.X, eye.Z) + 1.65f;
+            var d = (at - eye).Normalized();
+            _p.Look(new Vector3(eye.X, 1.65f, eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y));
+        }
+        void Click() { Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true }); Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false }); }
+        double Run() => _strapTree == null ? 0 : fair.DistanceTo(TreeAt());
+        (double at, Action act)[] steps =
+        {
+            (0.2, () =>
+            {
+                double best = Data.SpecOf(_t).winch.maxCable / 2 - 3;
+                foreach (var a in _sim.ground.Anchors.Values)
+                {
+                    double d = new Vector2((float)a.x - fair.X, (float)a.z - fair.Z).Length();
+                    if (d > 6 && d < best) { best = d; _strapTree = a; }
+                }
+                if (_strapTree == null) { GetTree().Quit(); }
+                GD.Print(_strapTree == null ? "[strapcheck] FAIL: no tree within half her cable" : $"[strapcheck] tree {_strapTree.id} {best:0.0} m from her fairlead; strap {Strap()?.id} {Strap()?.place}");
+            }),
+            (0.4, () => { var c = Design(Data.SpecOf(_t).kitStow["strap"]); LookAt(c, c + _body.GlobalBasis.X * 3, 1.6f); }),
+            (0.6, Click),
+            (0.55, () => GD.Print($"[strapcheck] aimed: '{_strap.Line.Trim()}' hook '{_hook.Line(false, false).Trim()}' bay {_bay.Hands.DeskHover?.Id} tools {_tools.Holding} parts {_partHands.Holding}/{_partHands.DeskAimed}")),
+            (0.9, () => GD.Print($"[strapcheck] {(Strap()?.place == "held" ? "PASS" : "FAIL")}: took the strap off her ({Strap()?.place})")),
+            (1.0, () => LookAt(TreeAt(), fair, 1.4f)),
+            (1.2, Click),
+            (1.5, () => GD.Print($"[strapcheck] {(Strap()?.place == "rigged" && Strap()?.anchor == _strapTree?.id ? "PASS" : "FAIL")}: strap round the tree ({Strap()?.place} {Strap()?.anchor})")),
+            (1.6, () => { var h = HookNow(); LookAt(h, h + (h - _body.GlobalPosition), 1.4f); }),
+            (1.8, Click),
+            (2.0, () => LookAt(TreeAt(), fair, 1.4f)),
+            (2.3, Click),
+            (2.6, () => GD.Print($"[strapcheck] {(_t.winch.via?.strap == Strap()?.id ? "PASS" : "FAIL")}: cable run through the snatch block (via {_t.winch.via?.strap})")),
+            (2.7, () => { var p = Design(Data.SpecOf(_t).towPoints["front"]); LookAt(p, p - _body.GlobalBasis.Z * 3, 1.3f); }),
+            (3.0, Click),
+            (3.3, () => GD.Print($"[strapcheck] {(_t.winch.hook == "anchored" && _t.winch.anchor == $"{ID}/front" && _t.winch.via != null ? "PASS" : "FAIL")}: hook back on her own front tow hook ({_t.winch.hook} {_t.winch.anchor}, cable {_t.winch.cable:0.0} m)")),
+            (3.4, () => { var m = fair.Lerp(TreeAt(), 0.5f); var side = (TreeAt() - fair).Cross(Vector3.Up).Normalized(); var eye = m - side * 12 + Vector3.Up * 4; var d = (m - eye).Normalized(); _p.Look(new Vector3(eye.X, eye.Y - _c.HeightAt(eye.X, eye.Z), eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y)); }),
+            (4.0, () => { Board(); Say("master", 1); Say("stop", 0); Say("starter", 1); }),
+            (12.0, () => { Say("starter", 0); Say("handbrake", 0); Say("gear", 0); }),
+            (12.5, () => { _strapRun0 = Run(); Say("winch", 1); }),
+            (32.0, () =>
+            {
+                Say("winch", 0);
+                GD.Print($"[strapcheck] {(_strapRun0 - Run() > 0.5 ? "PASS" : "FAIL")}: two lines drew her {_strapRun0 - Run():0.00} m toward the tree (tension {_t.winch.tension / 1000:0.0} kN, block load {(_t.winch.via?.load ?? 0) / 1000:0.0} kN, strap {Strap()?.health:0.00})");
+            }),
+            (32.5, () => GetTree().Quit()),
+        };
+        while (_strapStep < steps.Length && s >= steps[_strapStep].at) steps[_strapStep++].act();
+        if (_t.starter && _t.engine.running && s > 4.5) Say("starter", 0);
+        if (s >= _strapLog && s > 3.5)
+        {
+            _strapLog = Math.Floor(s + 1);
+            GD.Print($"[strapcheck] {s:0.0} s: hook {_t.winch.hook} {_t.winch.anchor} via {_t.winch.via?.strap ?? "-"} cable {_t.winch.cable:0.00} tension {_t.winch.tension / 1000:0.0} kN run {Run():0.00} m rpm {_t.engine.rpm:0} up {_body.GlobalBasis.Y.Y:0.00}");
+        }
+    }
+}

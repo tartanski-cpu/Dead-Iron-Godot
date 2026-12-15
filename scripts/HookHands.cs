@@ -42,8 +42,11 @@ public sealed class HookHands
     int _hand = -1;
     bool _byTrigger;
     readonly bool[] _gripWas = new bool[2], _trigWas = new bool[2];
+    bool _gripWas2, _trigWas2;
     /// <summary>What a click would do now (desktop), or what a let-go would hook onto (headset).</summary>
     string _aimed;
+    /// <summary>Desktop: the snatch block looked at (its strap's id), with the hook in hand.</summary>
+    string _block;
     bool _hookSeen, _groundSeen;
     double _takenAt = -1;
 
@@ -104,24 +107,66 @@ public sealed class HookHands
 
     Vector3 PointOf(Anchor a) => V(_sim.ground.AnchorPoint(a));
 
-    /// <summary>The anchor nearest a hand within `reach` of its point (headset), or null.</summary>
+    /// <summary>
+    /// What the hook can go on near `p`: trees and posts; and once its cable runs through a snatch block,
+    /// her own tow hooks (the double line), but never the tree the block is on. Each by its id and point.
+    /// </summary>
+    readonly List<(string id, Vector3 at)> _targets = new();
+    List<(string id, Vector3 at)> TargetsNear(Vector3 p, float r)
+    {
+        _targets.Clear();
+        string blockTree = _t.winch.via != null && _sim.kit.TryGetValue(_t.winch.via.strap, out var s) ? s.anchor : null;
+        foreach (var a in AnchorsNear(p, r)) if (a.id != blockTree) _targets.Add((a.id, PointOf(a)));
+        if (_t.winch.via != null && Data.SpecOf(_t).towPoints != null)
+            foreach (var name in Data.SpecOf(_t).towPoints.Keys)
+            {
+                var at = V(_sim.TowPoint(_t, $"{_t.id}/{name}"));
+                if (at.DistanceTo(p) < r) _targets.Add(($"{_t.id}/{name}", at));
+            }
+        return _targets;
+    }
+
+    /// <summary>The target nearest a hand within `reach` of its point (headset), or null.</summary>
     string AnchorNear(Vector3 at, float reach)
     {
         string best = null;
         float bd = reach;
-        foreach (var a in AnchorsNear(at, reach + 1))
+        foreach (var (id, p) in TargetsNear(at, reach + 1))
         {
-            float d = PointOf(a).DistanceTo(at);
-            if (d < bd) { bd = d; best = a.id; }
+            float d = p.DistanceTo(at);
+            if (d < bd) { bd = d; best = id; }
         }
         return best;
     }
 
-    void ShowRing(string anchorId)
+    /// <summary>A rigged strap's snatch block near `p` (within `reach`): its strap's id and where it is.</summary>
+    (string id, Vector3 at)? BlockNear(Vector3 p, float reach)
     {
-        var a = _sim.ground.AnchorById(anchorId);
-        _ring.Visible = a != null;
-        if (a != null) _ring.GlobalPosition = PointOf(a);
+        (string, Vector3)? best = null;
+        float bd = reach;
+        foreach (var k in _sim.kit.Values)
+        {
+            if (Planks.BlockAt(k, _sim.ground) is not double[] b) continue;
+            float d = V(b).DistanceTo(p);
+            if (d < bd) { bd = d; best = (k.id, V(b)); }
+        }
+        return best;
+    }
+
+    /// <summary>Where a target named by the hook's rules is (world), or null.</summary>
+    Vector3? TargetAt(string id)
+    {
+        var a = _sim.ground.AnchorById(id);
+        if (a != null) return PointOf(a);
+        var tp = _sim.TowPoint(_t, id);
+        return tp != null ? V(tp) : null;
+    }
+
+    void ShowRing(string id)
+    {
+        var at = id != null ? TargetAt(id) : null;
+        _ring.Visible = at != null;
+        if (at != null) _ring.GlobalPosition = at.Value;
     }
 
     // ---- desktop ----
@@ -140,16 +185,25 @@ public sealed class HookHands
             var flat = new Vector3(look.X, 0, look.Z).Normalized();
             var carry = eye + flat * 0.55f + Vector3.Down * 0.55f;
             _say("hookAt", 1, null, new double[] { carry.X, carry.Y, carry.Z });
+            _block = null;
             if (on)
             {
-                // The anchor in view looked at most squarely.
+                // The anchor in view looked at most squarely (with the cable through a block: her own tow hooks too).
                 float off = float.MaxValue;
-                foreach (var a in AnchorsNear(eye, REACH + 1))
+                foreach (var (id, p) in TargetsNear(eye, REACH + 1))
                 {
-                    var p = PointOf(a);
                     if (!InView(p, REACH)) continue;
                     float ang = look.AngleTo(p - eye);
-                    if (ang < off) { off = ang; _aimed = a.id; }
+                    if (ang < off) { off = ang; _aimed = id; }
+                }
+                // A strap's snatch block looked at as squarely as any anchor: a click passes the cable through it (or takes it out).
+                foreach (var k in _sim.kit.Values)
+                {
+                    if (Planks.BlockAt(k, _sim.ground) is not double[] b) continue;
+                    var p = V(b);
+                    if (!InView(p, REACH)) continue;
+                    float ang = look.AngleTo(p - eye);
+                    if (ang <= off + 1e-6f) { off = ang; _block = k.id; _aimed = null; }
                 }
                 if (_aimed == null)
                     for (float d = 0.4f; d <= 4; d += 0.08f)
@@ -159,6 +213,7 @@ public sealed class HookHands
                     }
             }
             ShowRing(_aimed);
+            if (_block != null && Planks.BlockAt(_sim.kit[_block], _sim.ground) is double[] bb) { _ring.Visible = true; _ring.GlobalPosition = V(bb); }
             return;
         }
         _ring.Visible = false;
@@ -170,9 +225,14 @@ public sealed class HookHands
     {
         if (_desk)
         {
-            if (_aimed != null)
+            if (_block != null && Planks.BlockAt(_sim.kit[_block], _sim.ground) is double[] b)
             {
-                var p = PointOf(_sim.ground.AnchorById(_aimed));
+                _say("hookAt", 1, null, b);
+                _say("reeve", 1, _block, null);
+                return true;
+            }
+            if (_aimed != null && TargetAt(_aimed) is Vector3 p)
+            {
                 _say("hookAt", 1, null, new double[] { p.X, p.Y, p.Z });
                 _say("hookAttach", 1, _aimed, null);
                 _desk = false;
@@ -228,6 +288,8 @@ public sealed class HookHands
             _say("hookTake", 1, null, new double[] { g.X, g.Y, g.Z });
             _hand = h;
             _byTrigger = !gp;
+            _gripWas2 = f[h].GripDown;
+            _trigWas2 = f[h].TriggerDown;
             _takenAt = _sim.time;
         }
         if (_hand < 0) { _ring.Visible = false; return mine; }
@@ -238,6 +300,11 @@ public sealed class HookHands
         if (!fr.Tracked) return mine;
         var at = fr.Grip;
         _say("hookAt", 1, null, new double[] { at.X, at.Y, at.Z });
+        // The other button with the hook at a strap's snatch block: the cable goes through it (again: out of it).
+        if ((_byTrigger ? f[_hand].GripDown && !_gripWas2 : f[_hand].TriggerDown && !_trigWas2) && BlockNear(at, (float)Data.Config.kit.strap.reeveReach * 0.8f) is var blk && blk != null)
+            _say("reeve", 1, blk.Value.id, null);
+        _gripWas2 = f[_hand].GripDown;
+        _trigWas2 = f[_hand].TriggerDown;
         _aimed = AnchorNear(at, (float)Data.SpecOf(_t).winch.hookReach);
         ShowRing(_aimed);
         bool held = _byTrigger ? fr.TriggerDown : fr.GripDown;
@@ -263,7 +330,8 @@ public sealed class HookHands
             return "";
         }
         if (_desk)
-            return _aimed != null ? $"\nthe winch hook: {click} to put it round this · {put}: put it down"
+            return _block != null ? $"\nthe winch hook: {click} to run the cable {(_t.winch.via?.strap == _block ? "out of" : "through")} the snatch block"
+                : _aimed != null ? $"\nthe winch hook: {click} to put it {(_aimed.Contains('/') ? "on her own tow hook (a double line)" : "round this")} · {put}: put it down"
                 : _groundSeen ? $"\nthe winch hook: {click} to put it down here · {put}: at your feet"
                 : $"\nthe winch hook: carry it to a tree or post, look at it and {click} · {put}: put it down";
         if (_hookSeen) return $"\nthe winch hook: {click} to take it{(_t.winch.hook == "anchored" ? " off" : "")}";

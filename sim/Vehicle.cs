@@ -86,7 +86,7 @@ public static class Vehicle
 
     // Scratch values (the step makes no garbage of its own).
     static readonly V3 pos = new(), vel = new(), angVel = new(), right = new(), up = new(), fwd = new(), force = new(), torque = new(),
-        hp = new(), arm = new(), vPoint = new(), tmp = new(), tmp2 = new(), winchForce = new(), hookForce = new();
+        hp = new(), arm = new(), vPoint = new(), tmp = new(), tmp2 = new(), winchForce = new(), hookForce = new(), towP = new(), towV = new();
     static readonly Q quat = new(), qInv = new(), dq = new();
     static readonly double[] nrm = { 0, 1, 0 };
     static readonly List<Obstacle> NEAR = new();
@@ -882,8 +882,19 @@ public static class Vehicle
         if (t.jib != null) { var h = JibHead(t); hp.set(h[0], h[1], h[2]).sub(COM).applyQuaternion(quat).add(pos); }
         else hp.copy(kit.FAIRLEAD).applyQuaternion(quat).add(pos);
         bool wasSlipping = t.winch.slipping;
-        Winch.Step(t, dt, ground, hp, PointVelocity(hp, vPoint), winchForce, hookForce);
+        // (Through a snatch block the hook may be back on her own tow hook: a double line. Another truck's is not ported yet.)
+        double[] towAt = null, towVel = null;
+        if (t.winch.hook == "anchored" && t.winch.via != null && t.winch.anchor != null && t.winch.anchor.StartsWith(t.id + "/")
+            && T.towPoints != null && T.towPoints.TryGetValue(t.winch.anchor.Substring(t.id.Length + 1), out var tp))
+        {
+            towP.set(tp[0], tp[1], tp[2]).sub(kit.COM).applyQuaternion(quat).add(pos);
+            PointVelocity(towP, towV);
+            towAt = new[] { towP.x, towP.y, towP.z };
+            towVel = new[] { towV.x, towV.y, towV.z };
+        }
+        Winch.Step(t, dt, ground, hp, PointVelocity(hp, vPoint), winchForce, hookForce, towAt, towVel);
         if (winchForce.lengthSq() > 0) Push(winchForce, hp);
+        if (towAt != null && t.winch.tension > 0) Push(hookForce, towP);
         if (t.winch.slipping && !wasSlipping) emit("winchSlip");
 
         // ---- 4. move the chassis ----

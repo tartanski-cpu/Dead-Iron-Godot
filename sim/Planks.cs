@@ -17,6 +17,8 @@ public sealed class KitPiece
     public double yaw;
     /// <summary>A plank's strength left (1 new .. 0 broken); how far it has been pressed into the ground (m); the most a wheel has put on it this tick (N).</summary>
     public double health = 1, sink, load;
+    /// <summary>The tree or post a strap is rigged round (its anchor id), or null.</summary>
+    public string anchor;
     /// <summary>Set for a tick when the wheel that loaded it most was over a gap under it.</summary>
     public bool full;
 }
@@ -123,7 +125,7 @@ public static class Planks
     }
 
     /// <summary>The kinds of her kit that are worked so far (the rest of her loadout comes with the stages that work it).</summary>
-    public static readonly string[] WORKED = { "plank" };
+    public static readonly string[] WORKED = { "plank", "strap" };
 
     /// <summary>
     /// Her recovery kit, new, stowed on her (the web game's `newKit`): her kind's own loadout
@@ -154,6 +156,7 @@ public static class Planks
         k.on = truck;
         k.sink = 0;
         k.full = false;
+        k.anchor = null;
     }
 
     /// <summary>A piece in a hand put back on the shelves.</summary>
@@ -164,15 +167,66 @@ public static class Planks
         return true;
     }
 
+    /// <summary>The strap, let go at a tree or a post: it goes round it (one strap to an anchor). The web's `rigStrap`.</summary>
+    public static bool RigStrap(Dictionary<string, KitPiece> kit, Ground g, string id, string player, string anchorId)
+    {
+        var anchor = g.AnchorById(anchorId);
+        if (!kit.TryGetValue(id ?? "", out var k) || k.kind != "strap" || k.place != "held" || k.holder != player || anchor == null || k.health <= 0) return false;
+        foreach (var o in kit.Values) if (o.place == "rigged" && o.anchor == anchorId) return false;
+        k.place = "rigged";
+        k.holder = null;
+        k.anchor = anchorId;
+        k.at = new[] { anchor.x, anchor.z };
+        return true;
+    }
+
+    /// <summary>Where a rigged strap's snatch block is (world): at the point of its tree; null if it is not rigged. The web's `blockAt`.</summary>
+    public static double[] BlockAt(KitPiece k, Ground g)
+    {
+        var a = k != null && k.kind == "strap" && k.place == "rigged" ? g.AnchorById(k.anchor) : null;
+        return a != null ? g.AnchorPoint(a) : null;
+    }
+
+    /// <summary>
+    /// Each tick, after the trucks (the web's `stepKit`, its strap part): what the two lines put on each
+    /// snatch block this tick, against what its strap will take. Above `fatigueFrom` of it, it frays; over
+    /// it, it parts: the block falls away and the cable runs straight (and slack) to the hook.
+    /// </summary>
+    public static void StepStraps(Dictionary<string, KitPiece> kit, IEnumerable<TruckState> trucks, double dt, Action<string> emit)
+    {
+        var S = Data.Config.kit.strap;
+        foreach (var t in trucks)
+        {
+            var via = t.winch.via;
+            if (via == null) continue;
+            double load = via.load;
+            if (!kit.TryGetValue(via.strap, out var k) || k.place != "rigged") { t.winch.via = null; continue; }
+            double strength = S.rating * (S.worn + (1 - S.worn) * k.health);
+            if (load > S.fatigueFrom * strength) k.health = Math.Max(0, k.health - S.fray * dt);
+            if (load > strength)
+            {
+                k.health = 0;
+                k.place = "laid";
+                k.anchor = null;
+                k.yaw = 0;
+                t.winch.via = null;
+                emit("crack");
+            }
+        }
+    }
+
     /// <summary>A hand takes a piece (off her, or up off the ground). What that hand held of the kit goes back on its truck first (`isTruck`), or one that is no truck's is put down at `feet`.</summary>
-    public static void Take(Dictionary<string, KitPiece> kit, string id, string player, int hand, double[] feet, Func<string, bool> isTruck = null)
+    public static void Take(Dictionary<string, KitPiece> kit, string id, string player, int hand, double[] feet, Func<string, bool> isTruck = null, Func<string, bool> cableThrough = null)
     {
         if (!kit.TryGetValue(id, out var k) || k.place == "held") return;
+        // (Not the strap while a cable runs through its block.)
+        if (k.kind == "strap" && cableThrough != null && cableThrough(id)) return;
+        k.anchor = null;
         foreach (var o in kit.Values)
         {
             if (o.place != "held" || o.holder != player || o.hand != (hand != 0 ? 1 : 0)) continue;
             if (!string.IsNullOrEmpty(o.on) && isTruck != null && isTruck(o.on)) { Stow(kit, o.id, player, o.on); continue; }
-            o.place = "laid"; o.holder = null; o.at = feet ?? o.at; o.yaw = 0; o.sink = 0; o.full = false;
+            o.place = "laid"; o.holder = null; o.at = feet ?? o.at; o.yaw = 0; o.sink = 0; o.full = false; o.anchor = null;
         }
         k.place = "held";
         k.holder = player;
@@ -190,5 +244,6 @@ public static class Planks
         k.yaw = yaw;
         k.sink = 0;
         k.full = false;
+        k.anchor = null;
     }
 }

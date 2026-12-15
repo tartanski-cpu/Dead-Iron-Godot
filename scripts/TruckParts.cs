@@ -129,7 +129,7 @@ public sealed class TruckParts
     double _rampAlong, _rampDrop, _cableLen;
     readonly List<(Node3D beam, Node3D ram)> _legs = new();
     Node3D _hook;
-    MeshInstance3D _hookCable;
+    MeshInstance3D _hookCable, _hookCable2;
 
     public TruckParts(PackedScene model, Node3D body, string controlsJson, VehicleSpec T)
     {
@@ -203,6 +203,9 @@ public sealed class TruckParts
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             };
             body.GetParent().AddChild(_hookCable);
+            // (Through a snatch block the cable runs in two lines: fairlead to block, block to hook.)
+            _hookCable2 = new MeshInstance3D { Name = "HookCable2", Mesh = _hookCable.Mesh, MaterialOverride = _hookCable.MaterialOverride, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+            body.GetParent().AddChild(_hookCable2);
         }
         src.Free();
     }
@@ -227,6 +230,19 @@ public sealed class TruckParts
                 Cab.AddChild(c.Root);
                 c.Root.Transform = _hinge.AffineInverse() * tr;
             }
+    }
+
+    /// <summary>A length of cable drawn straight from `a` to `b`.</summary>
+    static void Line(MeshInstance3D m, Vector3 a, Vector3 b)
+    {
+        var run = a - b;
+        float len = run.Length();
+        m.Visible = len > 0.05f;
+        if (!m.Visible) return;
+        var dir = run / len;
+        var axis = Vector3.Up.Cross(dir);
+        var q = axis.LengthSquared() < 1e-10f ? Quaternion.Identity : new Quaternion(axis.Normalized(), Vector3.Up.AngleTo(dir));
+        m.GlobalTransform = new Transform3D(new Basis(q) * Basis.FromScale(new Vector3(1, len, 1)), (a + b) / 2);
     }
 
     /// <summary>Each frame, after her body is placed: cab, crane, legs, hook. `fairlead` and `hook`: world places from the model.</summary>
@@ -279,16 +295,18 @@ public sealed class TruckParts
                 var q = axis.LengthSquared() < 1e-10f ? (dir.Y > 0 ? Quaternion.Identity : new Quaternion(Vector3.Right, Mathf.Pi)) : new Quaternion(axis.Normalized(), Vector3.Up.AngleTo(dir));
                 _hook.GlobalTransform = new Transform3D(new Basis(q), h);
             }
-            // Its cable, straight from the fairlead (the jib's head) to the hook.
-            var run = f - h;
-            float len = run.Length();
-            _hookCable.Visible = len > 0.05f;
-            if (_hookCable.Visible)
+            // Its cable, straight from the fairlead (the jib's head) to the hook; or by way of a snatch block.
+            var via = t.winch.via?.at;
+            if (via != null)
             {
-                var dir = run / len;
-                var axis = Vector3.Up.Cross(dir);
-                var q = axis.LengthSquared() < 1e-10f ? Quaternion.Identity : new Quaternion(axis.Normalized(), Vector3.Up.AngleTo(dir));
-                _hookCable.GlobalTransform = new Transform3D(new Basis(q) * Basis.FromScale(new Vector3(1, len, 1)), (f + h) / 2);
+                var b = new Vector3((float)via[0], (float)via[1], (float)via[2]);
+                Line(_hookCable, f, b);
+                Line(_hookCable2, b, h);
+            }
+            else
+            {
+                Line(_hookCable, f, h);
+                _hookCable2.Visible = false;
             }
         }
     }

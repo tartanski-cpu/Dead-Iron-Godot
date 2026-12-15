@@ -43,6 +43,13 @@ loadout's planks stowed (`Planks.NewKit`, `CONFIG.kit.loadout`; only the kinds w
 drawn where the web game carries them (`kitStow`, on edge two deep or flat on a roof rack: `Barn.StowAt`), in
 the planks' one multimesh. Desktop: look at her stack and click to take one; Q by her puts it back on her
 (intent `kitStow`). Headset: grip on her stack takes one; let go by it puts it back. `--kitcheck` does it all.
+
+Recovery kit step 3, the tree strap and snatch block (web `sim/kit.ts` strap and `sim/winch.ts` `via`): the strap rides
+coiled on her side (`kitStow.strap`); take it, put it round a tree (desktop click at the trunk, headset trigger by the
+trunk), take the hook and click the block (headset: the other button by the block) to run the cable through it, then put
+the hook back on her own front tow hook: two lines, twice the pull at half the speed (`WinchState.via`, the block's load
+weighed against the strap's rating in `Planks.StepStraps`: it frays, and parts on a hard snatch). Drawn by
+`scripts/StrapHands.cs` (two draw calls a strap). `--strapcheck` does it all (use flat ground, e.g. `--along=120`).
 (The planks are worked by `scripts/BarnKit.cs`, so on a map with a barn: every real map.)
 
 **Tracked kinds (the Morvern Brock, 11 Dec 2026).** Her driving was in the model from the first

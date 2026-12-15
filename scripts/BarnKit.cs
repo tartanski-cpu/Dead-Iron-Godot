@@ -113,7 +113,7 @@ public partial class Barn
 
     KitPiece Carried(int hand = -1)
     {
-        foreach (var k in _sim.kit.Values) if (k.place == "held" && k.holder == ME && (hand < 0 || k.hand == hand)) return k;
+        foreach (var k in _sim.kit.Values) if (k.kind == "plank" && k.place == "held" && k.holder == ME && (hand < 0 || k.hand == hand)) return k;
         return null;
     }
 

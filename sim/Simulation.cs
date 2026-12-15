@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 
@@ -98,7 +99,7 @@ public sealed class Simulation
             Items.StepItems(items, t);
         }
         about = null;
-        if (kit.Count > 0) Planks.Step(kit, ground, dt, Emit);
+        if (kit.Count > 0) { Planks.StepStraps(kit, trucks.Values, dt, Emit); Planks.Step(kit, ground, dt, Emit); }
         dig.Step(dt);
         StepOil(dt);
         time += dt;
@@ -215,8 +216,15 @@ public sealed class Simulation
                 return;
             case "kitTake": // ref a piece on the ground into hand `value`; args where the feet are, for what that hand held
                 about = null;
-                Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null, trucks.ContainsKey);
+                Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null, trucks.ContainsKey, id => trucks.Values.Any(o => o.winch.via?.strap == id));
                 return;
+            case "kitRig": // ref `piece|anchor`: the strap round a tree or a post
+            {
+                about = null;
+                var parts = (i.@ref ?? "").Split('|');
+                if (parts.Length == 2 && Planks.RigStrap(kit, ground, parts[0], i.playerId, parts[1])) Emit("lever");
+                return;
+            }
             case "kitStow": // ref the piece in a hand, onto truck targetId (her kit's place)
                 about = null;
                 if (i.targetId != null && trucks.ContainsKey(i.targetId)) { Planks.Stow(kit, i.@ref, i.playerId, i.targetId); Emit("click"); }
@@ -317,6 +325,17 @@ public sealed class Simulation
                 break;
             case "hookAttach": AttachHook(t, i.playerId, i.@ref); break;
             case "hookDrop": DropHook(t, i.playerId); break;
+            case "reeve": // ref: a rigged strap: the cable of the hook in your hand through its block (or out of it again)
+            {
+                var w = t.winch;
+                var at = Planks.BlockAt(kit.TryGetValue(i.@ref ?? "", out var sk) ? sk : null, ground);
+                if (w.hook != "held" || w.holder != i.playerId || w.hookPos == null || at == null) break;
+                if (w.via?.strap == i.@ref) w.via = null;
+                else if (M.len3(at[0] - w.hookPos[0], at[1] - w.hookPos[1], at[2] - w.hookPos[2]) < Data.Config.kit.strap.reeveReach) w.via = new ViaState { strap = i.@ref, at = at };
+                else break;
+                Emit("hookOn");
+                break;
+            }
 
             // ---- FIND AND FIX (stage 5, step 1: the web game's simulation.ts) ----
             // her caps and the battery locker's lid
@@ -477,7 +496,8 @@ public sealed class Simulation
     double Run(TruckState t, double[] p)
     {
         var f = Fairlead(t);
-        return M.len3(p[0] - f[0], p[1] - f[1], p[2] - f[2]);
+        var v = t.winch.via?.at;
+        return v != null ? M.len3(v[0] - f[0], v[1] - f[1], v[2] - f[2]) + M.len3(p[0] - v[0], p[1] - v[1], p[2] - v[2]) : M.len3(p[0] - f[0], p[1] - f[1], p[2] - f[2]);
     }
 
     void TakeHook(TruckState t, string playerId, double[] at)
@@ -518,9 +538,13 @@ public sealed class Simulation
         var w = t.winch;
         var W = Data.SpecOf(t).winch;
         if (w.hook != "held" || w.holder != playerId || w.hookPos == null) return;
+        // A post or a tree; or through a snatch block, a tow point back on her own (another truck's is not ported yet).
         var anchor = ground.AnchorById(anchorId);
-        if (anchor == null) return;
-        var p = ground.AnchorPoint(anchor);
+        var tow = anchor == null && w.via != null ? TowPoint(t, anchorId) : null;
+        if (anchor == null && tow == null) return;
+        // (Never onto the tree the block is on.)
+        if (w.via != null && anchor != null && kit.TryGetValue(w.via.strap, out var vs) && vs.anchor == anchor.id) return;
+        var p = anchor != null ? ground.AnchorPoint(anchor) : tow;
         if (M.len3(p[0] - w.hookPos[0], p[1] - w.hookPos[1], p[2] - w.hookPos[2]) > W.hookReach + 0.6) return;
         double d = Run(t, p);
         if (d > W.maxCable) return;
@@ -533,11 +557,20 @@ public sealed class Simulation
         Emit("hookOn");
     }
 
+    /// <summary>A tow point named `truck-1/rear` on this truck (world), or null.</summary>
+    public double[] TowPoint(TruckState t, string @ref)
+    {
+        if (@ref == null || !@ref.StartsWith(t.id + "/")) return null;
+        var pts = Data.SpecOf(t).towPoints;
+        return pts != null && pts.TryGetValue(@ref.Substring(t.id.Length + 1), out var p) ? Vehicle.DesignToWorld(t, p) : null;
+    }
+
     void DropHook(TruckState t, string playerId)
     {
         var w = t.winch;
         var W = Data.SpecOf(t).winch;
         if (w.hook != "held" || w.holder != playerId || w.hookPos == null) return;
+        w.via = null;
         w.holder = null;
         // A wrecker's, let go in the air under her jib's head: it hangs there on its cable.
         if (t.jib != null)
