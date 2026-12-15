@@ -66,3 +66,13 @@ One draw call. While it is on, GroundClutter keeps only the heather.
 Etive's trail start, desktop: PC about 58,000 clumps (+290k triangles, no draw call more than the tufts
 it replaces); Quest about 7,200 (+36k triangles). Quest frame time not measured yet.
 Not ported: blades lying down in the wheel ruts, none on a trail's wheel lines or footpaths.
+
+## The map things you carry (porting the web game's map features)
+
+- **Paper map** (`scripts/MapHands.cs`, `shaders/paper_map.gdshader`): the web game's own printed sheet of each
+  place, saved by its page (`tools/export/maps.cjs` with the web dev server running) as
+  `data/places/<id>/map.jpg` + `map.json` (where the place falls on the sheet). Run it again when the web's map
+  printing or a place changes. The red "you are here" arrow is drawn in the sheet's shader: one draw call.
+  Desktop M (held 0.5 m before the eyes, over the world); headset: grip over the shoulder.
+- **Hand compass**: the web's card picture (`data/compass/card.png`) on a disc that swings to north (world -Z)
+  as the web's `Swing` does. Desktop K on foot; headset: grip at the belt. Two draw calls while out.
