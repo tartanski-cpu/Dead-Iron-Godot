@@ -21,6 +21,12 @@ public sealed class KitPiece
     public string anchor;
     /// <summary>Set for a tick when the wheel that loaded it most was over a gap under it.</summary>
     public bool full;
+    /// <summary>A lifting bag: the large one ("large") or the small (null); laid flat with its hose still in hand; its gas (m3 at the air's pressure) and the height it stands (m).</summary>
+    public string size;
+    public bool down;
+    public double gas, lift;
+    /// <summary>What a rigged piece's ends are on: a lifting bag's hose on `truck/exhaust`.</summary>
+    public string[] ends = new string[2];
     /// <summary>The shovel: when it last made a stroke (s of the world's time).</summary>
     public double last = -9;
 }
@@ -127,7 +133,7 @@ public static class Planks
     }
 
     /// <summary>The kinds of her kit that are worked so far (the rest of her loadout comes with the stages that work it).</summary>
-    public static readonly string[] WORKED = { "plank", "strap", "shovel" };
+    public static readonly string[] WORKED = { "plank", "strap", "shovel", "bag" };
 
     /// <summary>
     /// Her recovery kit, new, stowed on her (the web game's `newKit`): her kind's own loadout
@@ -136,7 +142,8 @@ public static class Planks
     public static void NewKit(Dictionary<string, KitPiece> kit, TruckState t)
     {
         var K = Data.Config.kit;
-        var counts = K.loadout != null && K.loadout.TryGetValue(t.spec, out var l) && l.kit != null ? l.kit : K.perTruck;
+        LoadoutConfig l = null;
+        var counts = K.loadout != null && K.loadout.TryGetValue(t.spec, out l) && l.kit != null ? l.kit : K.perTruck;
         if (counts == null || Data.SpecOf(t).kitStow == null) return;
         foreach (var kind in WORKED)
         {
@@ -145,6 +152,7 @@ public static class Planks
             {
                 var id = $"{kind}-{i}@{t.id}";
                 kit[id] = new KitPiece { id = id, kind = kind, place = "stowed", on = t.id, hand = 1 };
+                if (kind == "bag" && l?.bagSize != null) kit[id].size = l.bagSize;
             }
         }
     }
@@ -159,6 +167,7 @@ public static class Planks
         k.sink = 0;
         k.full = false;
         k.anchor = null;
+        k.down = false; k.gas = 0; k.lift = 0; k.ends = new string[2];
     }
 
     /// <summary>A piece in a hand put back on the shelves.</summary>
@@ -232,23 +241,31 @@ public static class Planks
     }
 
     /// <summary>A hand takes a piece (off her, or up off the ground). What that hand held of the kit goes back on its truck first (`isTruck`), or one that is no truck's is put down at `feet`.</summary>
-    public static void Take(Dictionary<string, KitPiece> kit, string id, string player, int hand, double[] feet, Func<string, bool> isTruck = null, Func<string, bool> cableThrough = null, Func<string, bool> underLoad = null)
+    public static void Take(Dictionary<string, KitPiece> kit, string id, string player, int hand, double[] feet, Func<string, bool> isTruck = null, Func<string, bool> cableThrough = null, Func<string, bool> underLoad = null, bool end = false)
     {
         if (!kit.TryGetValue(id, out var k) || k.place == "held") return;
         // (Not the strap while a cable runs through its block; not a ground anchor with a hook or a strap on it.)
         if (k.kind == "strap" && cableThrough != null && cableThrough(id)) return;
         if (k.kind == "anchor" && underLoad != null && underLoad(id)) return;
         k.anchor = null;
+        // The lifting bag: by its hose's end (`end`), the hose comes up (off a tailpipe) and the bag stays lying; by the bag, it is picked up empty.
+        bool hoseOnly = false;
+        if (k.kind == "bag")
+        {
+            bool lying = k.place == "laid" || k.place == "rigged";
+            if (lying && end) { k.down = true; k.ends = new string[2]; hoseOnly = true; }
+            else { k.down = false; k.gas = 0; k.lift = 0; k.load = 0; k.ends = new string[2]; }
+        }
         foreach (var o in kit.Values)
         {
             if (o.place != "held" || o.holder != player || o.hand != (hand != 0 ? 1 : 0)) continue;
             if (!string.IsNullOrEmpty(o.on) && isTruck != null && isTruck(o.on)) { Stow(kit, o.id, player, o.on); continue; }
-            o.place = "laid"; o.holder = null; o.at = feet ?? o.at; o.yaw = 0; o.sink = 0; o.full = false; o.anchor = null;
+            o.place = "laid"; o.holder = null; if (!(o.kind == "bag" && o.down)) { o.at = feet ?? o.at; o.yaw = 0; } o.sink = 0; o.full = false; o.anchor = null;
         }
         k.place = "held";
         k.holder = player;
         k.hand = hand != 0 ? 1 : 0;
-        k.load = 0;
+        if (!hoseOnly) k.load = 0;
     }
 
     /// <summary>Let go on the ground: it lies with its middle at (x, z), along `yaw`.</summary>
@@ -257,6 +274,8 @@ public static class Planks
         if (!kit.TryGetValue(id, out var k) || k.place != "held" || k.holder != player || !double.IsFinite(x + z + yaw)) return;
         k.place = "laid";
         k.holder = null;
+        // (A lifting bag already laid under her, its hose let go: it stays where it lies.)
+        if (k.kind == "bag" && k.down) return;
         k.at = new[] { x, z };
         k.yaw = yaw;
         k.sink = 0;

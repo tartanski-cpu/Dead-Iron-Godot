@@ -220,6 +220,8 @@ public static class Vehicle
         double cargo = t.cargo ?? 0;
         // Another truck's winch cable on her: its pull, where it is hooked.
         if (t.pulled != null) Push(tmp.set(t.pulled.f[0], t.pulled.f[1], t.pulled.f[2]), hp.set(t.pulled.at[0], t.pulled.at[1], t.pulled.at[2]));
+        // Lifting bags under her (sim/LiftBag.cs).
+        if (t.haul != null) foreach (var h in t.haul) Push(tmp.set(h.f[0], h.f[1], h.f[2]), hp.set(h.at[0], h.at[1], h.at[2]));
         // THE BARN'S OVERHEAD CRANE'S HOOK on her (sim/Gantry.cs, the web game's change set 361): the wire
         // from its drum to where it takes her, a stiff spring that only pulls (it stretches `gantry.stretch`
         // m at its rated load), damped by a share of critical for her mass (so a Scout and a Colossus hang

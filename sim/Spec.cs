@@ -47,6 +47,8 @@ public sealed class VehicleSpec
     public bool kitFlat;
     /// <summary>Her load floor (design frame: half its width x, its height y, from and to along z), or her stores deck; null for none.</summary>
     public FloorSpec loadFloor, stores;
+    /// <summary>Her tailpipe's mouth (design frame).</summary>
+    public double[] exhaust;
     public double mass, drag;
     public double[] com;
     public Inertia inertia;

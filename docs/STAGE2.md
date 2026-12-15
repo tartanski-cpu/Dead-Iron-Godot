@@ -67,6 +67,14 @@ have it (`IDig.Spade`: the dig map as the web's, the soil map keeping the volume
 Desktop: click at the ground within 2.9 m digs, then within 4.5 m throws. Headset: blade to the ground and the trigger
 digs; the trigger again throws the way the shovel points. `scripts/ShovelHands.cs` (one draw call, one more for the
 spadeful). `--shovelcheck` (e.g. `--along=200`).
+
+Recovery kit step 6, the lifting bag (web `sim/liftBag.ts`, line for line in `sim/LiftBag.cs`; `CONFIG.kit.bag`, the
+Ranger's the large one by `loadout.ranger.bagSize`): rolled on her bed; laid flat under her with its hose in hand
+(intent `bagLay`), the hose on any exhaust it reaches (`bagHose`; a tall stack is taken anywhere up from `stackFrom`).
+Her running engine's exhaust fills it (half her swept volume a turn, less as its pressure nears `engineMost`); it rises
+to meet her body's box and pushes there, pressure times its flat, steadied, as `TruckState.haul` in her step; hose off,
+it lets down. Taken by its hose's end (`kitTake` third arg 1) the bag stays lying. `scripts/BagHands.cs` (one draw
+call, one more for the hose). `--bagcheck` (`--along=200`): at 2,000 rpm it lifted her right side 35 cm in 40 s.
 (The planks are worked by `scripts/BarnKit.cs`, so on a map with a barn: every real map.)
 
 **Tracked kinds (the Morvern Brock, 11 Dec 2026).** Her driving was in the model from the first

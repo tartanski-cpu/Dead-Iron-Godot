@@ -394,4 +394,72 @@ public partial class Drive
         while (_shovelStep < steps.Length && s >= steps[_shovelStep].at) steps[_shovelStep++].act();
     }
     static float S0 => (float)Data.Config.kit.shovel.blade;
+
+    /// <summary>
+    /// --bagcheck: her lifting bag taken off her by a click, laid by a click at the ground under her right side
+    /// between her axles, its hose put on her exhaust by a click; then her engine started and given revs: the bag
+    /// blows up and lifts her right side. Each by the desktop's own clicks.
+    /// </summary>
+    public bool BagCheck;
+    int _bagStep;
+    double _bagLog, _bagSide0;
+    Vector3 _bagAim;
+
+    void RunBagCheck()
+    {
+        double s = _sim.time - 3;
+        if (s < 0) return;
+        Input.MouseMode = Input.MouseModeEnum.Captured;
+        Vector3 Design(double[] p) => DesignOf(ID).Value * new Vector3((float)p[0], (float)p[1], (float)p[2]);
+        KitPiece Bag() { foreach (var k in _sim.kit.Values) if (k.kind == "bag") return k; return null; }
+        void LookAt(Vector3 at, Vector3 from, float back, float high = 1.65f)
+        {
+            var away = new Vector3(from.X - at.X, 0, from.Z - at.Z).Normalized();
+            var eye = at + away * back;
+            eye.Y = _c.HeightAt(eye.X, eye.Z) + high;
+            var d = (at - eye).Normalized();
+            _p.Look(new Vector3(eye.X, high, eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y));
+        }
+        void Click() { Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true }); Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false }); }
+        var right = _body.GlobalBasis.X;
+        double Side() => Vehicle.DesignToWorld(_t, new[] { Data.SpecOf(_t).axles.front.halfTrack, 0.8, 0 })[1];
+        (double at, Action act)[] steps =
+        {
+            (0.2, () => { var st = Data.SpecOf(_t).kitStow["bag"]; var c = Design(st) + Vector3.Up * 0.2f; LookAt(c, c + right * 3, 1.8f, 2.2f); }),
+            (0.4, Click),
+            (0.7, () => GD.Print($"[bagcheck] {(Bag()?.place == "held" ? "PASS" : "FAIL")}: took her lifting bag off her ({Bag()?.id} {Bag()?.size ?? "small"} {Bag()?.place})")),
+            (0.8, () =>
+            {
+                // Under her right side, midway between her axles, just in from her side.
+                var A = Data.SpecOf(_t).axles;
+                var p = Design(new[] { A.front.halfTrack - 0.35, 0, (A.front.z + A.rear.z) / 2 });
+                _bagAim = new Vector3(p.X, _c.HeightAt(p.X, p.Z), p.Z);
+                LookAt(_bagAim, _bagAim + right * 3, 2.2f, 1.2f);
+            }),
+            (1.0, Click),
+            (1.3, () => GD.Print($"[bagcheck] {(Bag()?.down == true && Bag()?.place == "held" ? "PASS" : "FAIL")}: laid flat under her, hose in hand ({Bag()?.place}, down {Bag()?.down}, {new Vector2((float)Bag().at[0] - _bagAim.X, (float)Bag().at[1] - _bagAim.Z).Length():0.00} m off)")),
+            (1.4, () => { var pipe = new Vector3((float)LiftBag.Tailpipe(_t)[0], (float)LiftBag.Tailpipe(_t)[1], (float)LiftBag.Tailpipe(_t)[2]); var lo = Design(new[] { Data.SpecOf(_t).exhaust[0], 1.6, Data.SpecOf(_t).exhaust[2] }); LookAt(lo, lo + right * 3, 1.4f); }),
+            (1.6, Click),
+            (1.9, () => GD.Print($"[bagcheck] {(Bag()?.place == "rigged" && Bag()?.ends[0] == ID + "/exhaust" ? "PASS" : "FAIL")}: hose on her exhaust ({Bag()?.place} {Bag()?.ends[0]})")),
+            (2.0, () => { var m = _bagAim; LookAt(m, m + right * 3 - _body.GlobalBasis.Z * 2, 6f, 2.0f); }),
+            (2.2, () => { Board(); Say("master", 1); Say("stop", 0); Say("starter", 1); _bagSide0 = Side(); }),
+            (8.0, () => { Say("starter", 0); Say("handThrottle", 0.7); }),
+            (50.0, () =>
+            {
+                var k = Bag();
+                double rose = Side() - _bagSide0;
+                GD.Print($"[bagcheck] {(rose > 0.1 ? "PASS" : "FAIL")}: the bag lifted her right side {rose * 100:0} cm (bag {k.lift * 100:0} cm high, pushing {k.load / 1000:0.0} kN, gas {k.gas:0.00} m3)");
+                Say("handThrottle", 0);
+            }),
+            (50.5, () => GetTree().Quit()),
+        };
+        while (_bagStep < steps.Length && s >= steps[_bagStep].at) steps[_bagStep++].act();
+        if (_t.starter && _t.engine.running && s > 3) Say("starter", 0);
+        if (s >= _bagLog && s > 2.5)
+        {
+            _bagLog = Math.Floor(s + 2);
+            var k = Bag();
+            GD.Print($"[bagcheck] {s:0.0} s: rpm {_t.engine.rpm:0} bag {k?.place} lift {k?.lift * 100:0} cm gas {k?.gas:0.000} m3 push {k?.load / 1000:0.0} kN side +{(Side() - _bagSide0) * 100:0} cm");
+        }
+    }
 }

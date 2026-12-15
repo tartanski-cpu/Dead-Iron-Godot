@@ -77,6 +77,8 @@ public sealed class Simulation
         gantry?.Step(this, dt);
         if (gantry?.hook != null) still[gantry.hook.truck] = 0;
         int n = Data.Config.tick.substeps;
+        // The lifting bags: filled by an exhaust, pushing up on what is over them (sim/LiftBag.cs).
+        if (kit.Count > 0) LiftBag.Step(kit, trucks, ground, dt);
         // The planks lying whole on the ground, for the wheels (sim/Planks.cs).
         var planks = kit.Count > 0 ? Planks.Lines(kit, ground, dig) : null;
         foreach (var t in trucks.Values)
@@ -163,6 +165,8 @@ public sealed class Simulation
         if (t.driver != null || t.passenger != null || t.pulled != null) return false;
         // (On the barn's overhead crane's hook: sim/Gantry.cs.)
         if (t.slung != null) return false;
+        // (A lifting bag pushing on her: sim/LiftBag.cs.)
+        if (t.haul != null && t.haul.Count > 0) return false;
         if (t.jib != null && (t.jib.turn != 0 || t.jib.raise != 0 || t.jib.brace != 0 || t.jib.tele != 0 || t.winchLever != 0)) return false;
         // (Her spade anchor winding, or holding against a pull: sim/Spade.cs.)
         if (Spade.Busy(t)) return false;
@@ -217,14 +221,25 @@ public sealed class Simulation
                 about = null;
                 Planks.ToShelf(kit, i.@ref, i.playerId);
                 return;
-            case "kitTake": // ref a piece on the ground into hand `value`; args where the feet are, for what that hand held
+            case "kitTake": // ref a piece on the ground into hand `value`; args where the feet are, for what that hand held, and 1 to take a lying bag by its hose
                 about = null;
-                Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null, trucks.ContainsKey, id => trucks.Values.Any(o => o.winch.via?.strap == id), id => Planks.AnchorInUse(kit, trucks.Values, id));
+                Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null, trucks.ContainsKey, id => trucks.Values.Any(o => o.winch.via?.strap == id), id => Planks.AnchorInUse(kit, trucks.Values, id), i.args != null && i.args.Length >= 3 && i.args[2] == 1);
                 return;
             case "shovel": // ref the shovel; args x, z of the stroke (out of the ground if its blade is empty, onto it if full)
                 about = null;
                 if (i.args != null && i.args.Length >= 2 && Planks.ShovelStroke(kit, dig, i.@ref, i.playerId, i.args[0], i.args[1], time)) { Emit("dig"); still.Clear(); }
                 return;
+            case "bagLay": // ref the lifting bag in a hand; args x, z, yaw: laid flat there, its hose kept in hand
+                about = null;
+                if (i.args != null && i.args.Length >= 3 && LiftBag.Lay(kit, i.@ref, i.playerId, i.args[0], i.args[1], i.args[2])) Emit("click");
+                return;
+            case "bagHose": // ref `bag|truck`: its hose onto that truck's tailpipe
+            {
+                about = null;
+                var bp = (i.@ref ?? "").Split('|');
+                if (bp.Length == 2 && LiftBag.HoseOn(kit, trucks, ground, bp[0], i.playerId, bp[1])) { Emit("click"); still.Clear(); }
+                return;
+            }
             case "kitRig": // ref `piece|anchor`: the strap round a tree or a post
             {
                 about = null;

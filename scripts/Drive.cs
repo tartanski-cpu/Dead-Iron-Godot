@@ -295,6 +295,7 @@ public partial class Drive : Node3D
     StrapHands _strap;
     AnchorHands _anchor;
     ShovelHands _shovel;
+    BagHands _bag;
     MechanicCard _mechanic;
     /// <summary>--mechanic: his card asked for 1.5 s in (pictures, checks).</summary>
     public bool AskMechanic;
@@ -452,6 +453,8 @@ public partial class Drive : Node3D
         _anchor.Feet(() => _p.Eye.GlobalPosition);
         _shovel = new ShovelHands(_sim, this, ME, DesignOf, (x, z) => _c.HeightAt(x, z), SayAll);
         _shovel.Feet(() => _p.Eye.GlobalPosition);
+        _bag = new BagHands(_sim, this, ME, DesignOf, (x, z) => _c.HeightAt(x, z), SayAll);
+        _bag.Feet(() => _p.Eye.GlobalPosition);
         _partHands = new PartHands(_sim, _t, model, _body, ControlsPath, this, ME, (x, z) => _c.HeightAt(x, z), SayAll);
         _tools.Parts = _partHands;
         // The old mechanic's opinion, asked for (step 4: sim/Hints.cs).
@@ -532,6 +535,7 @@ public partial class Drive : Node3D
         _strap.LetGo();
         _anchor.LetGo(ID);
         _shovel.LetGo();
+        _bag.LetGo();
         Say("board", 1);
     }
 
@@ -600,6 +604,8 @@ public partial class Drive : Node3D
         if (_anchor.Busy) { if (down) _anchor.DeskClick(); return true; }
         // (The shovel carried: a spadeful out where you look, or thrown there: scripts/ShovelHands.cs.)
         if (_shovel.Busy) { if (down) _shovel.DeskClick(); return true; }
+        // (The lifting bag carried, or its hose: scripts/BagHands.cs.)
+        if (_bag.Busy) { if (down) _bag.DeskClick(); return true; }
         if (down && Barn.I != null && (Barn.I.Carrying || !_tools.Holding) && Barn.I.KitClick()) return true;
         if (Barn.I != null && Barn.I.Carrying) return true;
         if (_tools.DeskButton(down)) return true;
@@ -612,6 +618,7 @@ public partial class Drive : Node3D
         if (down && _strap.DeskClick()) return true;
         if (down && _anchor.DeskClick()) return true;
         if (down && _shovel.DeskClick()) return true;
+        if (down && _bag.DeskClick()) return true;
         if (down) return _bay.Hands.DeskDown();
         _bay.Hands.DeskUp();
         return false;
@@ -640,7 +647,7 @@ public partial class Drive : Node3D
             if (!k.Pressed) return;
             if (_tools.DeskKey(e)) { GetViewport().SetInputAsHandled(); return; }
             if (Keys.Hit(e, "hint")) { _mechanic.Toggle(_p.Eye); GetViewport().SetInputAsHandled(); return; }
-            if (Keys.Hit(e, "putDown")) { if (_hook.DeskPutDown() || _strap.DeskPutDown(_p.Eye.GlobalPosition) || _anchor.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) || _shovel.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z)) return; if (_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) return; if (Barn.I != null && (Barn.I.CraneLetGo() || Barn.I.KitLetGo())) return; h.DeskLetGo(); }
+            if (Keys.Hit(e, "putDown")) { if (_hook.DeskPutDown() || _strap.DeskPutDown(_p.Eye.GlobalPosition) || _anchor.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) || _shovel.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) || _bag.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z)) return; if (_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) return; if (Barn.I != null && (Barn.I.CraneLetGo() || Barn.I.KitLetGo())) return; h.DeskLetGo(); }
         }
     }
 
@@ -714,6 +721,7 @@ public partial class Drive : Node3D
         if (StrapCheck) { RunStrapCheck(); FootAim(dt); return; }
         if (AnchorCheck) { RunAnchorCheck(); FootAim(dt); return; }
         if (ShovelCheck) { RunShovelCheck(); FootAim(dt); return; }
+        if (BagCheck) { RunBagCheck(); FootAim(dt); return; }
         if (CraneCheck) { RunCraneCheck(); FootAim(dt); return; }
         if (ToolCheck) { RunToolCheck(dt); FootAim(dt); return; }
         if (PartCheck) { RunPartCheck(dt); if (_sim.time >= 12.9) FootAim(dt); return; }
@@ -771,7 +779,9 @@ public partial class Drive : Node3D
                     var an = _anchor.UpdateXR(hf, _p.Eye.GlobalPosition);
                     for (int h = 0; h < 2; h++) if (an[h]) { frames[h] = new CabHands.Frame { Tracked = false }; hf[h] = frames[h]; }
                     var sv = _shovel.UpdateXR(hf, HandBases());
-                    for (int h = 0; h < 2; h++) if (sv[h]) frames[h] = new CabHands.Frame { Tracked = false };
+                    for (int h = 0; h < 2; h++) if (sv[h]) { frames[h] = new CabHands.Frame { Tracked = false }; hf[h] = frames[h]; }
+                    var bg = _bag.UpdateXR(hf);
+                    for (int h = 0; h < 2; h++) if (bg[h]) frames[h] = new CabHands.Frame { Tracked = false };
                 }
                 var mine = _tools.UpdateXR(frames, HandBases(), _t, dt);
                 for (int h = 0; h < 2; h++) if (mine[h]) frames[h] = new CabHands.Frame { Tracked = false };
@@ -931,7 +941,7 @@ public partial class Drive : Node3D
         if (pad.Pressed(Pad.Btn.A)) FootClick(true);
         if (pad.Released(Pad.Btn.A)) FootClick(false);
         if (pad.Pressed(Pad.Btn.Y) && NearDoor()) Board();
-        if (pad.Pressed(Pad.Btn.B)) { if (!_hook.DeskPutDown() && !_strap.DeskPutDown(_p.Eye.GlobalPosition) && !_anchor.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) && !_shovel.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) && !_tools.PutBack() && !_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) _bay.Hands.DeskLetGo(); }
+        if (pad.Pressed(Pad.Btn.B)) { if (!_hook.DeskPutDown() && !_strap.DeskPutDown(_p.Eye.GlobalPosition) && !_anchor.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) && !_shovel.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) && !_bag.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) && !_tools.PutBack() && !_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) _bay.Hands.DeskLetGo(); }
         int step = (pad.Pressed(Pad.Btn.Rb) ? 1 : 0) - (pad.Pressed(Pad.Btn.Lb) ? 1 : 0);
         if (step != 0) _tools.Step(step);
         if (pad.Pressed(Pad.Btn.Up)) Help.I?.Toggle();
@@ -951,11 +961,12 @@ public partial class Drive : Node3D
         var h = _bay.Hands;
         // (With a thing in hand, the ring follows its place on her, not her controls.)
         bool kitFree = !_tools.Holding && !_partHands.Holding && Barn.I?.Carrying != true;
-        bool kitBusy = _hook.Busy || _strap.Busy || _anchor.Busy || _shovel.Busy;
+        bool kitBusy = _hook.Busy || _strap.Busy || _anchor.Busy || _shovel.Busy || _bag.Busy;
         _hook.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_hook.Busy || !kitBusy));
         _strap.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_strap.Busy || !kitBusy));
         _anchor.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_anchor.Busy || !kitBusy));
         _shovel.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_shovel.Busy || !kitBusy));
+        _bag.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_bag.Busy || !kitBusy));
         _partHands.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, _t, on && !_tools.Holding && !kitBusy);
         if (on && !_tools.Holding && !_partHands.Holding && !_partHands.DeskAimed && !kitBusy) h.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z);
         else h.UpdateDesk(Vector3.Zero, Vector3.Up * 1e-3f);
@@ -1177,6 +1188,7 @@ public partial class Drive : Node3D
         _mechanic.Update(_t, _sim.items, _p.Xr);
         _strap.Draw(_p.Eye.GlobalTransform, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
         _anchor.Draw(_p.Eye.GlobalTransform, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
+        _bag.Draw(_p.Eye.GlobalTransform, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
         _shovel.Draw(_p.Eye.GlobalTransform, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero }, HandBases());
         _partHands.Draw(_t, _p.Eye, _p.Xr, HandBases(), new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
         if (BayView != null && !_seated && !_p.Xr)
@@ -1423,7 +1435,7 @@ public partial class Drive : Node3D
             text += _tools.Line(_p.Xr);
             text += _partHands.Line(_p.Xr, _t);
             text += _hook.Line(_p.Xr, padIn);
-            if (!_p.Xr) text += _strap.Line + _anchor.Line + _shovel.Line;
+            if (!_p.Xr) text += _strap.Line + _anchor.Line + _shovel.Line + _bag.Line;
             text += Barn.I?.CraneLine ?? "";
             text += Barn.I?.KitLine ?? "";
         }
