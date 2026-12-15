@@ -28,6 +28,16 @@ what is ported), towing another truck, snatch blocks, ropes, planks, ramps, logs
 decks and trailers, the jack, track throwing, tyre inflation, the parts and tools. They come with
 the stages that need them.
 
+**The winch's hook on foot (the recovery kit, step 1, 15 Dec 2026; `scripts/HookHands.cs`).** The
+web game's hook hands: desktop, look at her hook and click (E, a controller's A) to take it; it is
+carried in front of you on its cable; look at a tree or post within reach (a yellow ring shows which)
+and click: it goes round it; click at the ground to put it down there, Q (B) at your feet, by her
+bumper home. Headset: grip (or trigger) by the hook takes it, carried while held, let go by a trunk
+(the ring shows it) hooks on, anywhere else it is put down. Then the winch lever in her cab (Z, a
+controller's X) winds her in. Carried past her cable it is pulled from your hand. The ring is one
+draw call while shown. `--hookcheck` (with `--place=rubicon --start=trail --fault=none`) does it all
+with made-up hands and winds her 1.5 m to a tree. The Scout's and Laird's exports have no hook yet.
+
 **Tracked kinds (the Morvern Brock, 11 Dec 2026).** Her driving was in the model from the first
 port (`straight-brock`); added: her SPADE ANCHOR (`sim/Spade.cs`, the web's `spade.ts`; the force in
 `Vehicle.Step` where the web's is), the winch box's `hoistIn` / `hoistOut`, and three traces of hers

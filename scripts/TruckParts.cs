@@ -288,7 +288,7 @@ public sealed class TruckParts
                 var dir = run / len;
                 var axis = Vector3.Up.Cross(dir);
                 var q = axis.LengthSquared() < 1e-10f ? Quaternion.Identity : new Quaternion(axis.Normalized(), Vector3.Up.AngleTo(dir));
-                _hookCable.GlobalTransform = new Transform3D(new Basis(q).Scaled(new Vector3(1, len, 1)), (f + h) / 2);
+                _hookCable.GlobalTransform = new Transform3D(new Basis(q) * Basis.FromScale(new Vector3(1, len, 1)), (f + h) / 2);
             }
         }
     }

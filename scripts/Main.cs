@@ -41,7 +41,7 @@ public partial class Main : Node3D
     bool _barnLights, _barnCheck, _gantryDemo;
     string _plankDemo;
     float[] _barnView;
-    bool _cranecheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    bool _cranecheck, _hookcheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -80,6 +80,7 @@ public partial class Main : Node3D
             if (a == "--handcheck") _handcheck = true;
             if (a == "--deskcheck") _deskcheck = true;
             if (a == "--footcheck") _footcheck = true;
+            if (a == "--hookcheck") _hookcheck = true;
             if (a == "--cranecheck") _cranecheck = true;
             if (a == "--toolcheck") _toolcheck = true;
             if (a == "--partcheck") _partcheck = true;
@@ -285,6 +286,7 @@ public partial class Main : Node3D
         _drive.HandCheck = _handcheck;
         _drive.DeskCheck = _deskcheck;
         _drive.FootCheck = _footcheck;
+        _drive.HookCheck = _hookcheck;
         _drive.CraneCheck = _cranecheck;
         _drive.ToolCheck = _toolcheck;
         _drive.PartCheck = _partcheck;
