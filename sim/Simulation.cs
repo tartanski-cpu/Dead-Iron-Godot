@@ -221,6 +221,10 @@ public sealed class Simulation
                 about = null;
                 Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null, trucks.ContainsKey, id => trucks.Values.Any(o => o.winch.via?.strap == id), id => Planks.AnchorInUse(kit, trucks.Values, id));
                 return;
+            case "shovel": // ref the shovel; args x, z of the stroke (out of the ground if its blade is empty, onto it if full)
+                about = null;
+                if (i.args != null && i.args.Length >= 2 && Planks.ShovelStroke(kit, dig, i.@ref, i.playerId, i.args[0], i.args[1], time)) { Emit("dig"); still.Clear(); }
+                return;
             case "kitRig": // ref `piece|anchor`: the strap round a tree or a post
             {
                 about = null;

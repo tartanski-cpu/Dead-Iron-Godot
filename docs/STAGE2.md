@@ -59,6 +59,14 @@ the strap take it. Pulled harder than it holds (`CONFIG.kit.anchor`: 60 kN set, 
 bog or on rock) it drags toward the pull and digs in as it goes. Not taken up with a hook or strap on it.
 `scripts/AnchorHands.cs` (two draw calls an anchor). `--anchorcheck` (with `--along=120`): it dragged 0.5 m, set to
 83 % and held 21 kN.
+
+Recovery kit step 5, the shovel (web `sim/kit.ts` `shovelStroke`, `sim/dig.ts` `spade`): clipped flat to her side
+(`kitStow.shovel`). A stroke with the blade empty takes a rounded spadeful (`CONFIG.kit.shovel`: 10 cm deep at its middle,
+0.4 m across) out of the ground, the next throws it where it is to land; at most one stroke in 0.6 s. Both ground models
+have it (`IDig.Spade`: the dig map as the web's, the soil map keeping the volume, its walls slumping by its own rule).
+Desktop: click at the ground within 2.9 m digs, then within 4.5 m throws. Headset: blade to the ground and the trigger
+digs; the trigger again throws the way the shovel points. `scripts/ShovelHands.cs` (one draw call, one more for the
+spadeful). `--shovelcheck` (e.g. `--along=200`).
 (The planks are worked by `scripts/BarnKit.cs`, so on a map with a barn: every real map.)
 
 **Tracked kinds (the Morvern Brock, 11 Dec 2026).** Her driving was in the model from the first

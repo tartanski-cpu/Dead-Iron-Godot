@@ -21,6 +21,8 @@ public sealed class KitPiece
     public string anchor;
     /// <summary>Set for a tick when the wheel that loaded it most was over a gap under it.</summary>
     public bool full;
+    /// <summary>The shovel: when it last made a stroke (s of the world's time).</summary>
+    public double last = -9;
 }
 
 /// <summary>A laid, unbroken plank as the wheels need it: its middle, its direction, and the ground's height at its two ends.</summary>
@@ -125,7 +127,7 @@ public static class Planks
     }
 
     /// <summary>The kinds of her kit that are worked so far (the rest of her loadout comes with the stages that work it).</summary>
-    public static readonly string[] WORKED = { "plank", "strap" };
+    public static readonly string[] WORKED = { "plank", "strap", "shovel" };
 
     /// <summary>
     /// Her recovery kit, new, stowed on her (the web game's `newKit`): her kind's own loadout
@@ -164,6 +166,20 @@ public static class Planks
     {
         if (!kit.TryGetValue(id, out var k) || k.place != "held" || k.holder != player) return false;
         kit.Remove(id);
+        return true;
+    }
+
+    /// <summary>
+    /// A stroke of the shovel by whoever holds it (the web's `shovelStroke`): empty, it takes a spadeful out of
+    /// the ground at (x, z); full, it throws it to land there. Returns whether a stroke was made.
+    /// </summary>
+    public static bool ShovelStroke(Dictionary<string, KitPiece> kit, IDig dig, string id, string player, double x, double z, double time)
+    {
+        if (!kit.TryGetValue(id ?? "", out var k) || k.kind != "shovel" || k.place != "held" || k.holder != player || !double.IsFinite(x + z)) return false;
+        if (time - k.last < Data.Config.kit.shovel.stroke) return false;
+        dig.Spade(x, z, k.full);
+        k.full = !k.full;
+        k.last = time;
         return true;
     }
 

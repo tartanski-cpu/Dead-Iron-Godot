@@ -328,4 +328,70 @@ public partial class Drive
             GD.Print($"[anchorcheck] {s:0.0} s: hook {_t.winch.hook} {_t.winch.anchor} cable {_t.winch.cable:0.00} tension {_t.winch.tension / 1000:0.0} kN anchor at {k?.at[0]:0.00},{k?.at[1]:0.00} set {k?.sink:0.00} pull {k?.load / 1000:0.0} kN hold {(k != null ? Planks.AnchorHold(k, _sim.ground) / 1000 : 0):0.0} kN run {Run():0.00} m");
         }
     }
+
+    /// <summary>
+    /// --shovelcheck: her shovel taken off her side by a click; a click at the ground by her front wheel takes a
+    /// spadeful out (the ground there lower), a click at the ground 3 m off throws it (higher there); Q by her
+    /// puts the shovel back on her. Each by the desktop's own clicks.
+    /// </summary>
+    public bool ShovelCheck;
+    int _shovelStep;
+    Vector3 _digAt, _throwAt;
+
+    void RunShovelCheck()
+    {
+        double s = _sim.time - 3;
+        if (s < 0) return;
+        Input.MouseMode = Input.MouseModeEnum.Captured;
+        Vector3 Design(double[] p) => DesignOf(ID).Value * new Vector3((float)p[0], (float)p[1], (float)p[2]);
+        KitPiece Sh() { foreach (var k in _sim.kit.Values) if (k.kind == "shovel") return k; return null; }
+        void LookAt(Vector3 at, Vector3 from, float back)
+        {
+            var away = new Vector3(from.X - at.X, 0, from.Z - at.Z).Normalized();
+            var eye = at + away * back;
+            eye.Y = _c.HeightAt(eye.X, eye.Z) + 1.65f;
+            var d = (at - eye).Normalized();
+            _p.Look(new Vector3(eye.X, 1.65f, eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y));
+        }
+        void Click() { Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true }); Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false }); }
+        double H(Vector3 p) => _sim.dig.HeightAt(p.X, p.Z);
+        var side = _body.GlobalBasis.X * Math.Sign((float)Data.SpecOf(_t).kitStow["shovel"][0]);
+        (double at, Action act)[] steps =
+        {
+            (0.2, () => { var st = Data.SpecOf(_t).kitStow["shovel"]; var c = Design(st); LookAt(c, c + side * 3, 1.5f); }),
+            (0.4, Click),
+            (0.7, () => GD.Print($"[shovelcheck] {(Sh()?.place == "held" ? "PASS" : "FAIL")}: took her shovel off her side ({Sh()?.id} {Sh()?.place})")),
+            (0.8, () =>
+            {
+                // By her front wheel on her shovel's side, a little out from it.
+                var wheel = Design(new double[] { 0, 0, Data.SpecOf(_t).axles.front.z }) + side * (float)(Data.SpecOf(_t).axles.front.halfTrack + 0.6);
+                _digAt = new Vector3(wheel.X, _c.HeightAt(wheel.X, wheel.Z), wheel.Z);
+                LookAt(_digAt, _digAt + side * 3, 1.6f);
+            }),
+            (1.0, Click),
+            (1.3, () => { _digAt = _shovel.LastStroke; GD.Print($"[shovelcheck] {(Sh()?.full == true && H(_digAt) < -0.05 ? "PASS" : "FAIL")}: a spadeful out by her front wheel (full {Sh()?.full}, ground there {H(_digAt) * 100:0.0} cm)"); }),
+            (1.4, () => { _throwAt = _digAt + side * 2.6f; _throwAt.Y = _c.HeightAt(_throwAt.X, _throwAt.Z); LookAt(_throwAt, _digAt - side * 0.5f, 3.0f); }),
+            (1.8, Click),
+            (2.1, () => { _throwAt = _shovel.LastStroke; GD.Print($"[shovelcheck] {(Sh()?.full == false && H(_throwAt) > 0.05 ? "PASS" : "FAIL")}: thrown {new Vector2(_throwAt.X - _digAt.X, _throwAt.Z - _digAt.Z).Length():0.0} m out (full {Sh()?.full}, ground there +{H(_throwAt) * 100:0.0} cm)"); }),
+            (2.2, () => { LookAt(_digAt, _digAt + side * 3, 1.6f); }),
+            (2.6, Click),
+            (2.8, () => { LookAt(_throwAt, _digAt - side * 0.5f, 3.0f); }),
+            (3.3, Click),
+            (3.4, () => GD.Print($"[shovelcheck] dug twice: ground at the hole {H(_digAt) * 100:0.0} cm, at the heap +{H(_throwAt) * 100:0.0} cm")),
+            (3.5, () =>
+            {
+                // From above and behind the hole, looking down on the hole and the heap beyond it.
+                var m = _digAt.Lerp(_throwAt, 0.5f);
+                var back = -_body.GlobalBasis.Z;
+                var eye = m + new Vector3(back.X, 0, back.Z).Normalized() * 2.6f;
+                var d = (m - new Vector3(eye.X, _c.HeightAt(eye.X, eye.Z) + 2.4f, eye.Z)).Normalized();
+                _p.Look(new Vector3(eye.X, 2.4f, eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y));
+            }),
+            (4.6, () => { var st = Data.SpecOf(_t).kitStow["shovel"]; var c = Design(st); LookAt(c, c + side * 3, 1.5f); _shovel.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z); }),
+            (4.9, () => GD.Print($"[shovelcheck] {(Sh()?.place == "stowed" ? "PASS" : "FAIL")}: Q by her puts it back on her ({Sh()?.place})")),
+            (5.0, () => GetTree().Quit()),
+        };
+        while (_shovelStep < steps.Length && s >= steps[_shovelStep].at) steps[_shovelStep++].act();
+    }
+    static float S0 => (float)Data.Config.kit.shovel.blade;
 }

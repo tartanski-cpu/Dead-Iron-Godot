@@ -24,6 +24,8 @@ public interface IDig
     /// <summary>Once a tick, after the trucks: whatever the ground does by itself.</summary>
     void Step(double dt);
     void Clear();
+    /// <summary>A shovel's stroke at (x, z) (CONFIG.kit.shovel): `fill` false a spadeful comes out, true one lands.</summary>
+    void Spade(double x, double z, bool fill);
 }
 
 /// <summary>The soil map's numbers (data/deform.json, "soil"). Every one is described there.</summary>
@@ -184,6 +186,31 @@ public sealed class SoilMap : IDig
         int k = (j - tj * N) * N + (i - ti * N);
         h = t.h[k];
         churn = t.churn[k];
+    }
+
+    /// <summary>
+    /// A shovel's stroke (the web's DigMap.spade, on the soil map): a rounded spadeful, all of its depth at the
+    /// middle and none at its edge, taken out of the surface or laid on it; the volume taken is the volume laid.
+    /// The walls of a hole slump by the soil's own rule.
+    /// </summary>
+    public void Spade(double x, double z, bool fill)
+    {
+        var S = Data.Config.kit.shovel;
+        double cx = x / C.cell - 0.5, cz = z / C.cell - 0.5, r = S.radius / C.cell;
+        for (int j = (int)Math.Ceiling(cz - r); j <= (int)Math.Floor(cz + r); j++)
+            for (int i = (int)Math.Ceiling(cx - r); i <= (int)Math.Floor(cx + r); i++)
+            {
+                double d = M.len2(i - cx, j - cz) / r;
+                if (d >= 1) continue;
+                double dh = S.depth * (1 - d * d) * (fill ? 1 : -1);
+                int ti = FloorDiv(i, N), tj = FloorDiv(j, N);
+                var t = Get(ti, tj, true);
+                int k = (j - tj * N) * N + (i - ti * N);
+                t.h[k] += (float)dh;
+                if (t.h[k] < t.low[k]) t.low[k] = t.h[k];
+                t.churn[k] = 1;
+            }
+        Version++;
     }
 
     public double HeightAt(double x, double z) => Bilinear(x, z, false);
