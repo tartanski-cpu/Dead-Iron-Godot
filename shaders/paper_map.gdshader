@@ -11,6 +11,8 @@ uniform float heading = 0.0;
 /// The arrow's size (uv) and whether it is shown (off the sheet: not).
 uniform float mark_size = 0.013;
 uniform float mark_on = 1.0;
+/// The part of the sheet shown (a map table zoomed in): its top left corner (uv) and its span (uv).
+uniform vec3 view_rect = vec3(0.0, 0.0, 1.0);
 // (A side of the edge a -> b a point p is on: the sign of the cross product.)
 float side(vec2 p, vec2 a, vec2 b) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
 bool tri(vec2 p, vec2 a, vec2 b, vec2 c) {
@@ -28,10 +30,12 @@ void fragment() {
 	if (!FRONT_FACING) {
 		ALBEDO = vec3(0.353, 0.29, 0.212);
 	} else {
-		vec3 c = texture(sheet, UV).rgb;
+		vec2 suv = view_rect.xy + UV * view_rect.z;
+		vec3 c = texture(sheet, suv).rgb;
 		if (mark_on > 0.5) {
 			// (The sheet's v runs down; the arrow's frame is y up, turned by the heading.)
-			vec2 d = (UV - mark_at) / mark_size;
+			// (The arrow keeps its size to the eye however far the sheet is zoomed.)
+			vec2 d = (suv - mark_at) / (mark_size * view_rect.z);
 			d.y = -d.y;
 			float cs = cos(-heading), sn = sin(-heading);
 			vec2 p = vec2(cs * d.x - sn * d.y, sn * d.x + cs * d.y);

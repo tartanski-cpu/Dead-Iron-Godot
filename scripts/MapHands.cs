@@ -202,12 +202,34 @@ public sealed class MapHands
     public void Mark(float x, float z, float heading)
     {
         if (_sheetMat == null) return;
-        float hx = _sizeX / 2, hz = _sizeZ / 2;
-        float u = (_offX + (Math.Clamp(x, -hx, hx) + hx) / _scale) / _size;
-        float v = (_offZ + (Math.Clamp(z, -hz, hz) + hz) / _scale) / _size;
-        _sheetMat.SetShaderParameter("mark_at", new Vector2(u, v));
+        _sheetMat.SetShaderParameter("mark_at", Uv(x, z));
         _sheetMat.SetShaderParameter("heading", heading);
     }
+
+    /// <summary>Where a place of the web's frame (x, z) is on the sheet (uv: across, down), kept on it.</summary>
+    public Vector2 Uv(float x, float z)
+    {
+        float hx = _sizeX / 2, hz = _sizeZ / 2;
+        return new Vector2((_offX + (Math.Clamp(x, -hx, hx) + hx) / _scale) / _size, (_offZ + (Math.Clamp(z, -hz, hz) + hz) / _scale) / _size);
+    }
+
+    /// <summary>A new material of the sheet (for your map rolled out as a table, scripts/MapTable.cs), lit or not.</summary>
+    public ShaderMaterial NewSheetMaterial(bool lit)
+    {
+        if (_sheetMat == null) return null;
+        var code = (_plain ?? (Shader)_sheetMat.Shader).Code;
+        if (lit) code = code.Replace("render_mode unshaded, cull_disabled;", "render_mode cull_disabled;");
+        var m = new ShaderMaterial { Shader = new Shader { Code = code } };
+        foreach (var k in new[] { "sheet", "mark_size" }) m.SetShaderParameter(k, _sheetMat.GetShaderParameter(k));
+        return m;
+    }
+
+    /// <summary>The scene's frame to the web's (x, z), as the sheet's layout is in it.</summary>
+    public Vector2 Origin => new(_ox, _oz);
+
+    /// <summary>Which VR hand has the map in it (-1 none); put it away (it is laid out as a table).</summary>
+    public int MapHand => _mapHand;
+    public void PutAwayMap() { _mapHand = -1; _deskMap = false; }
 
     /// <summary>Shown now (for the checks and pictures).</summary>
     public bool SheetShown => _sheet?.Visible == true;

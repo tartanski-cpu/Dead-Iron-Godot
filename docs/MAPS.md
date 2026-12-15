@@ -87,3 +87,11 @@ Not ported: blades lying down in the wheel ruts, none on a trail's wheel lines o
   lettering). Zoom buttons on its chin. The Ranger's export already has the case and buttons (her screen is drawn
   over the exported one); other kinds get case + buttons drawn here. Draw calls: 1 (Ranger) or 4. Not yet: routes
   and rumours on it.
+- **Your map rolled out as a table** (`scripts/MapTable.cs`, the web's map table, change sets 277/294/304): the same
+  print, 1.2 m a side on a folding table, north to north, your arrow on it. Laid a step ahead of you: desktop G on
+  foot (again: rolled up); headset: the trigger of the hand holding the map. Zoom: desktop mouse wheel while looking
+  at the sheet (about where you look); the - and + buttons on the edge nearest you (about your arrow when it is in
+  view), down to a 16th of the sheet (`shaders/paper_map.gdshader`'s `view_rect`; the arrow keeps its size).
+  Headset: a grip on the sheet drags it; a trigger at a button presses it. ROLL UP puts it away. 4 draw calls while
+  out. `--showtable --tablezoom=N` for pictures. Not yet: pencil lines and measuring, the photo side, rumours,
+  sharing a table's view with other players.
