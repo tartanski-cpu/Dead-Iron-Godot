@@ -77,7 +77,7 @@ public partial class Drive
             (3.5, () => _hookGripDown = false),
             (3.8, () => GD.Print($"[hookcheck] {(_t.winch.hook == "anchored" && _t.winch.anchor == _hookTree?.id ? "PASS" : "FAIL")}: headset let go by the trunk: hooked on ({_t.winch.hook} {_t.winch.anchor})")),
             // In, started, and wound in.
-            (4.0, () => { Board(); Say("master", 1); Say("stop", 0); Say("starter", 1); }),
+            (4.0, () => { Board(); Say("master", 1); Say("stop", Ignition.IsPetrol(Data.SpecOf(_t)) ? 1 : 0); Say("starter", 1); }), // a cold petrol engine (the Laird) wants her choke out: her stop knob
             (12.0, () => { Say("starter", 0); Say("handbrake", 0); Say("gear", 0); GD.Print($"[hookcheck] engine {(_t.engine.running ? "running" : "NOT running")} (stop {_t.stop}, tank {_t.systems.tank:0.0} l, charge {_t.systems.charge:0.00})"); }),
             (12.5, () => { _hookStartRun = Run(); Say("winch", 1); }),
             (27.0, () =>
@@ -210,7 +210,7 @@ public partial class Drive
             (3.0, Click),
             (3.3, () => GD.Print($"[strapcheck] {(_t.winch.hook == "anchored" && _t.winch.anchor == $"{ID}/front" && _t.winch.via != null ? "PASS" : "FAIL")}: hook back on her own front tow hook ({_t.winch.hook} {_t.winch.anchor}, cable {_t.winch.cable:0.0} m)")),
             (3.4, () => { var m = fair.Lerp(TreeAt(), 0.5f); var side = (TreeAt() - fair).Cross(Vector3.Up).Normalized(); var eye = m - side * 12 + Vector3.Up * 4; var d = (m - eye).Normalized(); _p.Look(new Vector3(eye.X, eye.Y - _c.HeightAt(eye.X, eye.Z), eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y)); }),
-            (4.0, () => { Board(); Say("master", 1); Say("stop", 0); Say("starter", 1); }),
+            (4.0, () => { Board(); Say("master", 1); Say("stop", Ignition.IsPetrol(Data.SpecOf(_t)) ? 1 : 0); Say("starter", 1); }), // a cold petrol engine (the Laird) wants her choke out: her stop knob
             (12.0, () => { Say("starter", 0); Say("handbrake", 0); Say("gear", 0); }),
             (12.5, () => { _strapRun0 = Run(); Say("winch", 1); }),
             (32.0, () =>
@@ -305,7 +305,7 @@ public partial class Drive
             (3.2, () => SayKit("kitTake", 1, Anc()?.id, null)),
             (3.4, () => GD.Print($"[anchorcheck] {(Anc()?.place == "laid" ? "PASS" : "FAIL")}: not taken up with the hook on it ({Anc()?.place})")),
             (3.5, () => { var m = fair.Lerp(AncAt(), 0.85f); var side = (AncAt() - fair).Cross(Vector3.Up).Normalized(); var eye = m - side * 4 + Vector3.Up * 1.6f; var d = (m - eye).Normalized(); _p.Look(new Vector3(eye.X, eye.Y - _c.HeightAt(eye.X, eye.Z), eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y)); }),
-            (4.0, () => { Board(); Say("master", 1); Say("stop", 0); Say("starter", 1); }),
+            (4.0, () => { Board(); Say("master", 1); Say("stop", Ignition.IsPetrol(Data.SpecOf(_t)) ? 1 : 0); Say("starter", 1); }), // a cold petrol engine (the Laird) wants her choke out: her stop knob
             (12.0, () => { Say("starter", 0); Say("gear", 0); }),
             (12.5, () => { _anchorRun0 = Run(); Say("winch", 1); }),
             (22.0, () => _anchorAt1 = (double[])Anc().at.Clone()),

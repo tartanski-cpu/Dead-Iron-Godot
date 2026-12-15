@@ -188,12 +188,14 @@ public sealed class TruckParts
                 s++;
             }
         }
-        if (R.ContainsKey("hook"))
+        // (A kind exported before the hook was (the Scout's and the Laird's models): a plain forged hook drawn here
+        // in its place, so her winch's hook can be seen and taken on foot. One draw call, as the exported one.)
+        if (R.ContainsKey("hook") || (T.winch != null && !T.noWinch))
         {
             // (The hook and its cable hang in the world, not on her: put under her parent.)
             _hook = new Node3D { Name = "Hook" };
             body.GetParent().AddChild(_hook);
-            var m = Group(n => Is(n, "hok"), "mesh");
+            var m = R.ContainsKey("hook") ? Group(n => Is(n, "hok"), "mesh") : PlainHook();
             if (m != null) _hook.AddChild(m);
             _hookCable = new MeshInstance3D
             {
@@ -208,6 +210,27 @@ public sealed class TruckParts
             body.GetParent().AddChild(_hookCable2);
         }
         src.Free();
+    }
+
+    /// <summary>
+    /// A plain forged hook in the exported hook's frame (its eye up at the origin along +y when hung, the hook's bow
+    /// below): a shank, the bow and the eye in one mesh, for a kind whose model has none of its own.
+    /// </summary>
+    static MeshInstance3D PlainHook()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        void Add(Mesh mesh, Transform3D at) => st.AppendFrom(mesh, 0, at);
+        Add(new TorusMesh { InnerRadius = 0.022f, OuterRadius = 0.04f, Rings = 10, RingSegments = 6 }, new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2), new Vector3(0, -0.02f, 0)));
+        Add(new CylinderMesh { TopRadius = 0.016f, BottomRadius = 0.018f, Height = 0.1f, RadialSegments = 8, Rings = 1 }, new Transform3D(Basis.Identity, new Vector3(0, -0.1f, 0)));
+        Add(new TorusMesh { InnerRadius = 0.035f, OuterRadius = 0.065f, Rings = 12, RingSegments = 6 }, new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2), new Vector3(0.03f, -0.19f, 0)));
+        return new MeshInstance3D
+        {
+            Name = "mesh",
+            Mesh = st.Commit(),
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.3f, 0.3f, 0.3f), Metallic = 0.6f, Roughness = 0.5f },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
     }
 
     /// <summary>The node a part of hers named `mesh` (a control's, a needle's) hangs in: her tipping cab if it rides it, else her body.</summary>
