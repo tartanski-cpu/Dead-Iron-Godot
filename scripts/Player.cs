@@ -37,6 +37,17 @@ public partial class Player : Node3D
     bool _crouch, _lie, _keyCrouch, _keyLie, _keyJump;
     float _eyeNow = 1.7f, _hop, _hopV, _sprintFor;
 
+    /// <summary>Headset: the hands that have hold of the world this frame (set by scripts/Drive.cs: a grip that nothing else took).</summary>
+    public readonly bool[] GrabHands = new bool[2];
+    readonly WorldGrab _grab = new(), _seatGrab = new();
+    /// <summary>Grab-the-world's height over your feet (m): pulled down you crouch, up you climb (the web game's loco.lift).</summary>
+    float _grabLift;
+    /// <summary>Grab-the-world in her cab: how far you have shifted yourself from where you sat (m, her rigid seat's frame).</summary>
+    Vector3 _seatShift;
+    // As the web game's CONFIG.locomotion.grab (data/stage1.json "grab..."): lowest crouch, highest you stay up
+    // when you let go, highest climb, how fast you come down, how far in her cab you may shift.
+    float _grabLowest = 1.2f, _grabHighest = 0.6f, _grabClimb = 3.4f, _grabFall = 2.5f, _seatReach = 2.5f;
+
     /// <summary>While the bench drive runs, it moves you, not your sticks.</summary>
     public bool Driven;
 
@@ -65,6 +76,11 @@ public partial class Player : Node3D
         _look = s.F("deskLook", _look);
         _padLook = s.F("padLookRate", _padLook);
         _runStick = s.F("padRunStick", _runStick);
+        _grabLowest = s.F("grabLowest", _grabLowest);
+        _grabHighest = s.F("grabHighest", _grabHighest);
+        _grabClimb = s.F("grabClimb", _grabClimb);
+        _grabFall = s.F("grabFall", _grabFall);
+        _seatReach = s.F("grabSeatReach", _seatReach);
         RideVrCoupling = s.F("rideVrCoupling", 0);
         RideDesktopCoupling = s.F("rideDesktopCoupling", 0);
         RideDesktopRigidTime = s.F("rideDesktopRigidTime", 0.4f);
@@ -101,6 +117,9 @@ public partial class Player : Node3D
         if (!Seated)
         {
             Seated = true;
+            _seatShift = Vector3.Zero;
+            _seatGrab.Reset();
+            _grab.Reset();
             if (!_seatLook) { _sYaw = 0; _sPitch = -0.12f; }
             if (Xr)
             {
@@ -112,7 +131,55 @@ public partial class Player : Node3D
                 _xrSeat = new Transform3D(turn, turn * -head.Origin);
             }
         }
+        if (Xr) SeatGrab();
         ApplySeat();
+    }
+
+    /// <summary>A hand's grip (or aim) pose in the hands' frame, where the headset tracks it.</summary>
+    Vector3 HandLocal(int hand)
+    {
+        var g = hand == 0 ? LeftGrip : RightGrip;
+        return g.GetHasTrackingData() ? g.Position : (hand == 0 ? Left : Right).Position;
+    }
+
+    /// <summary>Headset, in the seat: a free hand's grip shifts you in her cab, within reach of where you sat
+    /// (the web game's seatShift). In her rigid seat's frame, so the cab holds still under your hand however she moves.</summary>
+    void SeatGrab()
+    {
+        var at = new Transform3D(Basis.Identity, _seatShift) * _xrSeat;
+        Vector3? H(int h) => GrabHands[h] ? at * HandLocal(h) : null;
+        var g = _seatGrab.Update(H(0), H(1));
+        for (int h = 0; h < 2; h++) if (_seatGrab.Started[h]) Tick(h);
+        _seatShift = (_seatShift + g.D).LimitLength(_seatReach);
+    }
+
+    void Tick(int h) => (h == 0 ? Left : Right).TriggerHapticPulse("haptic", 0, 0.3, 0.03, 0);
+
+    /// <summary>Headset, on foot: the gripping hands pull you along, up or down, and two of them turn you.
+    /// Never stopped by anything (the web game's rule: a hand's pull goes through a truck or a wall).</summary>
+    void GrabMove(float dt)
+    {
+        Vector3? H(int h) => GrabHands[h] ? _handFrame.GlobalTransform * HandLocal(h) : null;
+        var g = _grab.Update(H(0), H(1));
+        for (int h = 0; h < 2; h++) if (_grab.Started[h]) Tick(h);
+        bool holding = GrabHands[0] || GrabHands[1];
+        if (!holding && _grabLift <= _grabHighest && g.D == Vector3.Zero) return;
+        var t = _origin.GlobalTransform;
+        if (g.Turn != 0)
+        {
+            var rot = new Basis(Vector3.Up, g.Turn);
+            var piv = new Vector3(g.Pivot.X, t.Origin.Y, g.Pivot.Z);
+            t.Basis = rot * t.Basis;
+            t.Origin = piv + rot * (t.Origin - piv);
+        }
+        t.Origin += new Vector3(g.D.X, 0, g.D.Z);
+        _grabLift = Mathf.Clamp(_grabLift + g.D.Y, -_grabLowest, _grabClimb);
+        // Climbed up: you stay up while a hand has hold; let go and you come down to the highest you may stand.
+        if (!holding && _grabLift > _grabHighest) _grabLift = Mathf.Max(_grabHighest, _grabLift - _grabFall * dt);
+        var head = t * Eye.Position;
+        t.Origin.Y = _c.FeetAt(head.X, head.Z) + _lift + _grabLift;
+        _origin.GlobalTransform = t;
+        HandsWithOrigin();
     }
 
     /// <summary>Where a hand closes (world): its grip pose, or its aim pose where the runtime gives no grip.</summary>
@@ -164,8 +231,9 @@ public partial class Player : Node3D
     {
         if (Xr)
         {
-            _origin.GlobalTransform = _seat * _xrSeat;
-            _handFrame.GlobalTransform = _rigid * _xrSeat;
+            var shift = new Transform3D(Basis.Identity, _seatShift);
+            _origin.GlobalTransform = _seat * shift * _xrSeat;
+            _handFrame.GlobalTransform = _rigid * shift * _xrSeat;
         }
         else Eye.GlobalTransform = new Transform3D(_seat.Basis * Basis.FromEuler(new Vector3(_sPitch, _sYaw, 0)), _seat.Origin);
     }
@@ -214,6 +282,8 @@ public partial class Player : Node3D
     public void Place(Vector3 at, float yaw)
     {
         at.Y = _c.HeightAt(at.X, at.Z);
+        _grabLift = 0;
+        _grab.Reset();
         if (Xr)
         {
             _origin.GlobalPosition = at + Vector3.Up * _lift;
@@ -374,7 +444,7 @@ public partial class Player : Node3D
         if (!Xr) PadLook((float)delta);
         if (Driven || Seated) return;
         float dt = (float)delta;
-        if (Xr) XrMove(dt);
+        if (Xr) { GrabMove(dt); XrMove(dt); }
         else DeskMove(dt);
     }
 
@@ -452,10 +522,10 @@ public partial class Player : Node3D
                 var moved = feet + (p - _origin.GlobalPosition);
                 p += Barn.I.KeepOut(feet, moved) - moved;
                 // (Down in the pit, kept between its walls: the head, as the feet.)
-                var kept = Barn.I.Feet(Eye.GlobalPosition, new Vector3(Eye.GlobalPosition.X, 0, Eye.GlobalPosition.Z) + (p - _origin.GlobalPosition), _origin.GlobalPosition.Y - _lift);
+                var kept = Barn.I.Feet(Eye.GlobalPosition, new Vector3(Eye.GlobalPosition.X, 0, Eye.GlobalPosition.Z) + (p - _origin.GlobalPosition), _origin.GlobalPosition.Y - _lift - _grabLift);
                 p += kept - (new Vector3(Eye.GlobalPosition.X, 0, Eye.GlobalPosition.Z) + (p - _origin.GlobalPosition));
             }
-            p.Y = _c.FeetAt(Eye.GlobalPosition.X + p.X - _origin.GlobalPosition.X, Eye.GlobalPosition.Z + p.Z - _origin.GlobalPosition.Z) + _lift;
+            p.Y = _c.FeetAt(Eye.GlobalPosition.X + p.X - _origin.GlobalPosition.X, Eye.GlobalPosition.Z + p.Z - _origin.GlobalPosition.Z) + _lift + _grabLift;
             _origin.GlobalPosition = p;
             HandsWithOrigin();
         }

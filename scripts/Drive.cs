@@ -815,6 +815,15 @@ public partial class Drive : Node3D
                     Thumb = aim.IsButtonPressed("ax_button"),
                 };
             }
+            // A hand pulling you along (grab-the-world, scripts/WorldGrab.cs) is that alone until its grip lets go.
+            if (_wgSeated != _seated) { _wg[0] = _wg[1] = false; _wgSeated = _seated; }
+            var gripNow = new bool[2];
+            for (int h = 0; h < 2; h++)
+            {
+                gripNow[h] = frames[h].Tracked && frames[h].GripDown && (Barn.I?.PendantHand ?? -1) != h;
+                _wg[h] &= gripNow[h];
+                if (_wg[h]) frames[h] = new CabHands.Frame { Tracked = false, Trigger = frames[h].Trigger };   // (its trigger is still a pedal in the seat)
+            }
             // A grip over the shoulder takes your map, at the belt your compass: that hand is theirs while held.
             {
                 var mh = _maps.UpdateXR(_p.Eye, new[] { _p.GripAt(0), _p.GripAt(1) }, new[] { frames[0].Tracked && frames[0].GripDown, frames[1].Tracked && frames[1].GripDown });
@@ -824,7 +833,7 @@ public partial class Drive : Node3D
                 {
                     bool L = _p.Left.GetIsActive() && !MenuReturn.Open, R = _p.Right.GetIsActive() && !MenuReturn.Open;
                     var tb = _table.UpdateXR(_p.Eye, new[] { _p.GripAt(0), _p.GripAt(1) }, new[] { L, R },
-                        new[] { _p.Left.GetFloat("grip") > 0.6f, _p.Right.GetFloat("grip") > 0.6f },
+                        new[] { _p.Left.GetFloat("grip") > 0.6f && !_wg[0], _p.Right.GetFloat("grip") > 0.6f && !_wg[1] },
                         new[] { _p.Left.GetFloat("trigger") > 0.6f, _p.Right.GetFloat("trigger") > 0.6f });
                     for (int h = 0; h < 2; h++) if (tb[h]) frames[h] = new CabHands.Frame { Tracked = false };
                 }
@@ -864,7 +873,9 @@ public partial class Drive : Node3D
                 // (An empty hand on a loose part of hers, or one lying, is the parts'.)
                 var parts = _partHands.UpdateXR(frames, HandBases(), _t);
                 for (int h = 0; h < 2; h++) if (parts[h]) frames[h] = new CabHands.Frame { Tracked = false };
-                _bay.Hands.UpdateXR(frames);
+                var bayBusy = _bay.Hands.UpdateXR(frames);
+                // A grip that nothing above took: it takes hold of the world (scripts/WorldGrab.cs).
+                GrabWorld(frames, bayBusy, gripNow);
                 // The seat's own buttons are read on foot too, so each press is seen once. (They were
                 // forgotten here every frame, so Y still held a moment after getting out counted as a
                 // new press and put you straight back in: you could not get out.)
@@ -874,9 +885,11 @@ public partial class Drive : Node3D
             }
             // The pointer is for a truck standing or crawling: under way the triggers are only pedals.
             _hands.RayOn = Math.Abs(_t.speed) < _s.F("raySeatSpeed", 1.5f);
-            _hands.UpdateXR(frames);
+            var seatBusy = _hands.UpdateXR(frames);
+            // A grip on nothing in her cab shifts you in it (scripts/WorldGrab.cs).
+            GrabWorld(frames, seatBusy, gripNow);
             // The triggers are the pedals (right accelerates, left brakes), unless that hand is on a switch or button.
-            double Pedal(int h) => frames[h].Tracked && _hands.OnControl(h)?.Kind != Control.Kinds.Press && frames[h].Trigger >= 0.05f ? frames[h].Trigger : 0;
+            double Pedal(int h) => (frames[h].Tracked || _wg[h]) && _hands.OnControl(h)?.Kind != Control.Kinds.Press && frames[h].Trigger >= 0.05f ? frames[h].Trigger : 0;
             throttle = Pedal(1);
             brake = Pedal(0);
             // The right stick steers, where it is held is where the wheel is; let go, it comes back. Not while a hand is on the wheel.
@@ -910,6 +923,24 @@ public partial class Drive : Node3D
             if (!_seated) { FootPad(); FootAim(dt); return; }
             DeskDrive(dt);
         }
+    }
+
+    /// <summary>Grab-the-world (VR): which hands pull you along (on foot) or shift you in her cab.</summary>
+    readonly bool[] _wg = new bool[2], _wgGripWas = new bool[2];
+    bool _wgSeated;
+
+    /// <summary>A grip pressed this frame on a hand nothing took (no control, tool, kit, map, part, hook)
+    /// takes hold of the world, and keeps it while the grip is held: Player moves you by it.</summary>
+    void GrabWorld(CabHands.Frame[] frames, bool[] busy, bool[] gripNow)
+    {
+        for (int h = 0; h < 2; h++)
+        {
+            bool fresh = gripNow[h] && !_wgGripWas[h];
+            _wgGripWas[h] = gripNow[h];
+            if (!_wg[h] && fresh && frames[h].Tracked && !busy[h]) _wg[h] = true;
+        }
+        _p.GrabHands[0] = _wg[0];
+        _p.GrabHands[1] = _wg[1];
     }
 
     // ---- desktop: keys and a controller, as the web game (App.driveFromSeat, core/keybindings.ts, player/gamepad.ts) ----

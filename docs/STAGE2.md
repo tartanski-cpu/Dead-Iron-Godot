@@ -146,6 +146,14 @@ steers while no hand is on the wheel; A the handbrake. The left stick pushed asi
 step in the seat about your head, its click puts you back on her driver's eyes. A hand is where the
 controller's grip pose is (the box in each hand is drawn there).
 
+Grab-the-world (headset, as the web game and Workboat World; `scripts/WorldGrab.cs`, `data/stage1.json`
+`grab...`): a grip pressed where nothing takes it (no control, tool, kit, part, hook, map or compass)
+takes hold of the world, and you move with the hand while it is held: along, down (a crouch, to look
+under her) or up (a climb; let go and you come down to `grabHighest` over your feet). Two hands pulled
+and twisted turn you about the point between them. Never stopped by a truck or a wall. In a cab it shifts
+you in her seat, within `grabSeatReach` of where you sat (the left stick's click puts you back). Drive.cs
+decides which hands are free (`GrabWorld`, after every other hand); Player.cs moves you.
+
 Desktop: walk to her driver's door (her left), F to get in. In the seat the middle of the screen
 picks a control (a ring there; what it is on lights up and the readout names it): a click
 presses a switch (held, the starter cranks), or puts your hand on a lever or the wheel, and the
