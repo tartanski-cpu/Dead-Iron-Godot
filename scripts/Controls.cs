@@ -36,6 +36,10 @@ public abstract class Control
     /// <summary>Can a hand work it now (not one behind a shut bonnet panel: the web game's `enabled`).</summary>
     public bool Enabled = true;
     public virtual bool MultiGrab => false;
+    /// <summary>Desktop: how near the look must pass to take it (m), if not the usual grab or press shape (the wheel: its rim's own tube, as the web game's ray meets the rim itself).</summary>
+    public virtual double? DeskShape => null;
+    /// <summary>The hand's thumb button (A / X) is this control's while the hand holds it (a car handbrake's release).</summary>
+    public virtual bool UsesThumb => false;
     /// <summary>Where its value goes (the drive's intents).</summary>
     public Action<string, double> Emit = (_, _) => { };
     /// <summary>A pulse in the hand working it: strength 0..1, seconds.</summary>
@@ -126,6 +130,7 @@ public abstract class Control
         "GearStick" => new GearStick(d, body, mesh),
         "NotchLever" => new NotchLever(d, body, mesh),
         "SteerLever" => new SteerLever(d, body, mesh),
+        "CarHandbrake" => new CarHandbrake(d, body, mesh),
         "Toggle" => new Toggle(d, body, mesh),
         "Button" => new PushButton(d, body, mesh),
         "PullKnob" => new PullKnob(d, body, mesh),
@@ -143,6 +148,8 @@ public abstract class Control
 public sealed class Pointer
 {
     public Vector3 Position;
+    /// <summary>The hand's thumb button (A / X) is down: a car handbrake's release, while that hand holds it.</summary>
+    public bool Thumb;
 }
 
 /// <summary>One control as exported (data/ranger.controls.json).</summary>
@@ -235,6 +242,9 @@ public sealed class SteeringWheel : Control
         _radius = d.radius;
         _max = d.maxAngle;
     }
+
+    // (The rim's tube is 17 mm thick: the look passing just inside or outside it goes on to what is behind, the gear knob in a small cab.)
+    public override double? DeskShape => 0.022;
 
     public override double DistanceTo(Vector3 world)
     {
@@ -578,6 +588,119 @@ public sealed class NotchLever : Control
         if (n < 0 || Awaiting(n == _notch)) return;
         _notch = n;
         _theta = _n[n].angle;
+        Draw();
+    }
+}
+
+/// <summary>
+/// A car's handbrake (the web game's controls/CarHandbrake.ts, line for line; the Scout's): a lever along
+/// the tunnel, hinged at its back end, its grip forward with the release button in its tip. Pulled UP it
+/// rides over a ratchet's teeth, a click at each, and holds at the last; the value sent is the share of its
+/// travel (the model's handPull). It goes down only with the button in: in the headset the thumb's face
+/// button (A / X) while the grip holds it; on desktop the button is pressed for you. Pivots about its
+/// local X: the arm is drawn along -z and theta lifts its front. Numbers: the model's controls.carHandbrake.
+/// </summary>
+public sealed class CarHandbrake : Control
+{
+    public override Kinds Kind => Kinds.Grab;
+    /// <summary>The hand's thumb button is this lever's release, not its usual job, while it holds it.</summary>
+    public override bool UsesThumb => true;
+    readonly double _len, _rest, _top, _grip, _mouse;
+    readonly int _teeth;
+    double _theta, _grabTheta, _grabHand, _drag;
+    int _tooth;
+
+    public CarHandbrake(ControlData d, Node3D body, MeshInstance3D mesh) : base(d, body, mesh)
+    {
+        var H = Data.Config.controls.carHandbrake;
+        _rest = H.rest; _top = H.top; _teeth = H.teeth; _grip = H.grip; _mouse = H.mouse;
+        _len = d.length;
+        _theta = _rest;
+        _drag = _theta;
+        Draw();
+    }
+
+    void Draw() => Moving.Transform = new Transform3D(new Basis(Vector3.Right, (float)_theta), Rest.Origin);
+    double AngleOf(int n) => _rest + (_top - _rest) * n / _teeth;
+    int ToothAt(double theta) => Math.Clamp((int)Math.Floor((theta - _rest) / (_top - _rest) * _teeth + 1e-6), 0, _teeth);
+
+    public override double DistanceTo(Vector3 world)
+    {
+        // Along the grip, its front `grip` of the bar. (The arm's forward direction is (0, s, -c).)
+        var p = ToLocal(world);
+        double c = Math.Cos(_theta), s = Math.Sin(_theta);
+        double along = Math.Clamp(p.Y * s - p.Z * c, _len - _grip, _len);
+        double dy = p.Y - along * s, dz = p.Z + along * c;
+        return Math.Sqrt(p.X * p.X + dy * dy + dz * dz);
+    }
+
+    /// <summary>The angle the hand is at, seen from the hinge (lifting its front is +).</summary>
+    double HandAngle(Pointer p)
+    {
+        var l = ToLocal(p.Position);
+        return Math.Atan2(l.Y, -l.Z);
+    }
+
+    public override void GrabStart(Pointer p)
+    {
+        Held = true;
+        _grabTheta = _theta;
+        _grabHand = HandAngle(p);
+    }
+
+    public override void GrabMove(Pointer p) => Move(_grabTheta + HandAngle(p) - _grabHand, p.Thumb);
+
+    public override void GrabEnd(Pointer p)
+    {
+        Held = false;
+        // Let go, it drops onto the tooth below it.
+        Move(AngleOf(_tooth), false);
+        _drag = _theta;
+        MarkPending();
+    }
+
+    /// <summary>Without the button the pawl stops it going down past its tooth; with it, it goes where it is put.</summary>
+    void Move(double want, bool button)
+    {
+        double lo = button ? _rest : AngleOf(_tooth);
+        _theta = Math.Clamp(want, lo, _top);
+        Draw();
+        int n = ToothAt(_theta);
+        if (n != _tooth && (button || n > _tooth))
+        {
+            if (n > _tooth) Haptic(0.35f, 0.012f);
+            _tooth = n;
+            Emit(Channel, (double)n / _teeth);
+        }
+    }
+
+    public override (bool x, bool y) KeyAxes => (false, true);
+    // S pulls it up a click, W lets it down a click (the button in).
+    public override void KeyWork(Vector2 move, Vector2I step, double dt)
+    {
+        if (step.Y == 0) return;
+        int n = Math.Clamp(_tooth - step.Y, 0, _teeth);
+        Move(AngleOf(n), true);
+        _drag = _theta;
+        MarkPending();
+    }
+
+    public override void Nudge(float dx, float dy)
+    {
+        // Mouse up (dy < 0) pulls it up; down lets it down (the button pressed for you).
+        _drag = Math.Clamp(_drag - dy * _mouse, _rest, _top);
+        Move(_drag, true);
+        MarkPending();
+    }
+
+    public override void Sync(TruckState t)
+    {
+        if (Held) return;
+        int n = (int)Math.Round(Vehicle.HandPullOf(t) * _teeth);
+        if (Awaiting(n == _tooth)) return;
+        _tooth = n;
+        _theta = AngleOf(n);
+        _drag = _theta;
         Draw();
     }
 }

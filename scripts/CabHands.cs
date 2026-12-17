@@ -29,7 +29,7 @@ public sealed class CabHands
 {
     public struct Frame
     {
-        public bool Tracked, GripDown, TriggerDown;
+        public bool Tracked, GripDown, TriggerDown, Thumb;
         public float Trigger;
         public Vector3 Grip, RayOrigin, RayDir;
     }
@@ -87,6 +87,7 @@ public sealed class CabHands
             h.GripWas = f.GripDown;
             h.TriggerWas = f.TriggerDown;
             h.P.Position = f.Grip;
+            h.P.Thumb = f.Thumb;
             if (!f.Tracked) { Release(hand); continue; }
             if (h.Held != null)
             {
@@ -204,7 +205,7 @@ public sealed class CabHands
         {
             if (!c.Enabled) continue;
             double d = c.RayDistance(origin, dir, out double along);
-            if (d < (c.Kind == Control.Kinds.Grab ? _deskGrab : _deskPress) && along < first) { first = along; best = c; }
+            if (d < (c.DeskShape ?? (c.Kind == Control.Kinds.Grab ? _deskGrab : _deskPress)) && along < first) { first = along; best = c; }
         }
         _deskHover = best;
         RefreshHover();

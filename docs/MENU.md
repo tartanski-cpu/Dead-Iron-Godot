@@ -11,6 +11,12 @@ project files (`godot-menu/`).
 - **The maps** are `data/maps.json`, in the web game's start-menu order. A map with `place`
   set (its exported folder) can be started; the rest show "not ported yet". A map port sets
   `place` (and may swap `thumb` for a Godot picture, 480 x 270, `--menupage=none` gives one).
+- **Saved games** (`scripts/GameSave.cs`, 15 Dec 2026): one per map, `user://saves/<map>.json`: where
+  you were (on foot, or in her seat) and her whole `TruckState`, written every `saveEvery` s, on
+  Start menu / Quit, and when the headset puts the game away. Continue (and a map's CARRY ON) takes it
+  back, her engine stopped; NEW GAME / START begins in the barn and the next save replaces the old.
+  Not kept yet: loose kit, parts off her, tools, ruts, the barn crane. Tests: `--place=<id> --save`
+  keeps one, `--resume` takes it back.
 - **Behind it** (`Backdrop.cs`): the last map's ground, trees and a merged Ranger, built from
   the same pieces as the game. Desktop: a camera drifting round her, blurred behind the option
   pages. Headset: you stand still a few metres off her.

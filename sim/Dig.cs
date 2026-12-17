@@ -153,6 +153,42 @@ public sealed class DigMap : IDig
     public void Step(double dt) { }
 
     /// <summary>The ground as surveyed again (a new game).</summary>
+    /// <summary>
+    /// A shovel's stroke at (x, z) (the web's `spade` and `applySpade`). `fill` false: a spadeful comes out, first
+    /// off any mud pushed up there, then out of the ground. `fill` true: a spadeful lands, first filling what has
+    /// been pressed or dug down there, the rest as a heap. A rounded patch: all of it at the middle, none at the edge.
+    /// </summary>
+    public void Spade(double x, double z, bool fill)
+    {
+        var S = Data.Config.kit.shovel;
+        int units = (int)Math.Round(S.depth / D.unit);
+        int xc = (int)Math.Round(x * 100), zc = (int)Math.Round(z * 100);
+        double cx = xc / 100.0 / D.cell - 0.5, cz = zc / 100.0 / D.cell - 0.5;
+        double r = S.radius / D.cell;
+        bool changed = false;
+        for (int j = (int)Math.Ceiling(cz - r); j <= (int)Math.Floor(cz + r); j++)
+            for (int i = (int)Math.Ceiling(cx - r); i <= (int)Math.Floor(cx + r); i++)
+            {
+                double d = Math.Sqrt((i - cx) * (i - cx) + (j - cz) * (j - cz)) / r;
+                int amount = (int)Math.Round(units * (1 - d * d));
+                if (d >= 1 || amount <= 0) continue;
+                int ti = FloorDiv(i, N), tj = FloorDiv(j, N);
+                var t = Tile(ti, tj, true);
+                int k = (j - tj * N) * N + (i - ti * N);
+                int first = fill ? k : N * N + k, then = fill ? N * N + k : k;
+                int off = Math.Min(t[first], amount);
+                t[first] = (byte)(t[first] - off);
+                amount -= off;
+                if (amount > 0 && t[first] == 0) t[then] = (byte)Math.Min(255, t[then] + amount);
+                changed = true;
+            }
+        if (changed)
+        {
+            double o = S.radius * 0.6, px = xc / 100.0, pz = zc / 100.0;
+            touched.AddRange(new[] { px, pz, px - o, pz, px + o, pz, px, pz - o, px, pz + o });
+        }
+    }
+
     public void Clear()
     {
         tiles.Clear();

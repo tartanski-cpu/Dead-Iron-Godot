@@ -28,6 +28,8 @@ public partial class Main : Node3D
     Bench _bench;
     Drive _drive;
     string _shot;
+    bool _showMap, _showCompass, _showTable;
+    int _tableZoom;
     /// <summary>--bayview=x,y,z,yawDeg,pitchDeg: the desktop's eye on foot in her own frame (for pictures of her engine bay); --open=bonnetLeft,fuelCap,...: what is opened on her at the start.</summary>
     float[] _bayView;
     string[] _open;
@@ -41,7 +43,7 @@ public partial class Main : Node3D
     bool _barnLights, _barnCheck, _gantryDemo;
     string _plankDemo;
     float[] _barnView;
-    bool _cranecheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    bool _cranecheck, _hookcheck, _kitcheck, _strapcheck, _anchorcheck, _shovelcheck, _bagcheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -59,6 +61,10 @@ public partial class Main : Node3D
     public static string PlaceId;
     /// <summary>Which kind of truck to drive (data/&lt;kind&gt;.glb), if not data/stage1.json's `truck` (the start menu may set it, or --truck=).</summary>
     public static string TruckKind;
+    /// <summary>The map whose saved game this one keeps (scripts/GameSave.cs), or null (the checks and test drives keep none).</summary>
+    string _saveMap;
+    bool _resume, _keepSave;
+    double _sinceSave;
     GroundClutter _clutter;
     GrassField _grass;
 
@@ -80,11 +86,23 @@ public partial class Main : Node3D
             if (a == "--handcheck") _handcheck = true;
             if (a == "--deskcheck") _deskcheck = true;
             if (a == "--footcheck") _footcheck = true;
+            if (a == "--hookcheck") _hookcheck = true;
+            if (a == "--kitcheck") _kitcheck = true;
+            if (a == "--strapcheck") _strapcheck = true;
+            if (a == "--anchorcheck") _anchorcheck = true;
+            if (a == "--shovelcheck") _shovelcheck = true;
+            if (a == "--bagcheck") _bagcheck = true;
             if (a == "--cranecheck") _cranecheck = true;
             if (a == "--toolcheck") _toolcheck = true;
             if (a == "--partcheck") _partcheck = true;
             if (a == "--mechanic") _mechanic = true;
+            // (--showmap, --showcompass: your paper map and hand compass out from the start, for pictures.)
+            if (a == "--showmap") _showMap = true;
+            if (a == "--showcompass") _showCompass = true;
+            if (a == "--showtable") _showTable = true;
+            if (a.StartsWith("--tablezoom=")) _tableZoom = int.Parse(a.Substring(12));
             if (a == "--inputcheck") _inputcheck = true;
+            if (a == "--seatcheck") _seatcheck = true;
             if (a == "--showhelp") _showHelp = true;
             if (a.StartsWith("--fault=")) Drive.StartCondition = a.Substring(8);
             if (a.StartsWith("--seatlook=")) _seatLook = Array.ConvertAll(a.Substring(11).Split(','), float.Parse);
@@ -107,6 +125,9 @@ public partial class Main : Node3D
             if (a.StartsWith("--truck=")) TruckKind = a.Substring(8);
             if (a.StartsWith("--start=")) _startAt = a.Substring(8);
             if (a == "--barnlights") _barnLights = true;
+            // (--save keeps the map's saved game in a game started with --place=; --resume takes it back first.)
+            if (a == "--save") _keepSave = true;
+            if (a == "--resume") { _keepSave = true; _resume = true; }
             if (a == "--barncheck") _barnCheck = true;
             if (a == "--gantrydemo") _gantryDemo = true;
             if (a.StartsWith("--plankdemo=")) _plankDemo = a.Substring(12);
@@ -177,6 +198,13 @@ public partial class Main : Node3D
         await Breathe("barn");
         // A game starts in the barn, as the web game's: her in its third bay, nose out, and you by the bench
         // (data/stage1.json "startAt": "barn" or "trail"; the drives and clips for the tests keep the trail's start).
+        // The map's saved game (scripts/GameSave.cs): kept in a game started from the menu, taken back by its Continue.
+        bool checking = _handcheck || _deskcheck || _footcheck || _hookcheck || _kitcheck || _strapcheck || _anchorcheck || _shovelcheck || _bagcheck
+            || _cranecheck || _toolcheck || _partcheck || _inputcheck || _seatcheck || _barnCheck || _waterCheck || _mechanic || _gantryDemo || _plankDemo != null;
+        if (whole && !checking && _along < 0 && !_autodrive && !_chase && !_benchThenQuit && (_keepSave || (PlaceId == null && GameStart.MapId != null)))
+            _saveMap = map;
+        var saved = _saveMap != null && (_resume || (PlaceId == null && GameStart.Resume)) ? GameSave.Load(map) : null;
+        if (saved != null) GD.Print($"save: {map} taken back ({(saved.seated ? "in her seat" : "on foot")}, {MenuPrefs.Ago(saved.savedAt)})");
         bool inBarn = barn != null && (_startAt ?? (xr ? _s.S("startAtHeadset", _s.S("startAt", "barn")) : _s.S("startAt", "barn"))) == "barn" && _along < 0 && !_autodrive && !_chase && !_benchThenQuit;
         Vector3 footStart = default;
         float footYaw = 0;
@@ -218,6 +246,8 @@ public partial class Main : Node3D
         // Which truck (port goal 7: her kind names her data, shape and controls), falling back to the Ranger
         // for a kind not exported yet.
         Drive.Kind = TruckKind ?? _s.S("truck", "ranger");
+        // (A saved game is her own kind, whatever the menu shows now.)
+        if (saved != null && Drive.Exported(saved.kind)) Drive.Kind = saved.kind; else saved = null;
         if (!Drive.Exported(Drive.Kind)) { GD.PushWarning($"truck {Drive.Kind} is not exported (data/{Drive.Kind}.glb): the Ranger instead"); Drive.Kind = "ranger"; }
         var model = GD.Load<PackedScene>(Drive.ModelPath(Drive.Kind));
         var parked = PlaceTrucks(model);
@@ -227,7 +257,8 @@ public partial class Main : Node3D
         AddChild(_player);
         // Stand a few metres behind the first truck, looking at her.
         var fwd = new Vector3(-MathF.Sin(_c.StartYaw), 0, -MathF.Cos(_c.StartYaw));
-        if (inBarn) _player.Setup(_c, xr, footStart, footYaw);
+        if (saved != null) _player.Setup(_c, xr, new Vector3(saved.at[0], saved.at[1], saved.at[2]), saved.yaw);
+        else if (inBarn) _player.Setup(_c, xr, footStart, footYaw);
         else _player.Setup(_c, xr, _c.Start - fwd * 9 + new Vector3(fwd.Z, 0, -fwd.X) * 2.5f, _c.StartYaw);
         Diag.Step("player made", clock);
         barn?.Bind(_player);
@@ -265,13 +296,16 @@ public partial class Main : Node3D
         AddChild(_drive);
         // In the barn, the cans, booster and batteries stand on its bench, as in the web game (the scripted checks keep the mat).
         if (inBarn && !_toolcheck && !_partcheck && !_footcheck) _drive.BenchHomes = barn.BenchHomes();
+        _drive.Resumed = saved?.truck;
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
+        if (saved != null && saved.seated) _drive.BoardNow();
+        if (_saveMap != null) GameSave.SaveNow = SaveGame;
         Diag.Step("truck set up", clock);
         barn?.AddWalls(_drive.Ground);
         barn?.CutGround(_terrain, _drive.Patch);
         // The overhead crane, in the world's model (sim/Gantry.cs), worked by its pendant (scripts/BarnCrane.cs).
         barn?.AddCrane(_drive.Sim, _drive.SayWorld);
-        barn?.AddKit(_drive.Sim, _drive.SayKit);
+        barn?.AddKit(_drive.Sim, _drive.SayKit, _drive.DesignOf);
         if (barn != null) { barn.Demo = _gantryDemo; barn.KitDemo = _plankDemo; }
         // The water's surface: the place's rivers and lakes and the test pools, one mesh (scripts/Water.cs).
         if (Water.On("surface"))
@@ -286,11 +320,21 @@ public partial class Main : Node3D
         _drive.HandCheck = _handcheck;
         _drive.DeskCheck = _deskcheck;
         _drive.FootCheck = _footcheck;
+        _drive.HookCheck = _hookcheck;
+        _drive.KitCheck = _kitcheck;
+        _drive.StrapCheck = _strapcheck;
+        _drive.AnchorCheck = _anchorcheck;
+        _drive.ShovelCheck = _shovelcheck;
+        _drive.BagCheck = _bagcheck;
         _drive.CraneCheck = _cranecheck;
         _drive.ToolCheck = _toolcheck;
         _drive.PartCheck = _partcheck;
         _drive.AskMechanic = _mechanic;
+        if (_showMap) _drive.Maps.ToggleMap();
+        if (_showCompass) _drive.Maps.ToggleCompass();
+        if (_showTable) { _drive.LayTableIn = 20; _drive.LayTableZoom = _tableZoom; }
         _drive.InputCheck = _inputcheck;
+        _drive.SeatCheck = _seatcheck;
         if (_seatLook != null) _player.SeatLook(Mathf.DegToRad(_seatLook[0]), Mathf.DegToRad(_seatLook[1]));
         _drive.Chase = _chase;
         _drive.StartView = _startView;
@@ -454,6 +498,25 @@ public partial class Main : Node3D
         return root;
     }
 
+    /// <summary>
+    /// The headset's picture (the menu's too, scripts/menu/StartMenu.cs). Its sharpness (the grainy look a few
+    /// metres off, 14 Dec 2026): each eye's picture is drawn at the headset's recommended size times renderScale (the
+    /// menu's Headset sharpness; a Quest 3's 1680 x 1760 at 1, about 1.2 matching its screen) and never drawn smaller
+    /// and stretched: project.godot turns off the OpenXR vendors plugin's Meta dynamic resolution (on by default),
+    /// which drew it smaller, "somewhat pixelated", whenever the graphics chip was busy, as a whole map kept it.
+    /// Instead foveation takes the load off the picture's edges, drawn coarser than its middle by the headset's own
+    /// density map: that is used only with the viewport's VRS mode XR (before, the level was set and drew nothing).
+    /// </summary>
+    public static void HeadsetPicture(OpenXRInterface xr, Viewport vp, Settings s)
+    {
+        vp.Msaa3D = s.I("msaaQuest", 2) >= 4 || Diag.Msaa4 ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Msaa2X;
+        vp.Scaling3DScale = 1;
+        xr.RenderTargetSizeMultiplier = Diag.Rts > 0 ? Diag.Rts : Math.Clamp(s.F("renderScale", 1), 0.5f, 2f);
+        vp.VrsMode = (s.B("foveation", true) || Diag.Vrs) && !Diag.NoVrs ? Viewport.VrsModeEnum.XR : Viewport.VrsModeEnum.Disabled;
+        xr.FoveationLevel = Math.Clamp(s.I("foveationLevel", 3), 0, 3);
+        xr.FoveationDynamic = s.B("foveationDynamic", true);
+    }
+
     bool StartXr()
     {
         // (--fakexr: the headset's nodes without a headset, scripts/Diag.cs.)
@@ -464,8 +527,7 @@ public partial class Main : Node3D
         var vp = GetViewport();
         vp.UseXR = true;
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-        vp.Msaa3D = _s.I("msaaQuest", 2) >= 4 ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Msaa2X;
-        vp.Scaling3DScale = _s.F("renderScale", 1);
+        HeadsetPicture(xr, vp, _s);
         if (Diag.Msaa0) vp.Msaa3D = Viewport.Msaa.Disabled;
         if (Diag.Scale1) { vp.Scaling3DScale = 1; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; }
         // (The grey picture after a map loaded: project.godot keeps xr/openxr/foveation_with_subsampled_images
@@ -576,7 +638,7 @@ public partial class Main : Node3D
             t.Mesh = merged.Mesh;
             t.Position = at + Vector3.Up * lift;
             t.Rotation = new Vector3(0, yaw, 0);
-            t.Name = $"Ranger{k}";
+            t.Name = $"Truck{k}";
             holder.AddChild(t);
             Cel.Ink(t);
             placed.Add(t.Transform);
@@ -585,8 +647,29 @@ public partial class Main : Node3D
         return placed;
     }
 
+    /// <summary>The game as it stands into the map's save (scripts/GameSave.cs).</summary>
+    void SaveGame()
+    {
+        if (_saveMap == null || _drive?.Truck == null || _player == null) return;
+        var (at, yaw) = _player.Where();
+        GameSave.Write(new GameSave.Data { map = _saveMap, kind = Drive.Kind, time = _drive.Time, seated = _drive.Seated, at = new[] { at.X, at.Y, at.Z }, yaw = yaw, truck = _drive.Truck });
+        _sinceSave = 0;
+    }
+
+    public override void _Notification(int what)
+    {
+        // (The headset puts a game away without warning: its menu button, taking it off, another app.)
+        if (what == NotificationWMCloseRequest || what == NotificationApplicationPaused || what == NotificationApplicationFocusOut) SaveGame();
+    }
+
+    public override void _ExitTree()
+    {
+        if (GameSave.SaveNow == (System.Action)SaveGame) GameSave.SaveNow = null;
+    }
+
     public override void _Process(double delta)
     {
+        if (_saveMap != null && _drive != null && (_sinceSave += delta) >= _s.F("saveEvery", 60)) SaveGame();
         if (_drive == null) return;   // (still building the place behind the loading card)
         _frame++;
         UpdateVeil(delta);
@@ -600,6 +683,7 @@ public partial class Main : Node3D
             if (_grass != null) GD.Print($"grass: {_grass.Count} clumps drawn, eye at {_player.Eye.GlobalPosition}");
             GD.Print($"drawn: {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draw calls, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} triangles, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)} objects{(Cel.On ? " (cel look)" : "")}, her body at {_drive.BodyAt}");
             GD.Print($"saved {_shot}");
+            SaveGame();
             GetTree().Quit();
         }
         if (_framesDir != null && _drive.Time >= _framesFrom)

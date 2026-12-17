@@ -168,5 +168,25 @@
   "id": "planks-mud",
   "about": "Rear-wheel drive, second gear, into lane A with four planks laid under her wheels' lines over the start of the soft section: wheels on wood (firm, its own grip), planks sinking under her, then off their ends into the mud.",
   "kind": "ranger"
+ },
+ {
+  "id": "engine-start-scout",
+  "about": "A healthy Scout started, idled, revved in neutral and let back: her own four-cylinder diesel, starter and governor.",
+  "kind": "scout"
+ },
+ {
+  "id": "turn-scout",
+  "about": "The Scout in second on the straight, the wheel put half over: her short wheelbase, steering and roll.",
+  "kind": "scout"
+ },
+ {
+  "id": "hill-scout-handbrake",
+  "about": "The Scout up lane B's climb in low range, stopped on the foot brake, her car handbrake pulled three clicks of seven, the brake let off: how far it holds her (handPull).",
+  "kind": "scout"
+ },
+ {
+  "id": "mud-four-low-scout",
+  "about": "The Scout in four-wheel drive, low range, second, across lane A's soft section: a light truck on soft ground.",
+  "kind": "scout"
  }
 ]

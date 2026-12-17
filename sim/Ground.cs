@@ -59,6 +59,8 @@ public abstract class Ground
 
     // ---- anchors ----
     public readonly Dictionary<string, Anchor> Anchors = new();
+    /// <summary>The ids in Anchors that are ground anchors of the kit (sim/Planks.cs UseKitAnchors), so the trees need not be looked through each tick.</summary>
+    public readonly HashSet<string> KitAnchors = new();
     public static double AnchorHeight(string kind) => kind == "post" ? 0.75 : kind == "tree" ? 0.6 : 0.1;
     public Anchor AnchorById(string id) => id != null && Anchors.TryGetValue(id, out var a) ? a : null;
     /// <summary>Where the cable goes round an anchor (world).</summary>

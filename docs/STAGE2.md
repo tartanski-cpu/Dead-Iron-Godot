@@ -28,6 +28,55 @@ what is ported), towing another truck, snatch blocks, ropes, planks, ramps, logs
 decks and trailers, the jack, track throwing, tyre inflation, the parts and tools. They come with
 the stages that need them.
 
+**The winch's hook on foot (the recovery kit, step 1, 15 Dec 2026; `scripts/HookHands.cs`).** The
+web game's hook hands: desktop, look at her hook and click (E, a controller's A) to take it; it is
+carried in front of you on its cable; look at a tree or post within reach (a yellow ring shows which)
+and click: it goes round it; click at the ground to put it down there, Q (B) at your feet, by her
+bumper home. Headset: grip (or trigger) by the hook takes it, carried while held, let go by a trunk
+(the ring shows it) hooks on, anywhere else it is put down. Then the winch lever in her cab (Z, a
+controller's X) winds her in. Carried past her cable it is pulled from your hand. The ring is one
+draw call while shown. `--hookcheck` (with `--place=rubicon --start=trail --fault=none`) does it all
+with made-up hands and winds her 1.5 m to a tree. The Scout's and Laird's exports have no hook yet.
+
+**Her planks ride on her (the recovery kit, step 2).** Each player's truck (`truck-<n>`) starts with her
+loadout's planks stowed (`Planks.NewKit`, `CONFIG.kit.loadout`; only the kinds worked so far, `Planks.WORKED`),
+drawn where the web game carries them (`kitStow`, on edge two deep or flat on a roof rack: `Barn.StowAt`), in
+the planks' one multimesh. Desktop: look at her stack and click to take one; Q by her puts it back on her
+(intent `kitStow`). Headset: grip on her stack takes one; let go by it puts it back. `--kitcheck` does it all.
+
+Recovery kit step 3, the tree strap and snatch block (web `sim/kit.ts` strap and `sim/winch.ts` `via`): the strap rides
+coiled on her side (`kitStow.strap`); take it, put it round a tree (desktop click at the trunk, headset trigger by the
+trunk), take the hook and click the block (headset: the other button by the block) to run the cable through it, then put
+the hook back on her own front tow hook: two lines, twice the pull at half the speed (`WinchState.via`, the block's load
+weighed against the strap's rating in `Planks.StepStraps`: it frays, and parts on a hard snatch). Drawn by
+`scripts/StrapHands.cs` (two draw calls a strap). `--strapcheck` does it all (use flat ground, e.g. `--along=120`).
+
+Recovery kit step 4, the ground anchor (web change set 406: `sim/kit.ts` `stepAnchors`, `anchorHold`; `sim/terrain.ts`
+`useKitAnchors`): no truck goes out with one; a pair lies on the barn floor in front of the planks' rack (as many as
+you take), and once taken Q by her puts it on her load floor. Laid on the ground (a click at the ground, shackle toward
+you) it is an anchor like a tree, `ground:<id>` (`Planks.UseKitAnchors` keeps it in `Ground.Anchors`), so the hook and
+the strap take it. Pulled harder than it holds (`CONFIG.kit.anchor`: 60 kN set, a quarter of that just laid, less in
+bog or on rock) it drags toward the pull and digs in as it goes. Not taken up with a hook or strap on it.
+`scripts/AnchorHands.cs` (two draw calls an anchor). `--anchorcheck` (with `--along=120`): it dragged 0.5 m, set to
+83 % and held 21 kN.
+
+Recovery kit step 5, the shovel (web `sim/kit.ts` `shovelStroke`, `sim/dig.ts` `spade`): clipped flat to her side
+(`kitStow.shovel`). A stroke with the blade empty takes a rounded spadeful (`CONFIG.kit.shovel`: 10 cm deep at its middle,
+0.4 m across) out of the ground, the next throws it where it is to land; at most one stroke in 0.6 s. Both ground models
+have it (`IDig.Spade`: the dig map as the web's, the soil map keeping the volume, its walls slumping by its own rule).
+Desktop: click at the ground within 2.9 m digs, then within 4.5 m throws. Headset: blade to the ground and the trigger
+digs; the trigger again throws the way the shovel points. `scripts/ShovelHands.cs` (one draw call, one more for the
+spadeful). `--shovelcheck` (e.g. `--along=200`).
+
+Recovery kit step 6, the lifting bag (web `sim/liftBag.ts`, line for line in `sim/LiftBag.cs`; `CONFIG.kit.bag`, the
+Ranger's the large one by `loadout.ranger.bagSize`): rolled on her bed; laid flat under her with its hose in hand
+(intent `bagLay`), the hose on any exhaust it reaches (`bagHose`; a tall stack is taken anywhere up from `stackFrom`).
+Her running engine's exhaust fills it (half her swept volume a turn, less as its pressure nears `engineMost`); it rises
+to meet her body's box and pushes there, pressure times its flat, steadied, as `TruckState.haul` in her step; hose off,
+it lets down. Taken by its hose's end (`kitTake` third arg 1) the bag stays lying. `scripts/BagHands.cs` (one draw
+call, one more for the hose). `--bagcheck` (`--along=200`): at 2,000 rpm it lifted her right side 35 cm in 40 s.
+(The planks are worked by `scripts/BarnKit.cs`, so on a map with a barn: every real map.)
+
 **Tracked kinds (the Morvern Brock, 11 Dec 2026).** Her driving was in the model from the first
 port (`straight-brock`); added: her SPADE ANCHOR (`sim/Spade.cs`, the web's `spade.ts`; the force in
 `Vehicle.Step` where the web's is), the winch box's `hoistIn` / `hoistOut`, and three traces of hers

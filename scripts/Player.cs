@@ -145,6 +145,14 @@ public partial class Player : Node3D
         ApplySeat();
     }
 
+    /// <summary>Where you stand and which way you face, as Place takes it (for the save, scripts/GameSave.cs):
+    /// the headset's floor origin, or the desktop eye's feet.</summary>
+    public (Vector3 at, float yaw) Where()
+    {
+        if (Xr) return (_origin.GlobalPosition - Vector3.Up * _lift, _origin.Rotation.Y);
+        return (Eye.GlobalPosition - Vector3.Up * EyeHeight, _yaw);
+    }
+
     /// <summary>Out of the seat, standing at `at` facing `yaw`.</summary>
     public void StandAt(Vector3 at, float yaw)
     {
@@ -224,6 +232,9 @@ public partial class Player : Node3D
     /// <summary>A desktop camera at (x, height above ground, z), turned and pitched, flying (for pictures).</summary>
     /// <summary>Desktop: the free-fly camera (J) is on.</summary>
     public bool Flying { get => _fly; set => _fly = value; }
+
+    /// <summary>Desktop, on foot: look up or down (rad; for pictures).</summary>
+    public void Pitch(float pitch) { _pitch = pitch; Eye.Rotation = new Vector3(_pitch, _yaw, 0); }
 
     public void Look(Vector3 at, float yaw, float pitch)
     {

@@ -43,7 +43,7 @@ public static class TruckMerge
         return new MeshInstance3D { Mesh = mesh, Name = "MergedTruck" };
     }
 
-    static Transform3D LocalTo(Node3D n, Node root)
+    public static Transform3D LocalTo(Node3D n, Node root)
     {
         var t = Transform3D.Identity;
         for (Node p = n; p != null && p != root; p = p.GetParent())
@@ -53,7 +53,7 @@ public static class TruckMerge
 
     static void Walk(Node n, Node root, Dictionary<Material, Part> parts, StandardMaterial3D plain, System.Func<Node, bool> keep)
     {
-        if (n is MeshInstance3D mi && mi.Visible && mi.Mesh != null && (keep == null || keep(mi)))
+        if (n is MeshInstance3D mi && mi.Visible && mi.Mesh != null && (keep == null || keep(mi)) && !CabCompass.IsDrum(mi) && !GpsUnit.IsScreen(mi))   // (her compass's drum is drawn turning, her GPS's screen live: scripts/CabCompass.cs, GpsUnit.cs)
         {
             var xf = LocalTo(mi, root);
             var nb = xf.Basis.Inverse().Transposed();

@@ -24,7 +24,7 @@ public partial class StartMenu : Node3D
 {
     public const string ScenePath = "res://scenes/menu.tscn";
     const string GamePath = "res://scenes/main.tscn";
-    static readonly string[] GameSwitches = { "--bench", "--shot=", "--view=", "--autodrive", "--handcheck", "--deskcheck", "--footcheck", "--toolcheck", "--inputcheck", "--showhelp", "--fault=", "--chase", "--shot-at=", "--seatlook=", "--place=", "--along=", "--bayview=", "--open=", "--play", "--watercheck", "--startat=", "--autospeed=", "--frames=" };
+    static readonly string[] GameSwitches = { "--bench", "--shot=", "--view=", "--autodrive", "--handcheck", "--deskcheck", "--footcheck", "--toolcheck", "--inputcheck", "--seatcheck", "--showhelp", "--fault=", "--chase", "--shot-at=", "--seatlook=", "--place=", "--along=", "--bayview=", "--open=", "--play", "--watercheck", "--startat=", "--autospeed=", "--frames=" };
 
     MenuUi _ui;
     MenuBoard _board;
@@ -123,7 +123,10 @@ public partial class StartMenu : Node3D
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         // The headset's session begins while the menu is up, so the menu asks for the game's refresh
         // rate (Main's own request comes after the session has begun when it is loaded from here).
-        float want = Settings.Load("res://data/stage1.json").F("refreshRate", 72);
+        var settings = Settings.Load("res://data/stage1.json");
+        float want = settings.F("refreshRate", 72);
+        // (Its picture as the game's: size, smoothing and foveation, scripts/Main.cs HeadsetPicture.)
+        Main.HeadsetPicture(xr, vp, settings);
         void Rate()
         {
             foreach (var r in xr.GetAvailableDisplayRefreshRates())

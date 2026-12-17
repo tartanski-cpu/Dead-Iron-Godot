@@ -33,7 +33,7 @@ public sealed class TruckParts
     };
 
     /// <summary>Whether a control in the export is worked in Godot (the main list's always; an extra one only if the model takes its channel).</summary>
-    public static bool Live(string mesh, string channel) => !(mesh.StartsWith("xct") || mesh.StartsWith("xou")) || SimChannels.Contains(channel);
+    public static bool Live(string mesh, string channel) => !(mesh.StartsWith("xct") || mesh.StartsWith("xou")) || SimChannels.Contains(channel) || channel is "gpsIn" or "gpsOut";   // (the dash GPS's zoom: scripts/GpsUnit.cs)
 
     /// <summary>Names of the meshes moved by this class or by Dials.cs (prefix before _&lt;k&gt;).</summary>
     static readonly string[] Own = { "ndl", "inc", "cab", "crn", "jib", "jbi", "jbc", "jbr", "lgb", "lgr", "hok" };
@@ -129,7 +129,7 @@ public sealed class TruckParts
     double _rampAlong, _rampDrop, _cableLen;
     readonly List<(Node3D beam, Node3D ram)> _legs = new();
     Node3D _hook;
-    MeshInstance3D _hookCable;
+    MeshInstance3D _hookCable, _hookCable2;
 
     public TruckParts(PackedScene model, Node3D body, string controlsJson, VehicleSpec T)
     {
@@ -188,12 +188,14 @@ public sealed class TruckParts
                 s++;
             }
         }
-        if (R.ContainsKey("hook"))
+        // (A kind exported before the hook was (the Scout's and the Laird's models): a plain forged hook drawn here
+        // in its place, so her winch's hook can be seen and taken on foot. One draw call, as the exported one.)
+        if (R.ContainsKey("hook") || (T.winch != null && !T.noWinch))
         {
             // (The hook and its cable hang in the world, not on her: put under her parent.)
             _hook = new Node3D { Name = "Hook" };
             body.GetParent().AddChild(_hook);
-            var m = Group(n => Is(n, "hok"), "mesh");
+            var m = R.ContainsKey("hook") ? Group(n => Is(n, "hok"), "mesh") : PlainHook();
             if (m != null) _hook.AddChild(m);
             _hookCable = new MeshInstance3D
             {
@@ -203,14 +205,40 @@ public sealed class TruckParts
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             };
             body.GetParent().AddChild(_hookCable);
+            // (Through a snatch block the cable runs in two lines: fairlead to block, block to hook.)
+            _hookCable2 = new MeshInstance3D { Name = "HookCable2", Mesh = _hookCable.Mesh, MaterialOverride = _hookCable.MaterialOverride, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+            body.GetParent().AddChild(_hookCable2);
         }
         src.Free();
+    }
+
+    /// <summary>
+    /// A plain forged hook in the exported hook's frame (its eye up at the origin along +y when hung, the hook's bow
+    /// below): a shank, the bow and the eye in one mesh, for a kind whose model has none of its own.
+    /// </summary>
+    static MeshInstance3D PlainHook()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        void Add(Mesh mesh, Transform3D at) => st.AppendFrom(mesh, 0, at);
+        Add(new TorusMesh { InnerRadius = 0.022f, OuterRadius = 0.04f, Rings = 10, RingSegments = 6 }, new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2), new Vector3(0, -0.02f, 0)));
+        Add(new CylinderMesh { TopRadius = 0.016f, BottomRadius = 0.018f, Height = 0.1f, RadialSegments = 8, Rings = 1 }, new Transform3D(Basis.Identity, new Vector3(0, -0.1f, 0)));
+        Add(new TorusMesh { InnerRadius = 0.035f, OuterRadius = 0.065f, Rings = 12, RingSegments = 6 }, new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2), new Vector3(0.03f, -0.19f, 0)));
+        return new MeshInstance3D
+        {
+            Name = "mesh",
+            Mesh = st.Commit(),
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.3f, 0.3f, 0.3f), Metallic = 0.6f, Roughness = 0.5f },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
     }
 
     /// <summary>The node a part of hers named `mesh` (a control's, a needle's) hangs in: her tipping cab if it rides it, else her body.</summary>
     public Node3D ParentOf(string mesh) => Cab != null && _x.InCab.Contains(mesh) ? Cab : _body;
 
     /// <summary>A place in her body's frame, in the frame of the node `ParentOf(mesh)` gives.</summary>
+    /// <summary>A place of her body's frame in her tipping cab's frame (or her body's, with no such cab).</summary>
+    public Transform3D InCabFrame(Transform3D bodyFrame) => Cab != null ? _hinge.AffineInverse() * bodyFrame : bodyFrame;
     public Transform3D Into(string mesh, Transform3D bodyFrame) => ParentOf(mesh) == Cab && Cab != null ? _hinge.AffineInverse() * bodyFrame : bodyFrame;
 
     public Extras Data => _x;
@@ -227,6 +255,19 @@ public sealed class TruckParts
                 Cab.AddChild(c.Root);
                 c.Root.Transform = _hinge.AffineInverse() * tr;
             }
+    }
+
+    /// <summary>A length of cable drawn straight from `a` to `b`.</summary>
+    static void Line(MeshInstance3D m, Vector3 a, Vector3 b)
+    {
+        var run = a - b;
+        float len = run.Length();
+        m.Visible = len > 0.05f;
+        if (!m.Visible) return;
+        var dir = run / len;
+        var axis = Vector3.Up.Cross(dir);
+        var q = axis.LengthSquared() < 1e-10f ? Quaternion.Identity : new Quaternion(axis.Normalized(), Vector3.Up.AngleTo(dir));
+        m.GlobalTransform = new Transform3D(new Basis(q) * Basis.FromScale(new Vector3(1, len, 1)), (a + b) / 2);
     }
 
     /// <summary>Each frame, after her body is placed: cab, crane, legs, hook. `fairlead` and `hook`: world places from the model.</summary>
@@ -279,16 +320,18 @@ public sealed class TruckParts
                 var q = axis.LengthSquared() < 1e-10f ? (dir.Y > 0 ? Quaternion.Identity : new Quaternion(Vector3.Right, Mathf.Pi)) : new Quaternion(axis.Normalized(), Vector3.Up.AngleTo(dir));
                 _hook.GlobalTransform = new Transform3D(new Basis(q), h);
             }
-            // Its cable, straight from the fairlead (the jib's head) to the hook.
-            var run = f - h;
-            float len = run.Length();
-            _hookCable.Visible = len > 0.05f;
-            if (_hookCable.Visible)
+            // Its cable, straight from the fairlead (the jib's head) to the hook; or by way of a snatch block.
+            var via = t.winch.via?.at;
+            if (via != null)
             {
-                var dir = run / len;
-                var axis = Vector3.Up.Cross(dir);
-                var q = axis.LengthSquared() < 1e-10f ? Quaternion.Identity : new Quaternion(axis.Normalized(), Vector3.Up.AngleTo(dir));
-                _hookCable.GlobalTransform = new Transform3D(new Basis(q).Scaled(new Vector3(1, len, 1)), (f + h) / 2);
+                var b = new Vector3((float)via[0], (float)via[1], (float)via[2]);
+                Line(_hookCable, f, b);
+                Line(_hookCable2, b, h);
+            }
+            else
+            {
+                Line(_hookCable, f, h);
+                _hookCable2.Visible = false;
             }
         }
     }

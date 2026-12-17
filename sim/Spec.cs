@@ -42,6 +42,13 @@ public sealed class VehicleSpec
     /// <summary>Her cab tips forward to open the engine (the Drover's): she has no bonnet panels.</summary>
     public CabTilt cabTilt;
     public string id, name;
+    /// <summary>Where she carries each kind of her recovery kit (design frame, the web game's `kitStow`), and whether her planks lie flat on a roof rack (`kitFlat`).</summary>
+    public Dictionary<string, double[]> kitStow;
+    public bool kitFlat;
+    /// <summary>Her load floor (design frame: half its width x, its height y, from and to along z), or her stores deck; null for none.</summary>
+    public FloorSpec loadFloor, stores;
+    /// <summary>Her tailpipe's mouth (design frame).</summary>
+    public double[] exhaust;
     public double mass, drag;
     public double[] com;
     public Inertia inertia;
@@ -187,3 +194,6 @@ public sealed class Crane
     public Extend extend;
     public Legs legs;
 }
+
+/// <summary>A floor on her (the web's `loadFloor`): half its width, its height, and its span along her (design frame).</summary>
+public sealed class FloorSpec { public double x, y; public double[] z; }

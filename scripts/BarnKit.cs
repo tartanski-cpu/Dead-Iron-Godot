@@ -25,6 +25,10 @@ namespace DeadIron;
 public partial class Barn
 {
     Action<string, double, string, double[]> _kitSay;
+    /// <summary>A truck's design frame in the world as she is drawn now (null if she is not drawn).</summary>
+    Func<string, Transform3D?> _designOf;
+    /// <summary>VR: a hand let go this near her planks' place puts the plank back on her (m).</summary>
+    const float HAND_STOW = 0.6f;
     MultiMeshInstance3D _planks;
     MeshInstance3D _ghost;
     Vector3 _rack;
@@ -35,18 +39,26 @@ public partial class Barn
     /// <summary>Desktop: how far ahead the look lays a plank (m, the web game's), how near the look's line a thing must be.</summary>
     const float LAY_REACH = 4.5f, TAKE_REACH = 3.5f, LOOK_NEAR = 0.3f, RACK_REACH = 2.6f, HAND_RACK = 0.45f, HAND_PLANK = 0.3f;
 
+    /// <summary>Where the barn's ground anchors lie on its floor (world; their boom along the barn's depth), once the kit is set up.</summary>
+    public Transform3D? AnchorFloor { get; private set; }
+    /// <summary>The middle of the barn's ground anchors, where a hand or a look takes one.</summary>
+    public Vector3? AnchorSpot => AnchorFloor is Transform3D t ? t * new Vector3(0, 0.1f, 0.55f) : null;
+
     /// <summary>The kit's line for the readout: what a click would do, or what to do with what you carry.</summary>
     public string KitLine => _kitLine;
 
     /// <summary>The kit put to work (Main, once the drive is set up): the planks are the simulation's, worked by intents.</summary>
-    public void AddKit(Simulation sim, Action<string, double, string, double[]> say)
+    public void AddKit(Simulation sim, Action<string, double, string, double[]> say, Func<string, Transform3D?> designOf)
     {
         _sim = sim;
         _kitSay = say;
+        _designOf = designOf;
         var P = Data.Config.kit.plank;
         // (The rack's place: the web game's SHELF_STOCK plank, at the back shelves' front edge; the hand reaches its middle.)
         float depth = (float)_plan.GetProperty("barn").GetProperty("depth").GetDouble();
         _rack = _toWorld * new Vector3(-11.15f, 0.62f + 0.15f, depth / 2 - 0.5f);
+        // (The ground anchors: a pair on the floor in front of the planks' rack, beyond the ramps: the web's SHELF_STOCK anchor.)
+        AnchorFloor = new Transform3D(_toWorld.Basis, _toWorld * new Vector3(-11.45f, 0, depth / 2 - 1.15f));
         var box = new BoxMesh { Size = new Vector3((float)P.width, (float)P.thick, (float)P.length) };
         var wood = new StandardMaterial3D { AlbedoColor = new Color(0.56f, 0.42f, 0.27f), Roughness = 0.9f };
         box.Material = wood;
@@ -108,7 +120,7 @@ public partial class Barn
 
     KitPiece Carried(int hand = -1)
     {
-        foreach (var k in _sim.kit.Values) if (k.place == "held" && k.holder == ME && (hand < 0 || k.hand == hand)) return k;
+        foreach (var k in _sim.kit.Values) if (k.kind == "plank" && k.place == "held" && k.holder == ME && (hand < 0 || k.hand == hand)) return k;
         return null;
     }
 
@@ -147,6 +159,14 @@ public partial class Barn
         return L.Origin + u * a;
     }
 
+    /// <summary>The nearest point to `p` on a plank's middle line, the plank placed at `L`.</summary>
+    static Vector3 NearestOnLine(Transform3D L, Vector3 p)
+    {
+        var u = L.Basis.Z.Normalized();
+        float h = (float)Data.Config.kit.plank.length / 2;
+        return L.Origin + u * Mathf.Clamp((p - L.Origin).Dot(u), -h, h);
+    }
+
     /// <summary>Desktop: the plank looked at (laid, within reach), or null.</summary>
     KitPiece LookedPlank(Transform3D eye)
     {
@@ -167,6 +187,67 @@ public partial class Barn
         return best;
     }
 
+    /// <summary>A stowed plank's place on her (the web game's kitHands `stowAt`): on edge two deep outward and then a row above, or flat side by side on a roof rack. Null if she is not drawn.</summary>
+    Transform3D? StowAt(KitPiece k)
+    {
+        if (!_sim.trucks.TryGetValue(k.on ?? "", out var t)) return null;
+        var D = _designOf?.Invoke(t.id);
+        var s = Data.SpecOf(t).kitStow != null && Data.SpecOf(t).kitStow.TryGetValue(k.kind, out var a) ? a : null;
+        if (D == null || s == null) return null;
+        int slot = 0;
+        foreach (var o in _sim.kit.Values) if (o != k && o.kind == k.kind && o.place == "stowed" && o.on == k.on && string.CompareOrdinal(o.id, k.id) < 0) slot++;
+        var P = Data.Config.kit.plank;
+        float x = (float)s[0], y = (float)s[1], z = (float)s[2];
+        float out_ = Math.Sign(x) == 0 ? -1 : Math.Sign(x);
+        if (Data.SpecOf(t).kitFlat) return D.Value * new Transform3D(Basis.Identity, new Vector3(x + slot * (float)(P.width + 0.012), y, z));
+        return D.Value * new Transform3D(new Basis(Vector3.Forward, Mathf.Pi / 2), new Vector3(x + out_ * (slot % 2) * (float)(P.thick + 0.006), y + slot / 2 * (float)(P.width + 0.012), z));
+    }
+
+    /// <summary>Where her planks go (world, the first slot's middle), the truck nearest `p` that carries planks within `reach`: for putting one back.</summary>
+    (string truck, Vector3 at)? StowPlace(Vector3 p, float reach)
+    {
+        (string, Vector3)? best = null;
+        float bd = reach;
+        foreach (var t in _sim.trucks.Values)
+        {
+            var D = _designOf?.Invoke(t.id);
+            var st = Data.SpecOf(t).kitStow;
+            if (D == null || st == null || !st.TryGetValue("plank", out var s)) continue;
+            var at = D.Value * new Vector3((float)s[0], (float)s[1], (float)s[2]);
+            float d = at.DistanceTo(p);
+            if (d < bd) { bd = d; best = (t.id, at); }
+        }
+        return best;
+    }
+
+    /// <summary>For the checks: where the first plank stowed on her lies (world), or null.</summary>
+    public Vector3? StowedPlankAt()
+    {
+        if (_sim == null) return null;
+        foreach (var k in _sim.kit.Values) if (k.kind == "plank" && k.place == "stowed" && StowAt(k) is Transform3D L) return L.Origin;
+        return null;
+    }
+
+    /// <summary>Desktop: the plank on her looked at (within reach), or null.</summary>
+    KitPiece LookedStowed(Transform3D eye)
+    {
+        KitPiece best = null;
+        float bestD = LOOK_NEAR;
+        foreach (var k in _sim.kit.Values)
+        {
+            if (k.kind != "plank" || k.place != "stowed") continue;
+            var L = StowAt(k);
+            if (L == null) continue;
+            var u = L.Value.Basis.Z.Normalized();
+            for (float a = -1.2f; a <= 1.2f; a += 0.1f)
+            {
+                float d = OffLook(eye, L.Value.Origin + u * a, TAKE_REACH);
+                if (d < bestD) { bestD = d; best = k; }
+            }
+        }
+        return best;
+    }
+
     /// <summary>Desktop: a click on foot. True if the kit took it (a plank laid, taken off the rack, or taken up).</summary>
     public bool KitClick()
     {
@@ -181,7 +262,7 @@ public partial class Barn
             return true;
         }
         if (OffLook(eye, _rack, RACK_REACH) < LOOK_NEAR + 0.15f) { _kitSay("kitNew", 1, "plank", null); return true; }
-        var k = LookedPlank(eye);
+        var k = LookedPlank(eye) ?? LookedStowed(eye);
         if (k != null) { _kitSay("kitTake", 1, k.id, null); return true; }
         return false;
     }
@@ -192,7 +273,9 @@ public partial class Barn
         if (_sim == null || _kitSay == null || _p == null) return false;
         var held = Carried();
         if (held == null) return false;
+        var her = StowPlace(_p.Eye.GlobalPosition, (float)Data.Config.kit.stowReach + 1.2f);
         if (_p.Eye.GlobalPosition.DistanceTo(_rack) < RACK_REACH) _kitSay("kitShelf", 1, held.id, null);
+        else if (her != null) _kitSay("kitStow", 1, held.id, null);
         else
         {
             var f = Feet();
@@ -225,7 +308,9 @@ public partial class Barn
             {
                 used[h] = true;
                 if (!released) continue;
+                var her = StowPlace(f.Grip, HAND_STOW);
                 if (f.Grip.DistanceTo(_rack) < HAND_RACK * 2) _kitSay("kitShelf", h, held.id, null);
+                else if (her != null) _kitSay("kitStow", h, held.id, null);
                 else
                 {
                     var along = -hands[h].Z;
@@ -238,7 +323,9 @@ public partial class Barn
             if (f.Grip.DistanceTo(_rack) < HAND_RACK) { _kitSay("kitNew", h, "plank", null); used[h] = true; continue; }
             foreach (var k in _sim.kit.Values)
             {
-                if (k.kind != "plank" || k.place != "laid" || NearestOn(k, f.Grip).DistanceTo(f.Grip) > HAND_PLANK) continue;
+                if (k.kind != "plank" || (k.place != "laid" && k.place != "stowed")) continue;
+                if (k.place == "laid" && NearestOn(k, f.Grip).DistanceTo(f.Grip) > HAND_PLANK) continue;
+                if (k.place == "stowed" && (StowAt(k) is not Transform3D L || NearestOnLine(L, f.Grip).DistanceTo(f.Grip) > HAND_PLANK)) continue;
                 var feet = Feet();
                 _kitSay("kitTake", h, k.id, new double[] { feet.X, feet.Z });
                 used[h] = true;
@@ -267,6 +354,10 @@ public partial class Barn
                 if (k.health <= 0) continue;   // (a broken plank is gone: the web game draws it in halves; here it goes)
                 mm.SetInstanceTransform(n++, Lie(k.at[0], k.at[1], k.yaw, k.sink));
             }
+            else if (k.place == "stowed")
+            {
+                if (StowAt(k) is Transform3D at) mm.SetInstanceTransform(n++, at);
+            }
             else if (k.place == "held" && k.holder == ME)
             {
                 Transform3D at;
@@ -282,7 +373,7 @@ public partial class Barn
                     var p = Placement(aim.X, aim.Z, YawOf(flat));
                     _ghost.GlobalTransform = Lie(p.x, p.z, p.yaw, 0).Translated(Vector3.Up * 0.005f);
                     ghost = !_p.Seated;
-                    _kitLine = $"\n{(p.wedged ? "Click: wedge the plank against this wheel" : "Click: lay the plank here")}    {Keys.Names("putDown")}: {(_p.Eye.GlobalPosition.DistanceTo(_rack) < RACK_REACH ? "back on the rack" : "put it down")}";
+                    _kitLine = $"\n{(p.wedged ? "Click: wedge the plank against this wheel" : "Click: lay the plank here")}    {Keys.Names("putDown")}: {(_p.Eye.GlobalPosition.DistanceTo(_rack) < RACK_REACH ? "back on the rack" : StowPlace(_p.Eye.GlobalPosition, (float)Data.Config.kit.stowReach + 1.2f) != null ? "back on her" : "put it down")}";
                 }
                 mm.SetInstanceTransform(n++, at);
             }
@@ -294,6 +385,7 @@ public partial class Barn
         {
             if (OffLook(eye, _rack, RACK_REACH) < LOOK_NEAR + 0.15f) _kitLine = "\nClick: take a plank off the rack";
             else if (LookedPlank(eye) != null) _kitLine = "\nClick: take up the plank";
+            else if (LookedStowed(eye) != null) _kitLine = "\nClick: take a plank off her";
         }
     }
 

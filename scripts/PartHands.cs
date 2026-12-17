@@ -63,7 +63,7 @@ public sealed class PartHands
         }
     }
 
-    static Vector3 D2B(string controlsJson)
+    public static Vector3 D2B(string controlsJson)
     {
         var raw = Json.ParseString(Godot.FileAccess.GetFileAsString(controlsJson)).AsGodotDictionary();
         var a = raw["places"].AsGodotDictionary()["designToBody"].AsGodotArray();
