@@ -28,6 +28,9 @@ public static class GameSave
         public float[] at;
         public float yaw;
         public TruckState truck;
+        /// <summary>The radio's tips and which wrecks this game has (scripts/RumourWorld.cs), and those you have come near, as they stand. None in an older save: new wrecks are dealt.</summary>
+        public RumourState rumours;
+        public System.Collections.Generic.List<TruckState> wrecks;
     }
 
     static readonly JsonSerializerOptions Json = new()

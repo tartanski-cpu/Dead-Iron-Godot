@@ -63,6 +63,7 @@ public sealed class Simulation
     /// <summary>A truck put down far from anybody is left asleep, not stepped, until somebody comes near (WakeOnce) or something is done to her.</summary>
     public void Rest(string id) { still[id] = double.MaxValue; resting.Add(id); }
     /// <summary>One left resting wakes, settles onto the ground and sleeps again as any truck does.</summary>
+    public bool Resting(string id) => resting.Contains(id);
     public void WakeOnce(string id) { if (resting.Remove(id)) still.Remove(id); }
 
     void Emit(string kind) => events.Add((kind, about));

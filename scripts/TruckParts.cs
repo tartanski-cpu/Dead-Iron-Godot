@@ -30,6 +30,7 @@ public sealed class TruckParts
     public static readonly HashSet<string> SimChannels = new()
     {
         "cabTilt", "jibLeft", "jibRight", "jibUp", "jibDown", "jibOut", "jibIn", "hoistIn", "hoistOut", "legsOut", "legsIn", "ctis", "dome",
+        "cbUp", "cbDown", "cb16",
     };
 
     /// <summary>Whether a control in the export is worked in Godot (the main list's always; an extra one only if the model takes its channel).</summary>

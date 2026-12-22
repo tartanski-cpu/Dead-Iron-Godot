@@ -158,6 +158,7 @@ public sealed class MapHands
             _sheet.Visible = desk || hand;
             if (_sheet.Visible)
             {
+                Marks?.Update();
                 SetOnTop(_sheetMat, desk);
                 if (desk)
                 {
@@ -212,6 +213,13 @@ public sealed class MapHands
         float hx = _sizeX / 2, hz = _sizeZ / 2;
         return new Vector2((_offX + (Math.Clamp(x, -hx, hx) + hx) / _scale) / _size, (_offZ + (Math.Clamp(z, -hz, hz) + hz) / _scale) / _size);
     }
+
+    /// <summary>The same, not kept on it (a wedge that runs off the edge).</summary>
+    public Vector2 UvFree(float x, float z) => new((_offX + (x + _sizeX / 2) / _scale) / _size, (_offZ + (z + _sizeZ / 2) / _scale) / _size);
+
+    /// <summary>The radio's tips on this sheet (scripts/RumourWorld.cs), or null: none on this place.</summary>
+    public MapMarks Marks { get; private set; }
+    public void TakeMarks() { if (HasMap) Marks = new MapMarks(_root, this, _sheetMat); }
 
     /// <summary>A new material of the sheet (for your map rolled out as a table, scripts/MapTable.cs), lit or not.</summary>
     public ShaderMaterial NewSheetMaterial(bool lit)

@@ -118,7 +118,10 @@ public partial class Barn : Node3D
         }
         var src = GD.Load<PackedScene>($"{Dir}/barn.glb").Instantiate<Node3D>();
         // What stands still: one mesh, its pieces merged by material.
-        var still = TruckMerge.Merge(src, n => n.Name.ToString().StartsWith("static"));
+        // (But the lever of its radio on the back wall, drawn moving: scripts/BarnRadio.cs.)
+        var lever = BarnRadio.FindLever(src);
+        var still = TruckMerge.Merge(src, n => n.Name.ToString().StartsWith("static") && n != lever);
+        if (lever != null) RadioLever = TruckMerge.Merge(src, n => n == lever);
         still.Name = "Still";
         still.VisibilityRangeEnd = s.F("barnRange", 900);
         // (The web game draws the barn's shapes from both sides, its scenery's material DoubleSide: some of its
@@ -214,6 +217,9 @@ public partial class Barn : Node3D
     }
 
     public void Bind(Player p) => _p = p;
+
+    /// <summary>The radio's lever as exported (off), for scripts/BarnRadio.cs; null if the export has none.</summary>
+    public MeshInstance3D RadioLever;
 
     /// <summary>
     /// Where the toolkit's things stand at home in the barn (world; scripts/Toolkit.cs): the cans, the booster pack and

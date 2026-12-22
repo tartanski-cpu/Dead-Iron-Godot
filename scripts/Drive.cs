@@ -325,6 +325,13 @@ public partial class Drive : Node3D
 
     /// <summary>Her state from a saved game (scripts/GameSave.cs), taken in Setup; null for a new one.</summary>
     public TruckState Resumed;
+    /// <summary>The same for the radio's rumours and the wrecks come near.</summary>
+    public RumourState ResumedRumours;
+    public List<TruckState> ResumedWrecks;
+    /// <summary>The rumoured wrecks, the radios and your notebook (scripts/RumourWorld.cs), or null: a place with none.</summary>
+    RumourWorld _rumours;
+    public RumourWorld Rumours => _rumours;
+    CabRadio _cb;
     /// <summary>The truck you drive, as the save keeps her.</summary>
     public TruckState Truck => _t;
     public bool Seated => _seated;
@@ -371,6 +378,7 @@ public partial class Drive : Node3D
         }
         _T = Data.SpecOf(_t);
         _kit = Kit.Of(_T);
+        if (WithRumours) _rumours = RumourWorld.Make(this, c.Place, _sim, ResumedRumours, ResumedWrecks);
         // The trucks standing along the trail are solid to her: three posts along each.
         foreach (var x in parked)
             foreach (var z in _T.body.posts)
@@ -383,7 +391,18 @@ public partial class Drive : Node3D
         BuildView(model);
         _others = new OtherTrucks { Name = "OtherTrucks" };
         AddChild(_others);
+        if (_rumours != null)
+        {
+            _others.WreckRange = _rumours.R.C.drawWithin;
+            _maps.TakeMarks();
+            _table.TakeMarks();
+            _rumours.MarkOn(_maps.Marks);
+            _rumours.MarkOn(_table.Marks);
+            if (_gps != null) _gps.Tips = _rumours.R.S.list;
+        }
+        var made = Stopwatch.StartNew();
         _others.Sync(_sim, ID);
+        if (_rumours != null) GD.Print($"rumours: the other trucks' shapes made in {made.ElapsedMilliseconds} ms");
         _spray = new WaterSpray { Name = "WaterSpray", Visible = Water.On("spray") };
         AddChild(_spray);
         var sun = GetTree().Root.FindChild("Sun", true, false) as Node3D;
@@ -476,6 +495,13 @@ public partial class Drive : Node3D
             var parent = _parts.Cab ?? _body;
             _gps = new GpsUnit(_c.Place, parent, _parts.InCabFrame(Transform3D.Identity), new Vector3((float)mp[0].GetDouble(), (float)mp[1].GetDouble(), (float)mp[2].GetDouble()), lettering, dtb, gpsScreen, FromControl);
             _controls.AddRange(_gps.Buttons);
+        }
+        // Her CB set (scripts/CabRadio.cs).
+        if (_T.trailer == null)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(Godot.FileAccess.GetFileAsString($"res://data/sim/vehicles/{_t.spec}.json"));
+            _cb = new CabRadio(doc.RootElement.GetProperty("works").GetProperty("cab"), _T.driverEye, TruckParts.Read(ControlsPath).DesignToBody, _parts.Cab ?? _body, _parts.InCabFrame, _controls, FromControl);
+            _controls.AddRange(_cb.Keys);
         }
         if (drum is { } d)
         {
@@ -692,6 +718,8 @@ public partial class Drive : Node3D
         if (down && _partHands.DeskClick(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis, _t)) return true;
         // (The barn's light switch, looked at within reach: scripts/Barn.cs.)
         if (down && Barn.I != null && Barn.I.DeskUse()) return true;
+        // (The barn's radio looked at: switched: scripts/BarnRadio.cs.)
+        if (down && _rumours?.Barn?.Aimed == true) { _rumours.SwitchBarn(); return true; }
         // (Her winch hook looked at: taken in hand. Her strap, or one rigged or lying: taken.)
         if (down && _hook.DeskClick()) return true;
         if (down && _strap.DeskClick()) return true;
@@ -737,6 +765,7 @@ public partial class Drive : Node3D
     {
         if (_p.Xr || e is not InputEventKey k || !k.Pressed || k.Echo) return;
         if (Keys.Hit(e, "map")) { if (!_maps.ToggleMap()) Note("This map has no printed sheet yet"); return; }
+        if (Keys.Hit(e, "notebook")) { if (_rumours != null) _rumours.Book.Toggle(); else Note("No word of old trucks on this map"); return; }
         if (!_seated && Keys.Hit(e, "compass")) { _maps.ToggleCompass(); return; }
         if (!_seated && Keys.Hit(e, "plan")) { if (_table.Out) _table.RollUp(); else if (_table.Lay(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z)) _maps.PutAwayMap(); else Note("This map has no printed sheet yet"); return; }
         if (Keys.Hit(e, "board")) { if (_seated) { _hands.ReleaseAll(); Leave(); } else if (NearDoor()) Board(); return; }
@@ -808,6 +837,7 @@ public partial class Drive : Node3D
         if (RopeCheck) { RunRopeCheck(); FootAim(dt); return; }
         if (ShovelCheck) { RunShovelCheck(); FootAim(dt); return; }
         if (BagCheck) { RunBagCheck(); FootAim(dt); return; }
+        if (RumourCheck) { RunRumourCheck(); if (!_seated) FootAim(dt); else DeskAim(); return; }
         if (CraneCheck) { RunCraneCheck(); FootAim(dt); return; }
         if (ToolCheck) { RunToolCheck(dt); FootAim(dt); return; }
         if (PartCheck) { RunPartCheck(dt); if (_sim.time >= 12.9) FootAim(dt); return; }
@@ -843,6 +873,14 @@ public partial class Drive : Node3D
             {
                 var mh = _maps.UpdateXR(_p.Eye, new[] { _p.GripAt(0), _p.GripAt(1) }, new[] { frames[0].Tracked && frames[0].GripDown, frames[1].Tracked && frames[1].GripDown });
                 for (int h = 0; h < 2; h++) if (mh[h]) frames[h] = new CabHands.Frame { Tracked = false };
+                // (At the breast pocket, your notebook; a trigger at the barn radio's lever: scripts/RumourWorld.cs.)
+                if (_rumours != null)
+                {
+                    var nb = _rumours.Book.UpdateXR(_p.Eye, new[] { _p.GripAt(0), _p.GripAt(1) }, new[] { frames[0].Tracked && frames[0].GripDown, frames[1].Tracked && frames[1].GripDown });
+                    for (int h = 0; h < 2; h++) if (nb[h]) frames[h] = new CabHands.Frame { Tracked = false };
+                    if (!_seated && _rumours.Barn != null)
+                        for (int h = 0; h < 2; h++) if (_rumours.Barn.Hand(h, _p.GripAt(h), frames[h].Tracked && frames[h].TriggerDown)) _rumours.SwitchBarn();
+                }
                 // (The map in hand laid out as a table by its trigger; the table's buttons and its sheet dragged: scripts/MapTable.cs.)
                 if (!_seated)
                 {
@@ -1280,6 +1318,7 @@ public partial class Drive : Node3D
             for (int k = _later.Count - 1; k >= 0; k--)
                 if (_later[k].at <= _sim.time) { Say(_later[k].control, _later[k].value); _later.RemoveAt(k); }
             _sim.Step(_due, DT);
+            _rumours?.Tick(_p.Eye.GlobalPosition, _seated ? _t : null);
             _due.Clear();
             _acc -= DT;
             ticks++;
@@ -1307,7 +1346,14 @@ public partial class Drive : Node3D
             _p.Look(new Vector3(at.X, at.Y - _c.HeightAt(at.X, at.Z), at.Z), MathF.Atan2(-fw.X, -fw.Z) + Mathf.DegToRad(BayView[3]), Mathf.DegToRad(BayView[4]));
         }
         Draw(_acc / DT, delta);
+        _others.Eye = _p.Eye.GlobalPosition;
         _others.Draw(_sim, _acc / DT, delta);
+        if (_rumours != null)
+        {
+            if (!_p.Xr && !_seated && !_tools.Holding && !_partHands.Holding) _rumours.Barn?.Aim(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z); else _rumours.Barn?.NotAimed();
+            _rumours.Frame(_p.Eye, _p.Xr, new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero }, _cb, _t);
+        }
+        else _cb?.Screen.Show(DeadIron.Sim.Rumours.Live(_t), _t.cb ?? 16, false);
         _patch.Follow(_body.GlobalPosition, delta);
         // Dust off her tyres, by the ground each is on (drawing only).
         var vel = W(_t.vel);
@@ -1554,6 +1600,7 @@ public partial class Drive : Node3D
             if (!_p.Xr) text += _strap.Line + _rope.Line + _anchor.Line + _shovel.Line + _bag.Line;
             text += Barn.I?.CraneLine ?? "";
             text += Barn.I?.KitLine ?? "";
+            if (_rumours?.Barn?.Aimed == true) text += $"\n{(padIn ? "A" : "click")}: switch the barn's radio {(_rumours.R.S.barnRadio ? "off" : "on (channel 16: word of old trucks)")}";
         }
         else if (_p.Xr) text += "\nhands on her controls: grip takes the wheel, stick, levers · trigger presses a switch\ntriggers pedals · right stick steers · A handbrake · X out";
         else

@@ -43,7 +43,9 @@ public partial class Main : Node3D
     bool _barnLights, _barnCheck, _gantryDemo;
     string _plankDemo;
     float[] _barnView;
-    bool _cranecheck, _hookcheck, _kitcheck, _strapcheck, _anchorcheck, _ropecheck, _shovelcheck, _bagcheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    string _rumourShots;
+    bool _rumourWrecks, _rumourCab;
+    bool _cranecheck, _hookcheck, _kitcheck, _strapcheck, _anchorcheck, _ropecheck, _shovelcheck, _bagcheck, _rumourcheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -93,6 +95,11 @@ public partial class Main : Node3D
             if (a == "--ropecheck") _ropecheck = true;
             if (a == "--shovelcheck") _shovelcheck = true;
             if (a == "--bagcheck") _bagcheck = true;
+            // (--rumourcheck[=dir]: the radio's tips and the wrecks, with pictures; --rumourseed=N: that game's wrecks.)
+            if (a == "--rumourcheck" || a.StartsWith("--rumourcheck=")) { _rumourcheck = true; if (a.Length > 14) _rumourShots = a.Substring(14); }
+            if (a == "--rumourwrecks") _rumourWrecks = true;
+            if (a == "--rumourcab") _rumourCab = true;
+            if (a.StartsWith("--rumourseed=")) RumourWorld.Seed = double.Parse(a.Substring(13), System.Globalization.CultureInfo.InvariantCulture);
             if (a == "--cranecheck") _cranecheck = true;
             if (a == "--toolcheck") _toolcheck = true;
             if (a == "--partcheck") _partcheck = true;
@@ -200,9 +207,9 @@ public partial class Main : Node3D
         // A game starts in the barn, as the web game's: her in its third bay, nose out, and you by the bench
         // (data/stage1.json "startAt": "barn" or "trail"; the drives and clips for the tests keep the trail's start).
         // The map's saved game (scripts/GameSave.cs): kept in a game started from the menu, taken back by its Continue.
-        bool checking = _handcheck || _deskcheck || _footcheck || _hookcheck || _kitcheck || _strapcheck || _anchorcheck || _ropecheck || _shovelcheck || _bagcheck
+        bool checking = _handcheck || _deskcheck || _footcheck || _hookcheck || _kitcheck || _strapcheck || _anchorcheck || _ropecheck || _shovelcheck || _bagcheck || _rumourcheck
             || _cranecheck || _toolcheck || _partcheck || _inputcheck || _seatcheck || _barnCheck || _waterCheck || _mechanic || _gantryDemo || _plankDemo != null;
-        if (whole && !checking && _along < 0 && !_autodrive && !_chase && !_benchThenQuit && (_keepSave || (PlaceId == null && GameStart.MapId != null)))
+        if (whole && (!checking || (_rumourcheck && _keepSave)) && _along < 0 && !_autodrive && !_chase && !_benchThenQuit && (_keepSave || (PlaceId == null && GameStart.MapId != null)))
             _saveMap = map;
         var saved = _saveMap != null && (_resume || (PlaceId == null && GameStart.Resume)) ? GameSave.Load(map) : null;
         if (saved != null) GD.Print($"save: {map} taken back ({(saved.seated ? "in her seat" : "on foot")}, {MenuPrefs.Ago(saved.savedAt)})");
@@ -314,6 +321,9 @@ public partial class Main : Node3D
         // In the barn, the cans, booster and batteries stand on its bench, as in the web game (the scripted checks keep the mat).
         if (inBarn && !_toolcheck && !_partcheck && !_footcheck) _drive.BenchHomes = barn.BenchHomes();
         _drive.Resumed = saved?.truck;
+        _drive.ResumedRumours = saved?.rumours;
+        _drive.ResumedWrecks = saved?.wrecks;
+        Drive.WithRumours = !checking || _rumourcheck;
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
         if (saved != null && saved.seated) _drive.BoardNow();
         if (_saveMap != null) GameSave.SaveNow = SaveGame;
@@ -344,6 +354,10 @@ public partial class Main : Node3D
         _drive.RopeCheck = _ropecheck;
         _drive.ShovelCheck = _shovelcheck;
         _drive.BagCheck = _bagcheck;
+        _drive.RumourCheck = _rumourcheck;
+        _drive.RumourShots = _rumourShots;
+        _drive.RumourWrecksOnly = _rumourWrecks;
+        _drive.RumourCabOnly = _rumourCab;
         _drive.CraneCheck = _cranecheck;
         _drive.ToolCheck = _toolcheck;
         _drive.PartCheck = _partcheck;
@@ -670,7 +684,8 @@ public partial class Main : Node3D
     {
         if (_saveMap == null || _drive?.Truck == null || _player == null) return;
         var (at, yaw) = _player.Where();
-        GameSave.Write(new GameSave.Data { map = _saveMap, kind = Drive.Kind, time = _drive.Time, seated = _drive.Seated, at = new[] { at.X, at.Y, at.Z }, yaw = yaw, truck = _drive.Truck });
+        GameSave.Write(new GameSave.Data { map = _saveMap, kind = Drive.Kind, time = _drive.Time, seated = _drive.Seated, at = new[] { at.X, at.Y, at.Z }, yaw = yaw, truck = _drive.Truck,
+            rumours = _drive.Rumours?.R.S, wrecks = _drive.Rumours?.Woken() });
         _sinceSave = 0;
     }
 
