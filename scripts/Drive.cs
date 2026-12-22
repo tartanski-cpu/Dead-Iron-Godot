@@ -871,7 +871,11 @@ public partial class Drive : Node3D
             }
             // A grip over the shoulder takes your map, at the belt your compass: that hand is theirs while held.
             {
-                var mh = _maps.UpdateXR(_p.Eye, new[] { _p.GripAt(0), _p.GripAt(1) }, new[] { frames[0].Tracked && frames[0].GripDown, frames[1].Tracked && frames[1].GripDown });
+                // (In the seat, not by a hand on or near her controls: her handbrake and gear stick sit by your belt.)
+                var grips = new[] { _p.GripAt(0), _p.GripAt(1) };
+                var beltBlocked = new bool[2];
+                if (_seated) for (int h = 0; h < 2; h++) beltBlocked[h] = _hands.HeldBy(h) != null || _hands.InReach(grips[h]);
+                var mh = _maps.UpdateXR(_p.Eye, grips, new[] { frames[0].Tracked && frames[0].GripDown, frames[1].Tracked && frames[1].GripDown }, beltBlocked);
                 for (int h = 0; h < 2; h++) if (mh[h]) frames[h] = new CabHands.Frame { Tracked = false };
                 // (At the breast pocket, your notebook; a trigger at the barn radio's lever: scripts/RumourWorld.cs.)
                 if (_rumours != null)
@@ -1374,10 +1378,27 @@ public partial class Drive : Node3D
         double clunk = 0;
         foreach (var ev in _sim.events) if (ev.kind == "gear") clunk = _t.gear == 0 ? 0.4 : 1;
         _sim.events.Clear();
-        _audio.Post(_t, _sim.time, _p.Eye.GlobalTransform, clunk, _sim.ground.Surface(_t.pos[0], _t.pos[2]), _seated && !Outside ? 1 : 0, WaterHeard(delta));
+        _audio.Post(_t, _sim.time, _p.Eye.GlobalTransform, clunk, _sim.ground.Surface(_t.pos[0], _t.pos[2]), _seated && !Outside ? 1 : 0, WaterHeard(delta), _body.GlobalTransform * EngineHeard());
         ShowView(delta);
         Readout();
     }
+
+    /// <summary>
+    /// Where her engine's sound comes from, in her body's frame (from her centre of mass): her engine block, half way
+    /// between her fan and her oil filler. (The web game hears it from her centre of mass 1 m up: in her cab that
+    /// is just behind your head and to one side, so an ear-to-ear pan held it in one ear whichever way you looked.)
+    /// </summary>
+    Vector3 EngineHeard()
+    {
+        if (_engineHeard is Vector3 v) return v;
+        var w = Data.Pack(_t.spec).works?.engine;
+        var c = _T.com;
+        Vector3 at = w?.fan != null && w.oilFiller != null
+            ? (W(w.fan) + W(w.oilFiller)) * 0.5f
+            : new Vector3((float)c[0], (float)c[1] + 1, (float)c[2]);
+        return (_engineHeard = at - W(c)).Value;
+    }
+    Vector3? _engineHeard;
 
     void Draw(double alpha, double dt)
     {

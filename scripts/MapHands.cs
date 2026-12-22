@@ -109,8 +109,10 @@ public sealed class MapHands
     /// <summary>
     /// VR, each frame: a grip pressed over the shoulder takes the map, at the belt the compass; held while
     /// held. Returns which hands are the map's or the compass's (the rest of the hands leave them alone).
+    /// `beltBlocked`: hands whose grip at the belt is for something else (in the seat, a hand by her handbrake
+    /// or gear stick: those sit low, where your belt is).
     /// </summary>
-    public bool[] UpdateXR(Camera3D eye, Vector3[] grips, bool[] gripDown)
+    public bool[] UpdateXR(Camera3D eye, Vector3[] grips, bool[] gripDown, bool[] beltBlocked = null)
     {
         var busy = new bool[2];
         var e = eye.GlobalTransform;
@@ -130,7 +132,7 @@ public sealed class MapHands
                 continue;
             }
             if (pressed && _mapHand < 0 && HasMap && grips[h].DistanceTo(shoulder) < SHOULDER_REACH) _mapHand = h;
-            else if (pressed && _compassHand < 0 && grips[h].DistanceTo(belt) < BELT_REACH) { _compassHand = h; _swing.Reset(); }
+            else if (pressed && _compassHand < 0 && beltBlocked?[h] != true && grips[h].DistanceTo(belt) < BELT_REACH) { _compassHand = h; _swing.Reset(); }
             busy[h] = _mapHand == h || _compassHand == h;
         }
         return busy;

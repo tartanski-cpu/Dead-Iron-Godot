@@ -23,7 +23,7 @@ public sealed class VehiclePack
 public sealed class Works { public WorksEngine engine; public WorksWheel wheel; }
 /// <summary>Her wheel as drawn: the rim's radius (m).</summary>
 public sealed class WorksWheel { public double rim; }
-public sealed class WorksEngine { public double[] intake; }
+public sealed class WorksEngine { public double[] intake, fan, oilFiller; }
 /// <summary>A place on her where a part comes off (the web game's PartPlace, sim/parts.ts).</summary>
 public sealed class Place
 {

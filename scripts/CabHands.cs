@@ -76,6 +76,18 @@ public sealed class CabHands
     public Control HeldBy(int h) => _hands[h].Held;
 
     /// <summary>Headset. Returns, per hand, whether its grip belongs to a control this frame.</summary>
+    /// <summary>A hand at `grip` is on or near one of her controls (within `margin` times its reach): your grip there is
+    /// meant for the control, not for something carried at your belt.</summary>
+    public bool InReach(Vector3 grip, float margin = 1.5f)
+    {
+        foreach (var c in _controls)
+        {
+            if (!c.Enabled) continue;
+            if (c.DistanceTo(grip) < margin * (c.Kind == Control.Kinds.Grab ? _grabRadius : _touchRadius)) return true;
+        }
+        return false;
+    }
+
     public bool[] UpdateXR(Frame[] frames)
     {
         var busy = new bool[2];

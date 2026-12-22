@@ -137,7 +137,8 @@ public partial class EngineAudio : Node
         return w;
     }
 
-    public void Post(TruckState t, double time, Transform3D ears, double gearClunk = 0, int surface = 0, double inside = 0, WaterSound.Frame water = null)
+    /// `from`: where her engine's sound comes from (world); left out, her place 1 m up, as the web game's.
+    public void Post(TruckState t, double time, Transform3D ears, double gearClunk = 0, int surface = 0, double inside = 0, WaterSound.Frame water = null, Vector3? from = null)
     {
         if (_sound == null) return;
         var f = -ears.Basis.Z;
@@ -152,9 +153,11 @@ public partial class EngineAudio : Node
             _nextFrame = (_nextFrame + 1) % _frames.Length;
             ChassisSound.Fill(c, feel, _K, inside, t.pos[0], t.pos[1] + 1, t.pos[2]);
         }
+        var e = EngineFrame.Of(t, time, gearClunk);
+        if (from is Vector3 at) { e.x = at.X; e.y = at.Y; e.z = at.Z; }
         _posts.Enqueue(new Post_
         {
-            e = EngineFrame.Of(t, time, gearClunk), c = c, w = water,
+            e = e, c = c, w = water,
             lx = ears.Origin.X, ly = ears.Origin.Y, lz = ears.Origin.Z, fx = f.X, fy = f.Y, fz = f.Z, ux = u.X, uy = u.Y, uz = u.Z,
         });
         // (Never more than a few waiting: if the sound's thread has fallen behind, the oldest go.)
