@@ -111,6 +111,8 @@ public sealed class TruckState
     /// <summary>Her cab light switched on at its lens (domeLight.ts; it lights only with the master switch on).</summary>
     public bool dome;
     public Pull pulled;
+    /// <summary>A kinetic rope's pull on her this tick (sim/Rope.cs), or null.</summary>
+    public Pull snatch;
     /// <summary>Lifting bags' pushes on her this tick (the web's `haul`, its bags' part: sim/LiftBag.cs); null none.</summary>
     public List<Pull> haul;
     /// <summary>On the barn's overhead crane's hook (sim/Gantry.cs): the wire's top, its length and where it takes her, set each tick by the crane; null off it.</summary>

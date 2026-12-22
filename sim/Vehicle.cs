@@ -190,7 +190,7 @@ public static class Vehicle
         n[0] = ax / l; n[1] = 1 / l; n[2] = az / l;
     }
 
-    public static void Step(TruckState t, double dt, Ground ground, Action<string> emit, List<Obstacle> others = null, IDig dig = null, List<PlankLine> planks = null)
+    public static void Step(TruckState t, double dt, Ground ground, Action<string> emit, List<Obstacle> others = null, IDig dig = null, List<PlankLine> planks = null, IReadOnlyDictionary<string, TruckState> trucks = null)
     {
         planks ??= NO_PLANKS;
         var T = Data.SpecOf(t);
@@ -220,6 +220,8 @@ public static class Vehicle
         double cargo = t.cargo ?? 0;
         // Another truck's winch cable on her: its pull, where it is hooked.
         if (t.pulled != null) Push(tmp.set(t.pulled.f[0], t.pulled.f[1], t.pulled.f[2]), hp.set(t.pulled.at[0], t.pulled.at[1], t.pulled.at[2]));
+        // A kinetic rope on her (sim/Rope.cs).
+        if (t.snatch != null) Push(tmp.set(t.snatch.f[0], t.snatch.f[1], t.snatch.f[2]), hp.set(t.snatch.at[0], t.snatch.at[1], t.snatch.at[2]));
         // Lifting bags under her (sim/LiftBag.cs).
         if (t.haul != null) foreach (var h in t.haul) Push(tmp.set(h.f[0], h.f[1], h.f[2]), hp.set(h.at[0], h.at[1], h.at[2]));
         // THE BARN'S OVERHEAD CRANE'S HOOK on her (sim/Gantry.cs, the web game's change set 361): the wire
@@ -884,19 +886,23 @@ public static class Vehicle
         if (t.jib != null) { var h = JibHead(t); hp.set(h[0], h[1], h[2]).sub(COM).applyQuaternion(quat).add(pos); }
         else hp.copy(kit.FAIRLEAD).applyQuaternion(quat).add(pos);
         bool wasSlipping = t.winch.slipping;
-        // (Through a snatch block the hook may be back on her own tow hook: a double line. Another truck's is not ported yet.)
-        double[] towAt = null, towVel = null;
-        if (t.winch.hook == "anchored" && t.winch.via != null && t.winch.anchor != null && t.winch.anchor.StartsWith(t.id + "/")
-            && T.towPoints != null && T.towPoints.TryGetValue(t.winch.anchor.Substring(t.id.Length + 1), out var tp))
+        // (If the hook is on another truck: where on her, how fast that point moves, and her share of the pull.)
+        // (Through a snatch block the hook may be back on her own tow hook: a double line.)
+        Tow tow = null;
+        if (t.winch.hook == "anchored")
         {
-            towP.set(tp[0], tp[1], tp[2]).sub(kit.COM).applyQuaternion(quat).add(pos);
-            PointVelocity(towP, towV);
-            towAt = new[] { towP.x, towP.y, towP.z };
-            towVel = new[] { towV.x, towV.y, towV.z };
+            if (trucks != null) tow = TowPointWorld(trucks, t.winch.anchor, t.winch.via != null ? null : t.id);
+            // (No list of trucks, as the golden traces' steps: her own tow hook only.)
+            else if (t.winch.via != null && t.winch.anchor != null && t.winch.anchor.StartsWith(t.id + "/")) tow = TowPointWorld(new Dictionary<string, TruckState> { [t.id] = t }, t.winch.anchor);
         }
-        Winch.Step(t, dt, ground, hp, PointVelocity(hp, vPoint), winchForce, hookForce, towAt, towVel);
+        Winch.Step(t, dt, ground, hp, PointVelocity(hp, vPoint), winchForce, hookForce, tow?.at, tow?.vel);
         if (winchForce.lengthSq() > 0) Push(winchForce, hp);
-        if (towAt != null && t.winch.tension > 0) Push(hookForce, towP);
+        // What the hook's end pulls on: another truck (told for her own step), or this one.
+        if (tow != null)
+        {
+            if (tow.truck == t) { if (t.winch.tension > 0) Push(hookForce, towP.set(tow.at[0], tow.at[1], tow.at[2])); }
+            else tow.truck.pulled = t.winch.tension > 0 ? new Pull { at = tow.at, f = new[] { hookForce.x, hookForce.y, hookForce.z } } : null;
+        }
         if (t.winch.slipping && !wasSlipping) emit("winchSlip");
 
         // ---- 4. move the chassis ----
@@ -1016,6 +1022,28 @@ public static class Vehicle
     }
 
     /// <summary>A point given in her design frame, in the world, as she is now.</summary>
+/// <summary>A tow point on a truck, where it is now (world) and how fast it moves.</summary>
+    public sealed class Tow { public TruckState truck; public double[] at, vel; }
+
+    /// <summary>
+    /// A tow point named `truck-2/rear` (the web game's `towPointWorld`): the truck, the point (world) and its
+    /// velocity (hers, plus her turning about her centre of mass); null if there is no such truck or point,
+    /// or it is on `self`. (Parts' lifting eyes are not tow points here yet.)
+    /// </summary>
+    public static Tow TowPointWorld(IReadOnlyDictionary<string, TruckState> trucks, string @ref, string self = null)
+    {
+        if (@ref == null || !@ref.Contains('/')) return null;
+        int cut = @ref.IndexOf('/');
+        string id = @ref.Substring(0, cut), name = @ref.Substring(cut + 1);
+        if (id == self || !trucks.TryGetValue(id, out var b)) return null;
+        var pts = Data.SpecOf(b).towPoints;
+        if (pts == null || !pts.TryGetValue(name, out var p)) return null;
+        var at = DesignToWorld(b, p);
+        double[] r = { at[0] - b.pos[0], at[1] - b.pos[1], at[2] - b.pos[2] };
+        var w = b.angVel;
+        return new Tow { truck = b, at = at, vel = new[] { b.vel[0] + w[1] * r[2] - w[2] * r[1], b.vel[1] + w[2] * r[0] - w[0] * r[2], b.vel[2] + w[0] * r[1] - w[1] * r[0] } };
+    }
+
     public static double[] DesignToWorld(TruckState t, double[] p)
     {
         var COM = Kit.Of(Data.SpecOf(t)).COM;

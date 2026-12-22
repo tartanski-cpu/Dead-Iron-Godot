@@ -77,6 +77,11 @@ public sealed class Simulation
         gantry?.Step(this, dt);
         if (gantry?.hook != null) still[gantry.hook.truck] = 0;
         int n = Data.Config.tick.substeps;
+        // The kinetic ropes' pulls for this tick (sim/Rope.cs).
+        if (kit.Count > 0) Rope.Step(kit, trucks, dt, Emit);
+        // A truck is pulled only while another's hook is on her (the pull itself is set by the puller's step, each tick).
+        foreach (var t in trucks.Values)
+            if (t.pulled != null && !trucks.Values.Any(o => o.winch.hook == "anchored" && o.winch.anchor != null && o.winch.anchor.StartsWith(t.id + "/"))) t.pulled = null;
         // The lifting bags: filled by an exhaust, pushing up on what is over them (sim/LiftBag.cs).
         if (kit.Count > 0) LiftBag.Step(kit, trucks, ground, dt);
         // The planks lying whole on the ground, for the wheels (sim/Planks.cs).
@@ -99,7 +104,7 @@ public sealed class Simulation
             Vehicle.StepJib(t, dt);
             var wasPos = (double[])t.pos.Clone();
             var wasQuat = (double[])t.quat.Clone();
-            for (int k = 0; k < n; k++) Vehicle.Step(t, dt / n, ground, Emit, others.Count > 0 ? others : null, dig, planks);
+            for (int k = 0; k < n; k++) Vehicle.Step(t, dt / n, ground, Emit, others.Count > 0 ? others : null, dig, planks, trucks);
             Mend(t, wasPos, wasQuat);
             Items.StepItems(items, t);
         }
@@ -162,7 +167,7 @@ public sealed class Simulation
         var e = t.engine;
         var y = t.systems;
         var T = Data.SpecOf(t);
-        if (t.driver != null || t.passenger != null || t.pulled != null) return false;
+        if (t.driver != null || t.passenger != null || t.pulled != null || t.snatch != null) return false;
         // (On the barn's overhead crane's hook: sim/Gantry.cs.)
         if (t.slung != null) return false;
         // (A lifting bag pushing on her: sim/LiftBag.cs.)
@@ -238,6 +243,13 @@ public sealed class Simulation
                 about = null;
                 var bp = (i.@ref ?? "").Split('|');
                 if (bp.Length == 2 && LiftBag.HoseOn(kit, trucks, ground, bp[0], i.playerId, bp[1])) { Emit("click"); still.Clear(); }
+                return;
+            }
+            case "ropeEnd": // ref `piece|tow hook`: an end of the kinetic rope onto a truck's tow hook
+            {
+                about = null;
+                var parts = (i.@ref ?? "").Split('|');
+                if (parts.Length == 2 && Rope.HookRope(kit, trucks, parts[0], i.playerId, parts[1])) { Emit("hookOn"); still.Clear(); }
                 return;
             }
             case "kitRig": // ref `piece|anchor`: the strap round a tree or a post
@@ -560,9 +572,9 @@ public sealed class Simulation
         var w = t.winch;
         var W = Data.SpecOf(t).winch;
         if (w.hook != "held" || w.holder != playerId || w.hookPos == null) return;
-        // A post or a tree; or through a snatch block, a tow point back on her own (another truck's is not ported yet).
+        // A post or a tree, or a tow point on another truck (through a snatch block, back on her own too).
         var anchor = ground.AnchorById(anchorId);
-        var tow = anchor == null && w.via != null ? TowPoint(t, anchorId) : null;
+        var tow = anchor == null ? Vehicle.TowPointWorld(trucks, anchorId, w.via != null ? null : t.id)?.at : null;
         if (anchor == null && tow == null) return;
         // (Never onto the tree the block is on.)
         if (w.via != null && anchor != null && kit.TryGetValue(w.via.strap, out var vs) && vs.anchor == anchor.id) return;

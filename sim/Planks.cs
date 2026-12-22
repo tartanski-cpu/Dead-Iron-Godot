@@ -133,7 +133,7 @@ public static class Planks
     }
 
     /// <summary>The kinds of her kit that are worked so far (the rest of her loadout comes with the stages that work it).</summary>
-    public static readonly string[] WORKED = { "plank", "strap", "shovel", "bag" };
+    public static readonly string[] WORKED = { "plank", "strap", "rope", "shovel", "bag" };
 
     /// <summary>
     /// Her recovery kit, new, stowed on her (the web game's `newKit`): her kind's own loadout
@@ -248,6 +248,8 @@ public static class Planks
         if (k.kind == "strap" && cableThrough != null && cableThrough(id)) return;
         if (k.kind == "anchor" && underLoad != null && underLoad(id)) return;
         k.anchor = null;
+        // A rigged rope is taken by one end (`end`: the second): that end comes off, the other stays on.
+        if (k.kind == "rope") k.ends = k.place == "rigged" ? new[] { k.ends[end ? 0 : 1], null } : new string[2];
         // The lifting bag: by its hose's end (`end`), the hose comes up (off a tailpipe) and the bag stays lying; by the bag, it is picked up empty.
         bool hoseOnly = false;
         if (k.kind == "bag")
@@ -274,6 +276,8 @@ public static class Planks
         if (!kit.TryGetValue(id, out var k) || k.place != "held" || k.holder != player || !double.IsFinite(x + z + yaw)) return;
         k.place = "laid";
         k.holder = null;
+        // (A rope let go comes off any tow hook it was on.)
+        if (k.kind == "rope") k.ends = new string[2];
         // (A lifting bag already laid under her, its hose let go: it stays where it lies.)
         if (k.kind == "bag" && k.down) return;
         k.at = new[] { x, z };

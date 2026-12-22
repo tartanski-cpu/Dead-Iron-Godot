@@ -77,6 +77,24 @@ it lets down. Taken by its hose's end (`kitTake` third arg 1) the bag stays lyin
 call, one more for the hose). `--bagcheck` (`--along=200`): at 2,000 rpm it lifted her right side 35 cm in 40 s.
 (The planks are worked by `scripts/BarnKit.cs`, so on a map with a barn: every real map.)
 
+Recovery kit step 7, other trucks and the kinetic rope (22 Dec 2026). **Every truck in the model is simulated**
+(`Simulation.Step` steps them all, each solid to the others as three posts), and **any truck you are not driving is
+drawn by `scripts/OtherTrucks.cs`**: any id, any exported kind, as many as there are; her body merged whole at rest (one
+shape a kind, shared) and her wheels apart, hung and turned as the model says, so she rolls, tips or lies on her side
+as she is (her doors, dials and cable are not drawn moving). `Drive.Others` lists trucks to add (ids `truck-2` on);
+a game started in the barn has a second truck of yours in the bay beyond hers (`data/stage1.json` `secondTruck`, a
+kind or "" for none; not saved yet). `Drive.DesignOf(id)` answers for them too, so their stowed kit is drawn and taken.
+A tow point is `<truck id>/<name>` for any truck (`Vehicle.TowPointWorld`, the web's `towPointWorld`): a winch hook
+goes on another truck's tow point and pulls her (`TruckState.pulled`, set by the puller's step, cleared each tick
+while no hook is on her). The kinetic rope (`sim/Rope.cs`, the web's `sim/rope.ts` line for line; `CONFIG.kit.rope`):
+first end on a tow hook, the second on another truck's within its length (intent `ropeEnd`, ref `piece|tow hook`),
+a spring that only pulls between them, felt by both as `TruckState.snatch`; frays, then parts over its strength;
+taken by an end (`kitTake` third arg 1 = the second), that end comes off and the other stays on.
+`scripts/RopeHands.cs` (one draw call a rope: a coil, or a tube that sags slack and runs straight taut). `--ropecheck`
+(`--along=200`; a second truck 13 m behind hers, handbrake on, for the check only): all steps pass; driving off in
+first, the snatch peaked at 35 kN and dragged the braked truck 3.7 m. The Ranger's model (`tools/export/truck.cjs`)
+now goes out without her stowed recovery kit, which the Godot side draws itself.
+
 **Tracked kinds (the Morvern Brock, 11 Dec 2026).** Her driving was in the model from the first
 port (`straight-brock`); added: her SPADE ANCHOR (`sim/Spade.cs`, the web's `spade.ts`; the force in
 `Vehicle.Step` where the web's is), the winch box's `hoistIn` / `hoistOut`, and three traces of hers
