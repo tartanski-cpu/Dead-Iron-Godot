@@ -59,6 +59,7 @@ public sealed class CabRadio
                 Keys.Add(c);
             }
         }
-        Screen = new RadioScreen(parent, set * new Transform3D(Basis.Identity, new Vector3(SCREEN_X, 0, 0.0036f)), new Vector2(SCREEN_W, SCREEN_H));
+        // (Clear of the dark display drawn in her model, which a laid-over set can stand a few millimetres behind.)
+        Screen = new RadioScreen(parent, set * new Transform3D(Basis.Identity, new Vector3(SCREEN_X, 0, had != null ? 0.0036f : 0.0075f)), new Vector2(SCREEN_W, SCREEN_H));
     }
 }
