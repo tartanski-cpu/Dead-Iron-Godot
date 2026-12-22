@@ -16,7 +16,8 @@ namespace DeadIron;
 /// (`hz` a second, stepping as such a screen did) is drawn here into a 240 x 180 picture, on the CPU,
 /// only while you are in her or near her (`awake` m). One draw call for the screen; the case is in her
 /// merged body where her export has it (the Ranger's), else one more.
-/// Not yet: the routes planned on map tables and the radio's rumours (the Godot game has neither yet).
+/// The radio's tips are dotted rings on it until she is found (`Tips`, scripts/RumourWorld.cs).
+/// Not yet: the routes planned on map tables (the Godot game has none yet).
 /// </summary>
 public sealed class GpsUnit
 {
@@ -172,6 +173,9 @@ public sealed class GpsUnit
         }
     }
 
+    /// <summary>The radio's tips (null: none on this place).</summary>
+    public List<Sim.Rumour> Tips;
+
     /// <summary>A zoom button pressed (+1 in, -1 out): the next step, shown at once.</summary>
     public void Zoom(int dir)
     {
@@ -251,6 +255,25 @@ public sealed class GpsUnit
             float dx = (w.X - x) * perM, dz = (w.Y - z) * perM;
             return (ax + cs * dx - sn * dz, ay + sn * dx + cs * dz);
         }
+        // The radio's tips: dotted rings, the middle of each wedge, until she is found (the web's gpsUnit.ts).
+        if (Tips != null)
+            foreach (var told in Tips)
+            {
+                if (told.found || told.from == null) continue;
+                double b = (told.bearing[0] + told.bearing[1]) / 2 * Math.PI / 180, d = (told.dist[0] + told.dist[1]) / 2;
+                var (rx, ry) = ToScreen(new Vector2((float)(told.from[0] + d * Math.Sin(b)), (float)(told.from[1] - d * Math.Cos(b))));
+                float rad = (float)Math.Max(60, (told.dist[1] - told.dist[0]) / 2) * perM;
+                // (Wholly off the screen, or round all of it: nothing to draw.)
+                float to = new Vector2(rx - _w / 2f, ry - _h / 2f).Length();
+                if (Math.Abs(to - rad) > _w) continue;
+                int dots = Math.Clamp((int)(MathF.Tau * rad / 5), 12, 900);
+                for (int k = 0; k < dots; k++)
+                {
+                    float q = k * MathF.Tau / dots;
+                    int px = (int)(rx + MathF.Cos(q) * rad), py = (int)(ry + MathF.Sin(q) * rad);
+                    if (py >= bar) { Put(px, py, 3); Put(px + 1, py, 3); Put(px, py + 1, 3); Put(px + 1, py + 1, 3); }
+                }
+            }
         // The way she has come: a dotted trail (2 px dots every 4 px).
         float carry = 0;
         for (int t = 1; t < _trail.Count; t++)
@@ -326,7 +349,7 @@ public sealed class GpsUnit
 
     // ---- lettering: a 5 x 7 pixel font, as such screens had ----
 
-    static readonly Dictionary<char, string> FONT = new()
+    internal static readonly Dictionary<char, string> FONT = new()
     {
         ['0'] = "01110100011001110101110011000101110", ['1'] = "00100011000010000100001000010001110",
         ['2'] = "01110100010000100010001000100011111", ['3'] = "11111000100010000010000011000101110",

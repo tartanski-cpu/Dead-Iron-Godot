@@ -11,6 +11,8 @@ render_mode cull_back;
 instance uniform float tyre_flat = 0.0;
 instance uniform float tyre_load = 0.0;
 instance uniform float tyre_spin = 0.0;
+/// A wreck's (scripts/OtherTrucks.cs): her rims gone to rust, her rubber grey.
+instance uniform float tyre_age = 0.0;
 uniform float tyre_r = 0.61;
 uniform float tyre_rim = 0.3;
 
@@ -37,7 +39,8 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb;
+	float bright = dot(COLOR.rgb, vec3(0.33));
+	ALBEDO = mix(COLOR.rgb, mix(vec3(0.03, 0.028, 0.024), vec3(0.16, 0.062, 0.026), smoothstep(0.03, 0.08, bright)) * (0.75 + 0.9 * bright), tyre_age);
 	ROUGHNESS = 0.75;
 	METALLIC = 0.0;
 }

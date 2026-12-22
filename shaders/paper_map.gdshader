@@ -13,6 +13,9 @@ uniform float mark_size = 0.013;
 uniform float mark_on = 1.0;
 /// The part of the sheet shown (a map table zoomed in): its top left corner (uv) and its span (uv).
 uniform vec3 view_rect = vec3(0.0, 0.0, 1.0);
+/// The radio's tips pencilled over the part shown (scripts/MapMarks.cs), its colours already times their cover.
+uniform sampler2D marks : filter_linear, hint_default_transparent;
+uniform float marks_on = 0.0;
 // (A side of the edge a -> b a point p is on: the sign of the cross product.)
 float side(vec2 p, vec2 a, vec2 b) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
 bool tri(vec2 p, vec2 a, vec2 b, vec2 c) {
@@ -32,6 +35,11 @@ void fragment() {
 	} else {
 		vec2 suv = view_rect.xy + UV * view_rect.z;
 		vec3 c = texture(sheet, suv).rgb;
+		if (marks_on > 0.5) {
+			vec4 m = texture(marks, UV);
+			vec3 ink = m.a > 0.004 ? m.rgb / m.a : vec3(0.0);
+			c = mix(c, pow(ink, vec3(2.2)), m.a);
+		}
 		if (mark_on > 0.5) {
 			// (The sheet's v runs down; the arrow's frame is y up, turned by the heading.)
 			// (The arrow keeps its size to the eye however far the sheet is zoomed.)

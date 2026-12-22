@@ -133,6 +133,7 @@ public abstract class Control
         "CarHandbrake" => new CarHandbrake(d, body, mesh),
         "Toggle" => new Toggle(d, body, mesh),
         "Button" => new PushButton(d, body, mesh),
+        "CbKey" => new CbKey(d, body, mesh),
         "PullKnob" => new PullKnob(d, body, mesh),
         "HingedPanel" => new HingedPanel(d, body, mesh),
         "Cap" => new Cap(d, body, mesh),
@@ -782,6 +783,31 @@ public sealed class PushButton : Control
         // (Her spade anchor's button is lit while it is wound down, or going down.)
         if (Id == "spade") Lit(t.spade != null && t.spade.want > 0.5);
     }
+}
+
+/// <summary>A key of the cab radio (the web's CbKey): its cap goes in while it is pressed.</summary>
+public sealed class CbKey : Control
+{
+    public override Kinds Kind => Kinds.Press;
+    bool _pressed;
+    public CbKey(ControlData d, Node3D body, MeshInstance3D mesh) : base(d, body, mesh) { }
+    public override Vector3 GrabPoint() => Moving.GlobalPosition;
+    public override double DistanceTo(Vector3 world) => ToLocal(world).DistanceTo(Moving.Position);
+    public override void PressStart()
+    {
+        if (_pressed) return;
+        _pressed = true;
+        Moving.Position = new Vector3(0, 0, -0.004f);
+        Haptic(0.5f, 0.03f);
+        Emit(Channel, 1);
+    }
+    public override void PressEnd()
+    {
+        if (!_pressed) return;
+        _pressed = false;
+        Moving.Position = new Vector3(0, 0, 0.002f);
+    }
+    public override void Sync(TruckState t) { }
 }
 
 /// <summary>A pull knob on a cable (the engine stop): a press pulls it out, another pushes it in.</summary>

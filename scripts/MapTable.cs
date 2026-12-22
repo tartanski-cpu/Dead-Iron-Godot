@@ -144,6 +144,7 @@ public sealed class MapTable
         _cx = Math.Clamp(_cx, 0, 1 - _span);
         _cy = Math.Clamp(_cy, 0, 1 - _span);
         _mat.SetShaderParameter("view_rect", new Vector3(_cx, _cy, _span));
+        Marks?.Shown(new Vector3(_cx, _cy, _span));
     }
 
     /// <summary>A point in the world over the sheet: its place on the table's face (uv 0..1), or null off it.</summary>
@@ -253,10 +254,15 @@ public sealed class MapTable
     public void Mark(float x, float z, float heading)
     {
         if (!_out) return;
+        Marks?.Update();
         _markUv = _maps.Uv(x, z);
         _mat.SetShaderParameter("mark_at", _markUv);
         _mat.SetShaderParameter("heading", heading);
     }
+
+    /// <summary>The radio's tips on it (scripts/RumourWorld.cs), or null.</summary>
+    public MapMarks Marks { get; private set; }
+    public void TakeMarks() { if (_mat != null) Marks = new MapMarks(_root, _maps, _mat); }
 
     /// <summary>The table's place (for pictures and checks).</summary>
     public Vector3 At => _root.Position;

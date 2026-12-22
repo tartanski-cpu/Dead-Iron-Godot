@@ -155,6 +155,12 @@ const PARTS_APART = ['starter', 'radiator', 'bonnetTop'];
       };
     });
     info.controls = controls.length;
+    // Her recovery kit stowed on her hangs in her group (the web game's app/kitHands.ts, each piece marked `userData.stowKey`), but the Godot side draws
+    // it itself (scripts/BarnKit.cs, StrapHands.cs, RopeHands.cs ...), taken off her and put back: none of it goes
+    // out in her body (only its holders, which are hers). Hidden here, just before the export's walk (with no wait between: the game's frames would show them again).
+    let kitHidden = 0;
+    g.traverse((o) => { if (o.userData.stowKey !== undefined && o.visible) { o.visible = false; kitHidden++; } });
+    info.kitHidden = kitHidden;
     const seen = (o) => { for (let p = o; p; p = p.parent) { if (!p.visible) return false; if (p === g) return true; } return true; };
     g.traverse((o) => {
       // (Not the web game's own merged copies either, `userData.merged`, nor the cel look's ink twins, `userData.inkTwin`: her parts

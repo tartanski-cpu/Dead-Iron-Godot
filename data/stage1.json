@@ -52,6 +52,8 @@
   "startFault": "none",
   "truck": "ranger",
   "_truck": "The kind of truck you drive, and that stands along the trail: any kind exported from the web game (data/<kind>.glb and data/<kind>.controls.json, made by tools/export/truck.cjs <kind>): ranger, scout. The command line's --truck= wins.",
+  "secondTruck": "ranger",
+  "_secondTruck": "A second truck of yours, simulated as yours is, in the barn bay beyond hers when a game starts in the barn (any exported kind, or \"\" for none): for towing on the rope or your winch, and to be towed. Not saved yet: she is back in her bay each time.",
   "trucks": 1,
   "_trucks": "How many copies of the merged truck (her kind) stand along the trail (the web game has seven or more on an estate). 1: only the one you drive (David, 15 Dec 2026: keep the trails clear; 7 for a draw-call test).",
   "truckSpacing": 45,

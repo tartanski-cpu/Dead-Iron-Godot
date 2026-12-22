@@ -14,7 +14,7 @@ namespace DeadIron.Golden;
 /// through the C# model and compares every field written down. A field is "out" when it differs
 /// from the web's by more than its tolerance; the report gives, per scenario, how long the two
 /// agree for and the largest differences. Exit code 1 if any scenario fails its check.
-/// Usage: dotnet run [-- scenario-id ...] [--dump id]; dotnet run -- --soil plays the mud scenarios on the soil map (SoilCheck); dotnet run -- --fixes finds and fixes the engine bay's faults (FixCheck).
+/// Usage: dotnet run [-- scenario-id ...] [--dump id]; dotnet run -- --soil plays the mud scenarios on the soil map (SoilCheck); dotnet run -- --fixes finds and fixes the engine bay's faults (FixCheck). dotnet run -- --rumours checks the rumoured wrecks (RumourCheck).
 /// </summary>
 public static class Program
 {
@@ -30,6 +30,7 @@ public static class Program
         bool verbose = args.Contains("--verbose");
         if (args.Contains("--soil")) return SoilCheck.Run(root, ground, dir, only);
         if (args.Contains("--fixes")) return FixCheck.Run(ground);
+        if (args.Contains("--rumours")) return RumourCheck.Run(root, ground);
         int failed = 0;
         var index = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "index.json"))).RootElement;
         foreach (var entry in index.EnumerateArray())
