@@ -110,6 +110,19 @@ public sealed class TruckState
     public double? cabMoved;
     /// <summary>Her cab light switched on at its lens (domeLight.ts; it lights only with the master switch on).</summary>
     public bool dome;
+    /// <summary>Her cab radio's channel (the web's `cb`); null: 16, where every set starts.</summary>
+    public int? cb;
+    /// <summary>
+    /// A wreck put on the map by the game (sim/Rumours.cs): what she is there for, "project" (nearly whole, to be
+    /// brought home) or "donor" (stripped, worth her parts); null for your own trucks. Another kind of job is another word here.
+    /// </summary>
+    public string wreck;
+    /// <summary>Where she was left, as the radio says it: "track", "trees", "open" or "shed".</summary>
+    public string wreckAt;
+    /// <summary>The old shed she stands in (x, z, yaw), or null.</summary>
+    public double[] shed;
+    /// <summary>How she has decayed (sim/Decay.cs); null for a truck that is nobody's wreck.</summary>
+    public Decay decay;
     public Pull pulled;
     /// <summary>A kinetic rope's pull on her this tick (sim/Rope.cs), or null.</summary>
     public Pull snatch;

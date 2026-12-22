@@ -111,9 +111,16 @@ public sealed class TruckWorld
     public FuelSystem fuelSystem;
 }
 public sealed class DigConfig { public double cell, unit, tread, from, ahead, churnFrom, churnFull, slump, compact, compactDepth, hold, holdMax, berm, bermWidth; public int tile, maxTiles; }
-public sealed class OilAge { public double perHour, sludge, clog; public Dictionary<string, double> start; }
+public sealed class OilAge { public double byAge, perHour, sludge, clog; public Dictionary<string, double> start; }
 public sealed class OilChange { public OilAge age; }
-public sealed class DecayConfig { public double own; }
+public sealed class DecayConfig
+{
+    public double own, missingFrom, missingMost, tyresFrom, tyresMost, soft, flat, brakesFrom, brakesMost;
+    /// <summary>The colours a wreck's paint has faded to (each a tint on her own, r g b).</summary>
+    public List<double[]> liveries;
+    public List<DecayPart> parts;
+}
+public sealed class DecayPart { public string id; public double from, most; }
 public sealed class PartsConfig { public List<string> leftOff; public double handMost; public double[] boltTime; }
 public sealed class StarterCat { public double worn; }
 public sealed class CatalogueConfig { public StarterCat starter; }

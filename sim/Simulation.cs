@@ -50,14 +50,20 @@ public sealed class Simulation
     /// <summary>Trucks added carry their recovery kit (the game's; the golden traces' trucks carry none, as the web game's tests).</summary>
     public bool CarryKit;
 
-    public TruckState Add(string id, double x, double z, double yaw, string condition = "healthy", string kind = "ranger")
+    public TruckState Add(string id, double x, double z, double yaw, string condition = "healthy", string kind = "ranger", double roll = 0, Decay decay = null)
     {
-        var t = Vehicle.NewTruck(ground, id, x, z, yaw, condition, kind);
+        var t = Vehicle.NewTruck(ground, id, x, z, yaw, condition, kind, roll, decay);
         trucks[id] = t;
         // (Her recovery kit stowed on her: a player's truck, `truck-<n>`, as the web game's `carriesKit`.)
         if (CarryKit && System.Text.RegularExpressions.Regex.IsMatch(id, @"^truck-\d+$")) Planks.NewKit(kit, t);
         return t;
     }
+
+    readonly HashSet<string> resting = new();
+    /// <summary>A truck put down far from anybody is left asleep, not stepped, until somebody comes near (WakeOnce) or something is done to her.</summary>
+    public void Rest(string id) { still[id] = double.MaxValue; resting.Add(id); }
+    /// <summary>One left resting wakes, settles onto the ground and sleeps again as any truck does.</summary>
+    public void WakeOnce(string id) { if (resting.Remove(id)) still.Remove(id); }
 
     void Emit(string kind) => events.Add((kind, about));
     /// <summary>How far each truck's primer and stop lever have been worked since their last sound.</summary>
@@ -336,6 +342,10 @@ public sealed class Simulation
             case "fourWD": if (t.fourWD != on) Emit("lever"); t.fourWD = on; break;
             case "diffLock": if (t.diffLock != on) Emit("lever"); t.diffLock = on; break;
             case "master": t.master = on; break;
+            // Her cab radio's channel (the web's cb set: up, down, straight to 16), round and round.
+            case "cbUp": if (on) { t.cb = (t.cb ?? 16) % 16 + 1; Emit("click"); } break;
+            case "cbDown": if (on) { t.cb = ((t.cb ?? 16) + 14) % 16 + 1; Emit("click"); } break;
+            case "cb16": if (on) { t.cb = 16; Emit("click"); } break;
             case "lights": t.lights = on; break;
             case "starter": t.starter = on; break;
             case "stop": t.stop = on; break;

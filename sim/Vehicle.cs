@@ -29,22 +29,27 @@ public static class Vehicle
     public static double HandPullOf(TruckState t) => t.handbrake ? (t.handPull ?? 1) : 0;
     public static double HandBite(double pull, double[] bite) => clamp((pull - bite[0]) / (bite[1] - bite[0]), 0, 1);
 
-    /// <summary>A truck standing at (x, z) on the ground, facing `yaw` (rad about +y; 0 faces -z).</summary>
-    public static TruckState NewTruck(Ground ground, string id, double x, double z, double yaw, string condition = "healthy", string kind = "ranger")
+    /// <summary>
+    /// A truck standing at (x, z) on the ground, facing `yaw` (rad about +y; 0 faces -z). `roll` (rad, + onto her
+    /// right side): found on her side. `decay`: a wreck, her water, oil, tyres and brakes as her age has left them.
+    /// </summary>
+    public static TruckState NewTruck(Ground ground, string id, double x, double z, double yaw, string condition = "healthy", string kind = "ranger", double roll = 0, Decay decay = null)
     {
         var pack = Data.Pack(kind);
         var T = pack.spec;
         var K = Kit.Of(T);
         var systems = Systems.New(T, condition);
+        if (decay != null && condition != "healthy") Decay.Apply(T, systems, decay);
         bool jumped = condition == "jumped";
         var engine = Engine.New(condition == "healthy" || jumped ? 1 : 0);
         if (jumped) { engine.running = true; engine.rpm = T.engine.idleRpm; }
         var q = new Q().setFromAxisAngle(new V3(0, 1, 0), yaw);
+        if (roll != 0) q.multiply(new Q().setFromAxisAngle(new V3(0, 0, 1), -roll));
         var t = new TruckState
         {
             spec = kind,
             id = id,
-            pos = new[] { x, ground.SurveyHeight(x, z) + K.COM.y, z },
+            pos = new[] { x, ground.SurveyHeight(x, z) + K.COM.y + Math.Abs(Math.Sin(roll)) * 0.25, z },
             quat = new[] { q.x, q.y, q.z, q.w },
             master = jumped,
             stop = condition != "healthy" && !jumped,
@@ -58,8 +63,16 @@ public static class Vehicle
         {
             var m = K.MOUNTS[i];
             double length = T.track != null ? m.p.y + K.COM.y - T.wheel.radius : Kit.RestLength(T, m.front);
-            t.wheels.Add(new WheelState { length = length, load = K.QUARTER });
+            var w = new WheelState { length = length, load = K.QUARTER };
+            // (A wreck's tyres may be down and her rear brakes rusted on; a road wheel under a track has neither.)
+            if (decay != null && condition != "healthy" && T.track == null)
+            {
+                w.pressure = i < decay.tyres.Length ? decay.tyres[i] : 1;
+                w.seized = i >= 2 && decay.brakes[i % 2] ? 1 : 0;
+            }
+            t.wheels.Add(w);
         }
+        t.decay = decay;
         Faults.AtStart(t, condition);
         if (!t.engine.running) t.systems.volts = Systems.RestVolts(T, t.systems);
         return t;
