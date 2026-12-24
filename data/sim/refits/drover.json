@@ -1,0 +1,26 @@
+{
+  "_about": "The Wetherby Drover's refit as a rotator (docs/ROTATOR.md), laid over data/sim/vehicles/drover.json when the game loads; the golden traces do without it. Metres, kilograms, newtons, degrees.",
+  "spec": {
+    "mass": 22000,
+    "com": [0, 1.35, 1.15],
+    "inertia": { "pitch": 132000, "yaw": 136000, "roll": 21500 },
+    "suspension": {
+      "front": { "stiffness": 370000, "damping": 19000 },
+      "rear": { "stiffness": 320000, "damping": 16500 }
+    },
+    "winch": { "maxCable": 60, "pull": 150000, "speed": 0.2, "hookReach": 0.9 },
+    "lines": [
+      { "id": "right", "label": "right boom line", "boomX": 0.3, "maxCable": 60, "minCable": 0.6, "speed": 0.2, "speedRpm": 1000, "pull": 150000, "stiffness": 500000, "damping": 60000, "hookReach": 0.9, "efficiency": 0.6 },
+      { "id": "tail", "label": "tail winch", "fairlead": [0, 1.12, 5.02], "hookRest": [0, 0.98, 5.1], "maxCable": 60, "minCable": 0.3, "speed": 0.16, "speedRpm": 1000, "pull": 200000, "stiffness": 600000, "damping": 70000, "hookReach": 0.9, "efficiency": 0.6 }
+    ],
+    "crane": {
+      "length": 4.6,
+      "luffDeg": [0, 68],
+      "headX": -0.3,
+      "extend": { "most": 5.4, "rate": 0.35 },
+      "boomMass": 2600,
+      "moment": 550000,
+      "legs": { "at": [1.17, 0.8, 4.55], "frontZ": -0.55, "reach": 1.5, "drop": 1.1, "rate": 0.3, "set": 42000, "stiffness": 3000000, "damping": 120000, "mu": 0.9 }
+    }
+  }
+}

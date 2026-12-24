@@ -37,7 +37,7 @@ public sealed class TruckParts
     public static bool Live(string mesh, string channel) => !(mesh.StartsWith("xct") || mesh.StartsWith("xou")) || SimChannels.Contains(channel) || channel is "gpsIn" or "gpsOut";   // (the dash GPS's zoom: scripts/GpsUnit.cs)
 
     /// <summary>Names of the meshes moved by this class or by Dials.cs (prefix before _&lt;k&gt;).</summary>
-    static readonly string[] Own = { "ndl", "inc", "cab", "crn", "jib", "jbi", "jbc", "jbr", "lgb", "lgr", "hok" };
+    static readonly string[] Own = { "ndl", "inc", "cab", "crn", "jib", "jbm", "jbi", "jbc", "jbr", "lgb", "lgr", "hok" };
 
     /// <summary>What her export says about her moving parts (cached by file).</summary>
     public sealed class Extras
@@ -129,6 +129,11 @@ public sealed class TruckParts
     Transform3D _turnRest;
     double _rampAlong, _rampDrop, _cableLen;
     readonly List<(Node3D beam, Node3D ram)> _legs = new();
+    // A rotator's (scripts/RotatorRig.cs): her boom's middle section, her four legs (two draw calls, not eight), her lines.
+    Node3D _middle;
+    readonly List<Transform3D> _legRoots = new();
+    MultiMeshInstance3D _beams, _jacks;
+    RotatorLines _lines;
     Node3D _hook;
     MeshInstance3D _hookCable, _hookCable2;
 
@@ -140,6 +145,8 @@ public sealed class TruckParts
         var R = _x.Raw;
         var src = model.Instantiate<Node3D>();
         PlaceStill(src, _x, true);
+        bool rotator = RotatorRig.For(T);
+        RotatorRig.Dress(src, T, _x.DesignToBody);
         MeshInstance3D Group(Func<Node, bool> keep, string name)
         {
             var m = TruckMerge.Merge(src, keep);
@@ -169,17 +176,33 @@ public sealed class TruckParts
             _turn = Holder("Crane", body, _turnRest, n => Is(n, "crn"));
             _jib = Holder("Jib", _turn, new Transform3D(Basis.Identity, V3(C["jib"].AsGodotArray())), n => Is(n, "jib"));
             if (C["inner"].VariantType != Variant.Type.Nil) { _innerRest = V3(C["inner"].AsGodotArray()); _inner = Holder("Inner", _jib, new Transform3D(Basis.Identity, _innerRest), n => Is(n, "jbi")); }
-            if (C["cable"].VariantType != Variant.Type.Nil) _cable = Holder("JibCable", _jib, new Transform3D(Basis.Identity, V3(C["cable"].AsGodotArray())), n => Is(n, "jbc"));
+            if (rotator) _middle = Holder("Middle", _jib, new Transform3D(Basis.Identity, _innerRest), n => Is(n, "jbm"));
+            if (!rotator && C["cable"].VariantType != Variant.Type.Nil) _cable = Holder("JibCable", _jib, new Transform3D(Basis.Identity, V3(C["cable"].AsGodotArray())), n => Is(n, "jbc"));
             _cableLen = C["cableLength"].AsDouble();
             if (C["ramFoot"].VariantType != Variant.Type.Nil)
             {
                 _ramFoot = V3(C["ramFoot"].AsGodotArray());
                 _ram = Holder("Ram", _turn, new Transform3D(Basis.Identity, _ramFoot), n => Is(n, "jbr"));
                 var ra = C["ramAt"].AsGodotDictionary();
-                _rampAlong = ra["along"].AsDouble(); _rampDrop = ra["drop"].AsDouble();
+                _rampAlong = rotator ? RotatorRig.RAM_ALONG : ra["along"].AsDouble(); _rampDrop = rotator ? RotatorRig.RAM_DROP : ra["drop"].AsDouble();
             }
             int s = 0;
-            foreach (var l in C["legs"].AsGodotArray())
+            if (rotator)
+            {
+                _legRoots.AddRange(LegRoots(C, T));
+                MultiMeshInstance3D Legs(string pre)
+                {
+                    var m = Group(n => Is(n, pre), "leg");
+                    var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = m.Mesh, InstanceCount = _legRoots.Count };
+                    m.Free();
+                    var i = new MultiMeshInstance3D { Name = pre, Multimesh = mm, CustomAabb = new Aabb(new Vector3(-6, -4, -6), new Vector3(12, 8, 12)) };
+                    body.AddChild(i);
+                    return i;
+                }
+                _beams = Legs("lgb1");
+                _jacks = Legs("lgr1");
+            }
+            else foreach (var l in C["legs"].AsGodotArray())
             {
                 var root = Holder($"Leg{s}", body, M(l.AsGodotDictionary()["root"].AsGodotArray()), null);
                 int side = s;
@@ -196,6 +219,15 @@ public sealed class TruckParts
             // (The hook and its cable hang in the world, not on her: put under her parent.)
             _hook = new Node3D { Name = "Hook" };
             body.GetParent().AddChild(_hook);
+            if (rotator)
+            {
+                var own = R.ContainsKey("hook") ? Group(n => Is(n, "hok"), "mesh") : PlainHook();
+                if (own.MaterialOverride != null) own.Mesh.SurfaceSetMaterial(0, own.MaterialOverride);
+                _lines = new RotatorLines(body.GetParent(), T, own.Mesh);
+                own.Free();
+                src.Free();
+                return;
+            }
             var m = R.ContainsKey("hook") ? Group(n => Is(n, "hok"), "mesh") : PlainHook();
             if (m != null) _hook.AddChild(m);
             _hookCable = new MeshInstance3D
@@ -258,6 +290,16 @@ public sealed class TruckParts
             }
     }
 
+    /// <summary>Each leg's root (body's frame): the exported pair, and a rotator's front pair as those further forward.</summary>
+    static List<Transform3D> LegRoots(Godot.Collections.Dictionary C, VehicleSpec T)
+    {
+        var roots = new List<Transform3D>();
+        foreach (var l in C["legs"].AsGodotArray()) roots.Add(M(l.AsGodotDictionary()["root"].AsGodotArray()));
+        if (RotatorRig.For(T) && T.crane.legs?.frontZ is double z)
+            for (int k = 0; k < 2; k++) roots.Add(roots[k].TranslatedLocal(new Vector3(0, 0, (float)(z - T.crane.legs.at[2]))));
+        return roots;
+    }
+
     /// <summary>A length of cable drawn straight from `a` to `b`.</summary>
     static void Line(MeshInstance3D m, Vector3 a, Vector3 b)
     {
@@ -272,7 +314,7 @@ public sealed class TruckParts
     }
 
     /// <summary>Each frame, after her body is placed: cab, crane, legs, hook. `fairlead` and `hook`: world places from the model.</summary>
-    public void Update(TruckState t, double dt, double[] fairlead, double[] hookAt)
+    public void Update(TruckState t, double dt, double[] fairlead, double[] hookAt, Simulation sim = null)
     {
         var tilt = _T.cabTilt;
         if (Cab != null && tilt != null)
@@ -288,6 +330,7 @@ public sealed class TruckParts
             _turn.Transform = _turnRest * new Transform3D(new Basis(Vector3.Up, (float)t.jib.slew), Vector3.Zero);
             _jib.Basis = new Basis(Vector3.Right, (float)-t.jib.luff);
             double ext = t.jib.ext;
+            if (_middle != null) _middle.Position = _innerRest + new Vector3(0, 0, (float)ext / 2);
             if (_inner != null) _inner.Position = _innerRest + new Vector3(0, 0, (float)ext);
             if (_cable != null) _cable.Scale = new Vector3(1, 1, (float)((_cableLen + ext) / _cableLen));
             if (_ram != null)
@@ -296,7 +339,17 @@ public sealed class TruckParts
                 _ram.Transform = RamAt(_ramFoot, _rampAlong, _rampDrop, t.jib.luff);
             }
             var L = _T.crane.legs;
-            if (L != null)
+            if (_beams != null)
+                for (int s = 0; s < _legRoots.Count && s < t.jib.legs.Length; s++)
+                {
+                    double e = t.jib.legs[s];
+                    // (Drawn as her right one, turned round for her left.)
+                    var root = _legRoots[s] * new Transform3D(s % 2 == 0 ? new Basis(Vector3.Up, Mathf.Pi) : Basis.Identity, Vector3.Zero);
+                    var o = new Vector3((float)Math.Min(e, L.reach), 0, 0);
+                    _beams.Multimesh.SetInstanceTransform(s, root.TranslatedLocal(o));
+                    _jacks.Multimesh.SetInstanceTransform(s, root.TranslatedLocal(o + Vector3.Down * (float)Math.Max(0, e - L.reach)));
+                }
+            else if (L != null)
                 for (int s = 0; s < _legs.Count && s < 2; s++)
                 {
                     // Out on the beam, then the jack down (vehicle.ts legFoot).
@@ -306,6 +359,7 @@ public sealed class TruckParts
                     _legs[s].ram.Position = new Vector3(o, (float)-Math.Max(0, e - L.reach), 0);
                 }
         }
+        if (_lines != null && sim != null) { _lines.Update(sim, t, _turn, _inner); return; }
         if (_hook != null)
         {
             var h = new Vector3((float)hookAt[0], (float)hookAt[1], (float)hookAt[2]);
@@ -368,12 +422,14 @@ public sealed class TruckParts
         var dir = to / len;
         var axis = Vector3.Up.Cross(dir);
         var q = axis.LengthSquared() < 1e-10f ? Quaternion.Identity : new Quaternion(axis.Normalized(), Vector3.Up.AngleTo(dir));
-        return new Transform3D(new Basis(q).Scaled(new Vector3(1, len, 1)), foot);
+        return new Transform3D(new Basis(q) * Basis.FromScale(new Vector3(1, len, 1)), foot);
     }
 
-    public static void PlaceAtRest(Node3D src, string controlsJson, string kind)
+    public static void PlaceAtRest(Node3D src, string controlsJson, string kind = null)
     {
         var x = Read(controlsJson);
+        var T = Sim.Data.Pack(kind ?? Drive.Kind).spec;
+        RotatorRig.Dress(src, T, x.DesignToBody);
         var R = x.Raw;
         void Place(string pre, Transform3D at)
         {
@@ -388,21 +444,22 @@ public sealed class TruckParts
         {
             var C = R["crane"].AsGodotDictionary();
             // Stowed as the live one starts (vehicle.ts newTruck: slew stowDeg, luff startDeg).
-            var cr = Sim.Data.Pack(kind).spec.crane;
+            var cr = T.crane;
             float slew = (float)((cr?.stowDeg ?? 0) * Math.PI / 180), luff = (float)((cr?.startDeg ?? 0) * Math.PI / 180);
             var turn = M(C["turn"].AsGodotArray()) * new Transform3D(new Basis(Vector3.Up, slew), Vector3.Zero);
             var jib = turn * new Transform3D(new Basis(Vector3.Right, -luff), V3(C["jib"].AsGodotArray()));
             Place("crn", turn);
             Place("jib", jib);
             if (C["inner"].VariantType != Variant.Type.Nil) Place("jbi", jib * new Transform3D(Basis.Identity, V3(C["inner"].AsGodotArray())));
+            if (C["inner"].VariantType != Variant.Type.Nil) Place("jbm", jib * new Transform3D(Basis.Identity, V3(C["inner"].AsGodotArray())));
             if (C["cable"].VariantType != Variant.Type.Nil) Place("jbc", jib * new Transform3D(Basis.Identity, V3(C["cable"].AsGodotArray())));
             if (C["ramFoot"].VariantType != Variant.Type.Nil)
             {
                 var ra = C["ramAt"].AsGodotDictionary();
-                Place("jbr", turn * RamAt(V3(C["ramFoot"].AsGodotArray()), ra["along"].AsDouble(), ra["drop"].AsDouble(), luff));
+                Place("jbr", turn * RamAt(V3(C["ramFoot"].AsGodotArray()), RotatorRig.For(T) ? RotatorRig.RAM_ALONG : ra["along"].AsDouble(), RotatorRig.For(T) ? RotatorRig.RAM_DROP : ra["drop"].AsDouble(), luff));
             }
             int s = 0;
-            foreach (var l in C["legs"].AsGodotArray()) { var r = M(l.AsGodotDictionary()["root"].AsGodotArray()); Place($"lgb{s}", r); Place($"lgr{s}", r); s++; }
+            foreach (var r in LegRoots(C, T)) { Place($"lgb{s}", r); Place($"lgr{s}", r); s++; }
         }
         foreach (var n in src.FindChildren("hok_*", "", true, false)) n.Free();
         PlaceStill(src, x, false);

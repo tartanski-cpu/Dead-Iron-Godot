@@ -10,6 +10,8 @@ public sealed class Intent
     public string playerId, targetId, control, @ref;
     public double value;
     public double[] args;
+    /// <summary>Which of a rotator's lines it is for (0 her first, as any truck's winch): hooks, hoist, tackle.</summary>
+    public int line;
 }
 
 /// <summary>
@@ -88,7 +90,16 @@ public sealed class Simulation
         if (kit.Count > 0) Rope.Step(kit, trucks, dt, Emit);
         // A truck is pulled only while another's hook is on her (the pull itself is set by the puller's step, each tick).
         foreach (var t in trucks.Values)
+        {
+            if (t.pulls != null)
+                foreach (var key in new List<string>(t.pulls.Keys))
+                {
+                    int cut = key.LastIndexOf('#');
+                    var w = trucks.TryGetValue(key[..cut], out var o) ? o.Line(int.Parse(key[(cut + 1)..])) : null;
+                    if (w == null || w.hook != "anchored" || w.anchor?.StartsWith(t.id + "/") != true) t.pulls.Remove(key);
+                }
             if (t.pulled != null && !trucks.Values.Any(o => o.winch.hook == "anchored" && o.winch.anchor != null && o.winch.anchor.StartsWith(t.id + "/"))) t.pulled = null;
+        }
         // The lifting bags: filled by an exhaust, pushing up on what is over them (sim/LiftBag.cs).
         if (kit.Count > 0) LiftBag.Step(kit, trucks, ground, dt);
         // The planks lying whole on the ground, for the wheels (sim/Planks.cs).
@@ -174,7 +185,9 @@ public sealed class Simulation
         var e = t.engine;
         var y = t.systems;
         var T = Data.SpecOf(t);
-        if (t.driver != null || t.passenger != null || t.pulled != null || t.snatch != null) return false;
+        if (t.driver != null || t.passenger != null || t.pulled != null || t.snatch != null || t.pulls is { Count: > 0 }) return false;
+        // (A rotator's other lines out, or being worked.)
+        if (t.lines != null) foreach (var w in t.lines) if (w.hook != "home" || w.lever != 0) return false;
         // (On the barn's overhead crane's hook: sim/Gantry.cs.)
         if (t.slung != null) return false;
         // (A lifting bag pushing on her: sim/LiftBag.cs.)
@@ -235,7 +248,7 @@ public sealed class Simulation
                 return;
             case "kitTake": // ref a piece on the ground into hand `value`; args where the feet are, for what that hand held, and 1 to take a lying bag by its hose
                 about = null;
-                Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null, trucks.ContainsKey, id => trucks.Values.Any(o => o.winch.via?.strap == id), id => Planks.AnchorInUse(kit, trucks.Values, id), i.args != null && i.args.Length >= 3 && i.args[2] == 1);
+                Planks.Take(kit, i.@ref, i.playerId, (int)i.value, i.args != null && i.args.Length >= 2 ? new[] { i.args[0], i.args[1] } : null, trucks.ContainsKey, id => trucks.Values.Any(o => o.Through(id)), id => Planks.AnchorInUse(kit, trucks.Values, id), i.args != null && i.args.Length >= 3 && i.args[2] == 1);
                 return;
             case "shovel": // ref the shovel; args x, z of the stroke (out of the ground if its blade is empty, onto it if full)
                 about = null;
@@ -366,15 +379,16 @@ public sealed class Simulation
                 }
                 Emit("lever");
                 break;
-            case "hookTake": TakeHook(t, i.playerId, i.args); break;
+            case "hookTake": TakeHook(t, i.playerId, i.args, i.line); break;
             case "hookAt":
-                if (t.winch.hook == "held" && t.winch.holder == i.playerId && i.args != null) CarryHook(t, new[] { i.args[0], i.args[1], i.args[2] });
+                if (i.line < t.LineCount() && t.Line(i.line) is { hook: "held" } hw && hw.holder == i.playerId && i.args != null) CarryHook(t, new[] { i.args[0], i.args[1], i.args[2] }, i.line);
                 break;
-            case "hookAttach": AttachHook(t, i.playerId, i.@ref); break;
-            case "hookDrop": DropHook(t, i.playerId); break;
+            case "hookAttach": AttachHook(t, i.playerId, i.@ref, i.line); break;
+            case "hookDrop": DropHook(t, i.playerId, i.line); break;
             case "reeve": // ref: a rigged strap: the cable of the hook in your hand through its block (or out of it again)
             {
-                var w = t.winch;
+                if (i.line >= t.LineCount()) break;
+                var w = t.Line(i.line);
                 var at = Planks.BlockAt(kit.TryGetValue(i.@ref ?? "", out var sk) ? sk : null, ground);
                 if (w.hook != "held" || w.holder != i.playerId || w.hookPos == null || at == null) break;
                 if (w.via?.strap == i.@ref) w.via = null;
@@ -432,7 +446,27 @@ public sealed class Simulation
             case "legsOut":
             case "legsIn": if (t.jib != null) t.jib.brace = on ? (i.control == "legsOut" ? 1 : -1) : 0; break;
             case "hoistIn":
-            case "hoistOut": t.winchLever = on ? (i.control == "hoistIn" ? 1 : -1) : 0; break;
+            case "hoistOut": // (a rotator's: the line it is for)
+                if (i.line >= t.LineCount()) break;
+                double lever = on ? (i.control == "hoistIn" ? 1 : -1) : 0;
+                if (i.line == 0) t.winchLever = lever; else t.lines[i.line - 1].lever = lever;
+                break;
+            case "falls": // a rotator's line rove in this many parts through a tackle block at its hook (not while it is pulling)
+                if (t.lines == null || i.line >= t.LineCount() || t.Line(i.line).tension > 500) break;
+                {
+                    var w = t.Line(i.line);
+                    int was = Math.Max(1, w.falls), now = (int)Math.Clamp(Math.Round(v), 1, 3);
+                    if (was == now) break;
+                    // (Hooked on, the cable out is as much more as there are parts more.)
+                    if (w.hook == "anchored")
+                    {
+                        if (w.via != null || Run(t, w.hookPos, i.line) * now > Winch.SpecOf(t, i.line).maxCable) break;
+                        w.cable = w.cable / was * now;
+                    }
+                    w.falls = now;
+                }
+                Emit("hookOn");
+                break;
             case "bonnetLeft":
             case "bonnetRight":
             {
@@ -529,27 +563,28 @@ public sealed class Simulation
     }
 
     /// <summary>Where her winch cable leaves her (world): a wrecker's jib head, else her fairlead.</summary>
-    public double[] Fairlead(TruckState t) => Vehicle.DesignToWorld(t, t.jib != null ? Vehicle.JibHead(t) : Data.SpecOf(t).winch.fairlead);
+    public double[] Fairlead(TruckState t, int line = 0) => Vehicle.DesignToWorld(t, Vehicle.Leaves(t, line));
 
     /// <summary>Where her hook is when wound home (world): under a jib's head, or on her.</summary>
-    public double[] HookHome(TruckState t)
+    public double[] HookHome(TruckState t, int line = 0)
     {
         var T = Data.SpecOf(t);
-        if (t.jib == null) return Vehicle.DesignToWorld(t, T.winch.hookRest);
-        var h = Vehicle.JibHead(t);
-        return Vehicle.DesignToWorld(t, new[] { h[0], h[1] - Math.Max(T.crane.hookDrop, t.winch.cable), h[2] });
+        if (!Winch.OnBoom(t, line)) return Vehicle.DesignToWorld(t, Winch.SpecOf(t, line).hookRest);
+        var h = Vehicle.Leaves(t, line);
+        return Vehicle.DesignToWorld(t, new[] { h[0], h[1] - Math.Max(T.crane.hookDrop, t.Line(line).cable), h[2] });
     }
 
-    double Run(TruckState t, double[] p)
+    double Run(TruckState t, double[] p, int line = 0)
     {
-        var f = Fairlead(t);
-        var v = t.winch.via?.at;
+        var f = Fairlead(t, line);
+        var v = t.Line(line).via?.at;
         return v != null ? M.len3(v[0] - f[0], v[1] - f[1], v[2] - f[2]) + M.len3(p[0] - v[0], p[1] - v[1], p[2] - v[2]) : M.len3(p[0] - f[0], p[1] - f[1], p[2] - f[2]);
     }
 
-    void TakeHook(TruckState t, string playerId, double[] at)
+    void TakeHook(TruckState t, string playerId, double[] at, int line)
     {
-        var w = t.winch;
+        if (line >= t.LineCount()) return;
+        var w = t.Line(line);
         if (w.hook == "held" || Data.SpecOf(t).noWinch) return;
         if (w.hook == "anchored") Emit("hookOff");
         w.hook = "held";
@@ -557,43 +592,49 @@ public sealed class Simulation
         w.anchor = null;
         w.tension = 0;
         if (at != null) w.hookPos = new[] { at[0], at[1], at[2] };
-        else if (w.hookPos == null) w.hookPos = HookHome(t);
+        else if (w.hookPos == null) w.hookPos = HookHome(t, line);
     }
 
-    void CarryHook(TruckState t, double[] at)
+    void CarryHook(TruckState t, double[] at, int line)
     {
-        var W = Data.SpecOf(t).winch;
-        var f = Fairlead(t);
-        double d = Run(t, at);
+        var W = Winch.SpecOf(t, line);
+        var w = t.Line(line);
+        var f = Fairlead(t, line);
+        double d = Run(t, at, line) * Math.Max(1, w.falls);
         if (d > W.maxCable + 0.5)
         {
             // Out of cable: it is pulled from your hand and drops at the cable's end.
-            double k = W.maxCable / M.len3(at[0] - f[0], at[1] - f[1], at[2] - f[2]);
+            double k = W.maxCable / Math.Max(1, w.falls) / M.len3(at[0] - f[0], at[1] - f[1], at[2] - f[2]);
             double x = f[0] + (at[0] - f[0]) * k, z = f[2] + (at[2] - f[2]) * k;
-            t.winch.hook = "ground";
-            t.winch.holder = null;
-            t.winch.hookPos = new[] { x, ground.Height(x, z) + 0.06, z };
-            t.winch.cable = W.maxCable;
+            w.hook = "ground";
+            w.holder = null;
+            w.hookPos = new[] { x, ground.Height(x, z) + 0.06, z };
+            w.cable = W.maxCable;
             Emit("hookOff");
             return;
         }
-        t.winch.hookPos = at;
+        w.hookPos = at;
     }
 
-    void AttachHook(TruckState t, string playerId, string anchorId)
+    void AttachHook(TruckState t, string playerId, string anchorId, int line)
     {
-        var w = t.winch;
-        var W = Data.SpecOf(t).winch;
+        if (line >= t.LineCount()) return;
+        var w = t.Line(line);
+        var W = Winch.SpecOf(t, line);
         if (w.hook != "held" || w.holder != playerId || w.hookPos == null) return;
         // A post or a tree, or a tow point on another truck (through a snatch block, back on her own too).
         var anchor = ground.AnchorById(anchorId);
         var tow = anchor == null ? Vehicle.TowPointWorld(trucks, anchorId, w.via != null ? null : t.id)?.at : null;
+        // (Lifting slings go round a truck that stands up, not one over on her side.)
+        if (tow != null && !Slingable(anchorId)) return;
         if (anchor == null && tow == null) return;
         // (Never onto the tree the block is on.)
         if (w.via != null && anchor != null && kit.TryGetValue(w.via.strap, out var vs) && vs.anchor == anchor.id) return;
         var p = anchor != null ? ground.AnchorPoint(anchor) : tow;
-        if (M.len3(p[0] - w.hookPos[0], p[1] - w.hookPos[1], p[2] - w.hookPos[2]) > W.hookReach + 0.6) return;
-        double d = Run(t, p);
+        // (Slings: taken by either side of them, their eye being over her roof.)
+        var hand = tow != null ? Kit.HandPlace(trucks, anchorId, p, w.hookPos) : p;
+        if (M.len3(hand[0] - w.hookPos[0], hand[1] - w.hookPos[1], hand[2] - w.hookPos[2]) > W.hookReach + 0.6) return;
+        double d = Run(t, p, line) * Math.Max(1, w.falls);
         if (d > W.maxCable) return;
         w.hook = "anchored";
         w.anchor = anchorId;
@@ -604,6 +645,14 @@ public sealed class Simulation
         Emit("hookOn");
     }
 
+    /// <summary>Whether a hook could go on this point of a truck as she lies: any but a sling's eye, and that only while she stands within 40 degrees of upright.</summary>
+    public bool Slingable(string @ref)
+    {
+        int cut = @ref.IndexOf('/');
+        if (cut < 0 || !@ref.AsSpan(cut + 1).StartsWith("sling")) return true;
+        return trucks.TryGetValue(@ref[..cut], out var o) && 1 - 2 * (o.quat[0] * o.quat[0] + o.quat[2] * o.quat[2]) > 0.77;
+    }
+
     /// <summary>A tow point named `truck-1/rear` on this truck (world), or null.</summary>
     public double[] TowPoint(TruckState t, string @ref)
     {
@@ -612,17 +661,19 @@ public sealed class Simulation
         return pts != null && pts.TryGetValue(@ref.Substring(t.id.Length + 1), out var p) ? Vehicle.DesignToWorld(t, p) : null;
     }
 
-    void DropHook(TruckState t, string playerId)
+    void DropHook(TruckState t, string playerId, int line)
     {
-        var w = t.winch;
-        var W = Data.SpecOf(t).winch;
+        if (line >= t.LineCount()) return;
+        var w = t.Line(line);
+        var W = Winch.SpecOf(t, line);
+        bool boom = Winch.OnBoom(t, line);
         if (w.hook != "held" || w.holder != playerId || w.hookPos == null) return;
         w.via = null;
         w.holder = null;
         // A wrecker's, let go in the air under her jib's head: it hangs there on its cable.
-        if (t.jib != null)
+        if (boom)
         {
-            var head = Fairlead(t);
+            var head = Fairlead(t, line);
             double below = head[1] - w.hookPos[1];
             if (M.len2(head[0] - w.hookPos[0], head[2] - w.hookPos[2]) < CRANE_HANG && below > 0 && w.hookPos[1] > ground.Height(w.hookPos[0], w.hookPos[2]) + 0.3)
             {
@@ -633,8 +684,8 @@ public sealed class Simulation
                 return;
             }
         }
-        var home = HookHome(t);
-        if (t.jib == null && M.len3(home[0] - w.hookPos[0], home[1] - w.hookPos[1], home[2] - w.hookPos[2]) < W.hookReach)
+        var home = HookHome(t, line);
+        if (!boom && M.len3(home[0] - w.hookPos[0], home[1] - w.hookPos[1], home[2] - w.hookPos[2]) < W.hookReach)
         {
             // Back on its rest on the bumper.
             w.hook = "home";

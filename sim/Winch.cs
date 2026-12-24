@@ -10,7 +10,9 @@ namespace DeadIron.Sim;
 /// back out. Winding is done by the engine, faster with more revs, and it loads the engine.
 /// The cable can run THROUGH A SNATCH BLOCK on a strapped tree (`WinchState.via`): fairlead - block - hook,
 /// at one tension all along; hook back on her own tow hook and two lines pull her (twice the pull, half the speed).
-/// Not ported yet: a hook on another truck (towing), a crane's hung load.
+/// A rotator has several (docs/ROTATOR.md): `line` 0 is her own winch, the others `TruckState.lines`; and a line may
+/// be rove in parts through a tackle at its hook (`falls`): that many times the pull, that much slower.
+/// Not ported yet: a crane's hung load (a loose engine).
 /// </summary>
 public static class Winch
 {
@@ -22,44 +24,60 @@ public static class Winch
     public static WinchState New(VehicleSpec T) => new() { cable = T.winch.minCable, hook = "home" };
 
     /// <summary>How fast the drum winds now (m/s): nothing with the engine stopped.</summary>
-    public static double Speed(TruckState t)
+    public static double Speed(TruckState t, int line = 0)
     {
-        var T = Data.SpecOf(t);
-        if (T.crane != null && T.crane.hand) return T.winch.speed;
-        return t.engine.running ? T.winch.speed * t.engine.rpm / T.winch.speedRpm : 0;
+        var W = SpecOf(t, line);
+        if (Data.SpecOf(t).crane is { hand: true }) return W.speed;
+        return t.engine.running ? W.speed * t.engine.rpm / W.speedRpm : 0;
     }
+
+    /// <summary>One of her winches' numbers: 0 her own, then a rotator's others.</summary>
+    public static WinchSpec SpecOf(TruckState t, int line) => line == 0 ? Data.SpecOf(t).winch : Data.SpecOf(t).lines[line - 1];
+    public static double Lever(TruckState t, int line) => line == 0 ? t.winchLever : t.lines[line - 1].lever;
+    /// <summary>Whether a line leaves her over her jib's head (it hangs there when home), not from a fairlead on her.</summary>
+    public static bool OnBoom(TruckState t, int line) => t.jib != null && (line == 0 || SpecOf(t, line).boomX != null);
 
     public static bool CraneWorks(TruckState t) => t.engine.running || (Data.SpecOf(t).crane?.hand ?? false);
 
     /// <summary>The torque winding takes off the crank (N m): the cable's pull times the line speed, over the engine's speed.</summary>
     public static double EngineDrag(TruckState t)
     {
-        var W = Data.SpecOf(t).winch;
-        if (t.winchLever <= 0 || !t.engine.running || t.winch.hook != "anchored") return 0;
-        return t.winch.tension * W.speed * RPM / (W.speedRpm * W.efficiency);
+        if (!t.engine.running) return 0;
+        double drag = 0;
+        for (int k = 0; k < t.LineCount(); k++)
+        {
+            if (Lever(t, k) <= 0 || t.Line(k).hook != "anchored") continue;
+            var W = SpecOf(t, k);
+            drag += t.Line(k).tension * W.speed * RPM / (W.speedRpm * W.efficiency);
+        }
+        return drag;
     }
 
     /// <summary>One step. `fairlead`: where the cable leaves her (world) and how fast that point moves. `out`: the cable's force on her there (N).</summary>
     /// `towAt`, `towVel`: when the hook is on a tow point (her own, through a block), where it is now and how fast it moves.
-    public static void Step(TruckState t, double dt, Ground ground, V3 fairlead, V3 fairleadVel, V3 @out, V3 outHook = null, double[] towAt = null, double[] towVel = null)
+    public static void Step(TruckState t, double dt, Ground ground, V3 fairlead, V3 fairleadVel, V3 @out, V3 outHook = null, double[] towAt = null, double[] towVel = null, int line = 0, double towMass = 0)
     {
         var T = Data.SpecOf(t);
-        var W = T.winch;
-        var w = t.winch;
+        var W = SpecOf(t, line);
+        var w = t.Line(line);
+        double lever = Lever(t, line);
+        bool boom = OnBoom(t, line);
+        // (Her boom's load moment cut-out: no winding in on a loaded boom line until it is eased.)
+        if (boom && lever > 0 && w.hook == "anchored" && t.jib.moment > 1) lever = 0;
         @out.set(0, 0, 0);
         outHook?.set(0, 0, 0);
         w.tension = 0;
         w.slipping = false;
-        double speed = Speed(t);
+        double speed = Speed(t, line);
         if (w.hook == "home" || w.hookPos == null)
         {
             w.via = null;
-            if (t.jib == null) { w.cable = W.minCable; return; }
+            if (!boom) { w.cable = W.minCable; return; }
             // A wrecker's hook hangs from her jib's head: the hoist lets it down and winds it up.
             var C = T.crane;
             double empty = CraneWorks(t) ? Math.Max(speed, C.hookSpeed) : 0;
-            if (t.winchLever > 0) w.cable = Math.Max(Math.Min(w.cable, C.hookDrop), w.cable - empty * dt);
-            else if (t.winchLever < 0) w.cable = Math.Min(W.maxCable, Math.Max(w.cable, C.hookDrop) + empty * dt);
+            if (lever > 0) w.cable = Math.Max(Math.Min(w.cable, C.hookDrop), w.cable - empty * dt);
+            else if (lever < 0) w.cable = Math.Min(W.maxCable, Math.Max(w.cable, C.hookDrop) + empty * dt);
             double floor = ground.Height(fairlead.x, fairlead.z) + 0.06;
             if (fairlead.y - Math.Max(C.hookDrop, w.cable) <= floor)
             {
@@ -101,14 +119,14 @@ public static class Winch
             u2.copy(u).negate();
         }
 
-        if (w.hook == "held") { w.cable = M.clamp(d, W.minCable, W.maxCable); return; }
-        double run = t.jib != null && w.hook == "ground" && CraneWorks(t) ? Math.Max(speed, T.crane.hookSpeed) : speed;
-        if (t.winchLever > 0) w.cable = Math.Max(W.minCable, w.cable - run * dt);
-        else if (t.winchLever < 0) w.cable = Math.Min(W.maxCable, w.cable + run * dt);
+        if (w.hook == "held") { w.cable = M.clamp(d * Math.Max(1, w.falls), W.minCable, W.maxCable); return; }
+        double run = boom && w.hook == "ground" && CraneWorks(t) ? Math.Max(speed, T.crane.hookSpeed) : speed;
+        if (lever > 0) w.cable = Math.Max(W.minCable, w.cable - run * dt);
+        else if (lever < 0) w.cable = Math.Min(W.maxCable, w.cable + run * dt);
 
         if (w.hook == "ground")
         {
-            if (t.jib != null && t.winchLever > 0 && d > w.cable)
+            if (boom && lever > 0 && d > w.cable)
             {
                 var p = a.copy(fairlead).addScaledVector(u, w.cable);
                 if (M.len2(p.x - fairlead.x, p.z - fairlead.z) < CRANE_LIFT && p.y > ground.Height(p.x, p.z) + 0.06)
@@ -126,24 +144,33 @@ public static class Winch
                 a.y = ground.Height(a.x, a.z) + 0.06;
                 w.hookPos = new[] { a.x, a.y, a.z };
             }
-            if (w.cable <= W.minCable + 0.02 && t.winchLever > 0) { w.hook = "home"; w.hookPos = null; }
+            if (w.cable <= W.minCable + 0.02 && lever > 0) { w.hook = "home"; w.hookPos = null; }
             return;
         }
 
-        // Hooked on: the cable pulls once it is taut.
-        double stretch = d - w.cable;
+        // Hooked on: the cable pulls once it is taut. (Rove in `falls` parts through a tackle, the cable out is that many times the way.)
+        int falls = Math.Max(1, w.falls);
+        double stretch = d * falls - w.cable;
         if (stretch <= 0) return;
-        double opening = -(towVel != null ? towVel[0] * u2.x + towVel[1] * u2.y + towVel[2] * u2.z : 0) - fairleadVel.dot(u);
-        double tension = Math.Max(0, W.stiffness * stretch + W.damping * opening);
+        double opening = falls * (-(towVel != null ? towVel[0] * u2.x + towVel[1] * u2.y + towVel[2] * u2.z : 0) - fairleadVel.dot(u));
+        // (Another truck feels this pull held for a whole tick: a light one's cable is softened to what that tick can carry.)
+        double k = W.stiffness, c = W.damping;
+        if (towMass > 0)
+        {
+            double tick = Data.Config.tick.substeps * dt;
+            k = Math.Min(k, 0.08 * towMass / (tick * tick * falls * falls));
+            c = Math.Min(c, 0.15 * towMass / (tick * falls * falls));
+        }
+        double tension = Math.Max(0, k * stretch + c * opening);
         if (tension > W.pull)
         {
             tension = W.pull;
-            w.cable = Math.Min(W.maxCable, Math.Max(w.cable, d - W.pull / W.stiffness));
+            w.cable = Math.Min(W.maxCable, Math.Max(w.cable, d * falls - W.pull / k));
             w.slipping = true;
         }
         w.tension = tension;
-        @out.copy(u).multiplyScalar(tension);
-        outHook?.copy(u2).multiplyScalar(tension);
+        @out.copy(u).multiplyScalar(tension * falls);
+        outHook?.copy(u2).multiplyScalar(tension * falls);
         // The block carries both lines: their pulls added as vectors (twice the tension side by side, less as they open).
         if (w.via != null) w.via.load = Math.Max(w.via.load, tension * b.copy(u).add(u2).length());
     }

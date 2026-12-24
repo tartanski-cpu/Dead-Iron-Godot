@@ -221,11 +221,13 @@ public static class Planks
     {
         var S = Data.Config.kit.strap;
         foreach (var t in trucks)
+        for (int line = 0; line < t.LineCount(); line++)
         {
-            var via = t.winch.via;
+            var w = t.Line(line);
+            var via = w.via;
             if (via == null) continue;
             double load = via.load;
-            if (!kit.TryGetValue(via.strap, out var k) || k.place != "rigged") { t.winch.via = null; continue; }
+            if (!kit.TryGetValue(via.strap, out var k) || k.place != "rigged") { w.via = null; continue; }
             double strength = S.rating * (S.worn + (1 - S.worn) * k.health);
             if (load > S.fatigueFrom * strength) k.health = Math.Max(0, k.health - S.fray * dt);
             if (load > strength)
@@ -234,7 +236,7 @@ public static class Planks
                 k.place = "laid";
                 k.anchor = null;
                 k.yaw = 0;
-                t.winch.via = null;
+                w.via = null;
                 emit("crack");
             }
         }
@@ -341,7 +343,7 @@ public static class Planks
     {
         if (!kit.TryGetValue(id, out var k) || k.kind != "anchor" || k.place != "laid") return false;
         var gid = "ground:" + id;
-        foreach (var t in trucks) if (t.winch.hook == "anchored" && t.winch.anchor == gid) return true;
+        foreach (var t in trucks) for (int n = 0; n < t.LineCount(); n++) if (t.Line(n).hook == "anchored" && t.Line(n).anchor == gid) return true;
         foreach (var o in kit.Values) if (o.anchor == gid && o.place != "stowed") return true;
         return false;
     }
@@ -368,14 +370,15 @@ public static class Planks
                 fz += (f * dz) / l;
             }
             foreach (var t in trucks)
+            for (int line = 0; line < t.LineCount(); line++)
             {
-                var w = t.winch;
+                var w = t.Line(line);
                 // Her winch's hook on its shackle: toward her, or toward the block it runs through.
                 if (w.hook == "anchored" && w.anchor == id)
                 {
                     var block = w.via != null && kit.TryGetValue(w.via.strap, out var sk) ? BlockAt(sk, g) : null;
                     if (block != null) Toward(block[0], block[2], w.tension);
-                    else Toward(t.pos[0], t.pos[2], w.tension);
+                    else Toward(t.pos[0], t.pos[2], w.tension * Math.Max(1, w.falls));
                 }
                 // The strap round it, with her cable through its block: the block's load, toward her.
                 if (w.via != null && kit.TryGetValue(w.via.strap, out var st) && st.anchor == id) Toward(t.pos[0], t.pos[2], w.via.load);

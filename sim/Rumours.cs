@@ -303,7 +303,7 @@ public sealed class Rumours
             if (t.wreck == null || t.manned) continue;
             bool fast = false;
             foreach (var o in sim.trucks.Values)
-                if (o != t && o.winch.hook == "anchored" && On(o.winch.anchor, t.id)) { fast = true; break; }
+                if (o != t && o.Holds(t.id)) { fast = true; break; }
             if (!fast)
                 foreach (var p in sim.kit.Values)
                     if (p.kind == "rope" && p.place == "rigged" && (On(p.ends[0], t.id) || On(p.ends[1], t.id))) { fast = true; break; }

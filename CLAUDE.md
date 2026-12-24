@@ -8,6 +8,7 @@ in `tartanski-cpu/Dead-Iron` (its `docs/GODOT_PORT.md` is the plan). Read `docs/
 `docs/BARN.md`: the barn and workshop (`scripts/Barn.cs`, `data/barn/`, exported by `tools/export/barn.cjs`), its stages.
 `docs/ANYTRUCK.md`: getting into any free truck (`scripts/TruckRig.cs`: a rig a truck, the focus is the one you are at).
 `docs/RUMOURS.md`: the radio's tips, the rumoured wrecks and barn finds, the notebook (`sim/Rumours.cs`, `scripts/RumourWorld.cs`, `data/rumours.json`).
+`docs/ROTATOR.md`: the Drover as a rotator (`data/sim/refits/drover.json` over her pack; `TruckState.lines`; `scripts/RotatorRig.cs`, `RotatorRemote.cs`).
 
 - **The owner is a naval architect and doesn't write code.** Engineering terms are welcome;
   explain everything else in plain words. He tests in the headset and on desktop.

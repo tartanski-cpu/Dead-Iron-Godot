@@ -80,7 +80,7 @@ public sealed class StrapHands
     public bool Busy => Held() != null;
     public int Hand => Held()?.hand ?? -1;
 
-    bool CableThrough(string id) { foreach (var t in _sim.trucks.Values) if (t.winch.via?.strap == id) return true; return false; }
+    bool CableThrough(string id) { foreach (var t in _sim.trucks.Values) if (t.Through(id)) return true; return false; }
 
     /// <summary>Where a truck carries her strap (world), or null.</summary>
     Vector3? StowOf(string truck)
@@ -306,7 +306,7 @@ public sealed class StrapHands
                 d.coil.Mesh = _band;
                 d.coil.GlobalTransform = new Transform3D(Basis.Identity, p);
                 var to = p;
-                foreach (var t in _sim.trucks.Values) if (t.winch.via?.strap == k.id) { var f = _sim.Fairlead(t); to = V(f); }
+                foreach (var t in _sim.trucks.Values) for (int n = 0; n < t.LineCount(); n++) if (t.Line(n).via?.strap == k.id) to = V(_sim.Fairlead(t, n));
                 var dir = new Vector3(to.X - p.X, 0, to.Z - p.Z);
                 dir = dir.LengthSquared() > 1e-4f ? dir.Normalized() : Vector3.Forward;
                 d.block.Visible = true;

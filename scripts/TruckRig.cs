@@ -46,6 +46,8 @@ public partial class Drive
         public EngineBay bay;
         public PartHands partHands;
         public HookHands hook;
+        /// <summary>A rotator's radio remote (docs/ROTATOR.md); null for any other.</summary>
+        public RotatorRemote remote;
         /// <summary>Her dash compass's drum (null if her model has none).</summary>
         public CabCompass compass;
         /// <summary>Her dash GPS (null off a whole place).</summary>
@@ -89,6 +91,7 @@ public partial class Drive
     EngineBay _bay => _r.bay;
     PartHands _partHands => _r.partHands;
     HookHands _hook => _r.hook;
+    RotatorRemote _remote => _r.remote;
     CabCompass _compass => _r.compass;
     GpsUnit _gps => _r.gps;
     CabRadio _cb => _r.cb;
@@ -150,7 +153,7 @@ public partial class Drive
     }
 
     /// <summary>The checks made before there was a choice keep to the first truck.</summary>
-    bool OneTruck => HandCheck || DeskCheck || FootCheck || HookCheck || KitCheck || StrapCheck || AnchorCheck || RopeCheck || ShovelCheck || BagCheck || RumourCheck || CraneCheck || ToolCheck || PartCheck || InputCheck || SeatCheck || Auto;
+    bool OneTruck => HandCheck || DeskCheck || FootCheck || HookCheck || KitCheck || StrapCheck || AnchorCheck || RopeCheck || ShovelCheck || BagCheck || RumourCheck || CraneCheck || ToolCheck || PartCheck || InputCheck || SeatCheck || RotatorCheck || Auto;
 
     /// <summary>
     /// The truck you are at (App.chooseFocus): kept while you sit in her, have her hook or a hand on her; else the
@@ -159,7 +162,7 @@ public partial class Drive
     /// </summary>
     void ChooseFocus()
     {
-        if (_seated || OneTruck || _hook.Busy || _bay.Hands.DeskHeld != null || _bay.Hands.HeldBy(0) != null || _bay.Hands.HeldBy(1) != null) return;
+        if (_seated || OneTruck || _hook.Busy || _remote?.Held == true || _bay.Hands.DeskHeld != null || _bay.Hands.HeldBy(0) != null || _bay.Hands.HeldBy(1) != null) return;
         var eye = _p.Eye.GlobalPosition;
         string want = _focus.id;
         double best = FromBody(_t, eye) - _s.F("focusMargin", 0.25f), within = _s.F("focusWithin", 9);
@@ -181,9 +184,11 @@ public partial class Drive
             _hands.ReleaseAll();
             _bay.Hands.ReleaseAll();
             _hook.Leave();
+            _remote?.PutBack();
             _partHands.Leave();
         }
         _r = _focus = rig;
+        RotatorRemote.I = rig.remote;
         Array.Copy(rig.t.pos, rig.prevPos, 3);
         Array.Copy(rig.t.quat, rig.prevQuat, 4);
         _tools?.Rebind(rig.bay, rig.partHands);
@@ -205,10 +210,11 @@ public partial class Drive
         if (t.engine.running || t.engine.cranking || Math.Abs(t.engine.rpm) >= 1 || t.winch.hook != "home" || t.winch.cable > Data.SpecOf(t).winch.minCable + 0.05) return true;
         if (t.bonnet[0] && !gone[0] || t.bonnet[1] && !gone[1] || t.gate || p.locker || p.fuelCap || p.radCap || p.oilCap || p.drain || t.unbolted.Count > 0 || t.lights || t.dome) return true;
         if (t.spade != null && (t.spade.down > 0 || t.spade.want > 0)) return true;
+        if (t.lines != null && t.lines.Exists(w => w.hook != "home")) return true;
         if (t.jib != null)
         {
             var C = Data.SpecOf(t).crane;
-            if (Math.Abs(t.jib.slew - C.stowDeg * Math.PI / 180) > 0.02 || Math.Abs(t.jib.luff - C.startDeg * Math.PI / 180) > 0.02 || t.jib.ext > 0.02 || t.jib.legs[0] > 0.02 || t.jib.legs[1] > 0.02) return true;
+            if (Math.Abs(t.jib.slew - C.stowDeg * Math.PI / 180) > 0.02 || Math.Abs(t.jib.luff - C.startDeg * Math.PI / 180) > 0.02 || t.jib.ext > 0.02 || Array.Exists(t.jib.legs, l => l > 0.02)) return true;
         }
         return t.wreck == null && t.gone.Count != Parts.GoneAtStart(t.spec).Count;
     }
