@@ -548,7 +548,8 @@ public sealed class Toolkit
         bool gone = Loose.IsGone(t, p.id), loose = gone || Sim.Parts.BoltsOut(t, p.id) != 0;
         if (!loose)
         {
-            if (Loose.WheelFree(t, p)) _lowering.Add((t.id, w));
+            // (Or at the top of its lift with the wheel still touching: a long, soft spring with its damper off.)
+            if (Loose.WheelFree(t, p) || up >= Data.SpecOf(t).running.jack.most - 0.005) _lowering.Add((t.id, w));
             return !_lowering.Contains((t.id, w));
         }
         _lowering.Remove((t.id, w));
@@ -652,6 +653,16 @@ public sealed class Toolkit
         Jobs[1] = new Job { Kind = "jack", Act = _jackUp ? "jackUp" : "jackDown", At = FittedAt(it)?.Origin ?? default, On = true, Biting = true };
     }
     string Shop1(TruckState t, int w) => Loose.IsGone(t, "wheel" + w) ? " (wheel off)" : Loose.WheelFree(t, Loose.PlaceOf(t.spec, "wheel" + w)) ? " (wheel clear of the ground)" : "";
+
+    /// <summary>The place on her a look with the held tool would work (the checks), or null.</summary>
+    public WorkSpots.Spot? WouldWork(Vector3 eye, Vector3 dir)
+    {
+        if (Item(_held[1]) is not { } it) return null;
+        WorkSpots.Of(it.kind, _t, _design(_t.id) ?? Transform3D.Identity, _sim.workshop, it.plug != null, _spots);
+        var s = Pick(eye, dir, out double off);
+        if (s == null || !Bolts(it.kind) || Parts == null) return s;
+        return Parts.BoltFor(it.kind, eye, dir) is { } b && Mathf.RadToDeg((b.at - eye).AngleTo(dir)) <= off ? null : s;
+    }
 
     /// <summary>What a thing with a dial reads.</summary>
     string Reading(ItemState it)

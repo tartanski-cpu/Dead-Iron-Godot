@@ -29,7 +29,7 @@ public partial class Drive
             // (--blind: nothing drawn, for the rules' own checks: many times faster where pictures are made without a graphics card.)
             if (RestoreBlind) GetViewport().Disable3D = true;
             Input.MouseMode = Input.MouseModeEnum.Captured;
-            switch (RestoreCheck) { case "look": PlanLook(); break; case "hands": Play(PlanHands()); break; case "metal": Play(PlanMetal()); break; case "engine": Play(PlanEngine()); break; case "board": Play(PlanBoard()); break; }
+            switch (RestoreCheck) { case "look": PlanLook(); break; case "hands": Play(PlanHands()); break; case "metal": Play(PlanMetal()); break; case "engine": Play(PlanEngine()); break; case "board": Play(PlanBoard()); break; case "tools": Play(PlanTools()); break; case "full": Play(PlanFull()); break; }
             Then(0.2, () => { GD.Print($"[restorecheck] {_rsPass} passed, {_rsFails.Count} failed{(_rsFails.Count > 0 ? ": " + string.Join("; ", _rsFails) : "")}"); GetTree().Quit(_rsFails.Count == 0 ? 0 : 1); });
             _rsNext = _sim.time + _rs[0].wait;
         }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Godot;
 using DeadIron.Sim;
 
@@ -114,12 +115,18 @@ public partial class Drive
         {
             bool Is() => ((DeadIron.Sim.Parts.BoltsOut(_t, place) >> i) & 1) == 1;
             if (Is() == @out) continue;
-            if (!StandTo(_partHands.BoltWorld(place, i), (e, v) => _partHands.BoltFor(tool, e, v) is { } b && b.place == place && b.i == i)) { _rsFails.Add($"{_t.spec} {place}: bolt {i} cannot be got at"); continue; }
-            yield return 0.02;
-            FootClick(true);
-            for (int k = 0; k < 40 && Is() != @out; k++) yield return 0.1;
-            FootClick(false);
-            yield return 0.02;
+            // (Again if she moved under the look: a tipping cab still coming down, a corner still settling.)
+            for (int go = 0; go < 3 && Is() != @out; go++)
+            {
+                if (go > 0) yield return 1;
+                if (!StandTo(_partHands.BoltWorld(place, i), (e, v) => _partHands.BoltFor(tool, e, v) is { } b && b.place == place && b.i == i)) { if (go == 2) { _rsFails.Add($"{_t.spec} {place}: bolt {i} cannot be got at"); GD.Print($"[restorecheck]   bolt {i} of {place} not got at"); } continue; }
+                yield return 0.02;
+                FootClick(true);
+                for (int k = 0; k < 25 && Is() != @out; k++) yield return 0.1;
+                FootClick(false);
+                yield return 0.02;
+            }
+            if (Is() != @out) GD.Print($"[restorecheck]   bolt {i} of {place} would not turn: {_partHands.Line(false, _p.Eye)} | {_tools.Line(false)}\n{Hands_()}");
         }
     }
 
@@ -172,11 +179,11 @@ public partial class Drive
     SkinMesh Skin() => _r.skin.Skin;
 
     /// <summary>A part lying about taken up, put on her, and bolted.</summary>
-    IEnumerable<double> PutOn(string place)
+    IEnumerable<double> PutOn(string place, LoosePart which = null)
     {
         var p = Loose.PlaceOf(_t.spec, place);
         if (_tools.Held(1) != null) { Press("putDown"); yield return 0.1; }
-        var o = _sim.parts.Values.FirstOrDefault(q => q.where != "held" && q.place == place && q.kind == _t.spec);
+        var o = which ?? _sim.parts.Values.FirstOrDefault(q => q.where != "held" && q.place == place && q.kind == _t.spec);
         foreach (double d in BesideHer()) yield return d;
         if (o == null) { Ok($"{place}: lying about", false); yield break; }
         bool At(Vector3 e, Vector3 v) => _partHands.Look(e, v, 2.6f, out var m) && m.part?.id == o.id;
@@ -235,25 +242,31 @@ public partial class Drive
     }
     bool AtJack(int w)
     {
-        var it = _sim.items.Values.First(i => i.kind == "jack" && i.wheel == w && i.on == _t.id);
+        var it = _sim.items.Values.FirstOrDefault(i => i.kind == "jack" && i.wheel == w && i.on == _t.id);
+        if (it == null) return false;
         var g = _tools.JackGrip(it) ?? Vector3.Zero;
         return StandTo(g + Vector3.Up * 0.1f, (e, v) => _tools.WouldFit(e, v) == it.id, new[] { 1.4f, 1.8f });
     }
     IEnumerable<double> JackDown(int w)
     {
         if (_tools.Held(1) != null) { Press("putDown"); yield return 0.1; }
-        if (!AtJack(w)) yield break;
-        yield return 0.1;
+        for (int go = 0; go < 4 && _t.jacks.TryGetValue(w, out double high) && high > 0; go++)
+        {
+            if (!AtJack(w)) { yield return 1; continue; }
+            yield return 0.1;
+            FootClick(true);
+            for (int k = 0; k < 80 && _t.jacks.TryGetValue(w, out double up) && up > 0 && (k < 5 || up < high); k++) yield return 0.2;
+            FootClick(false);
+            yield return 0.3;
+        }
+        AtJack(w);
+        yield return 0.2;
         FootClick(true);
-        for (int k = 0; k < 80 && _t.jacks.TryGetValue(w, out double up) && up > 0; k++) yield return 0.2;
-        FootClick(false);
-        yield return 0.3;
-        FootClick(true);
-        yield return 0.05;
+        yield return 0.17;
         FootClick(false);
         yield return 0.2;
         Ok($"{_t.spec}: let down and the jack away from wheel {w}", _t.jacks?.ContainsKey(w) != true && Item1()?.kind == "jack");
-        if (_t.jacks?.ContainsKey(w) == true) GD.Print($"[restorecheck]   jack at {_t.jacks[w]:0.000}, tilt {Jobs.Tilt(_t):0.0}, in hand {Item1()?.kind}, would fit {_tools.WouldFit(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z)}, part aimed {_partHands.DeskAimed}, line {_partHands.Line(false, _p.Eye)} | {_tools.Line(false)} | {Barn.I.CraneLine}");
+        if (_t.jacks?.ContainsKey(w) == true) GD.Print($"[restorecheck]   jack at {_t.jacks[w]:0.000}, tilt {Jobs.Tilt(_t):0.0}, in hand {Item1()?.kind}, hover {_hands.DeskHover?.Id} bay {_bay.Hands.DeskHover?.Id}, would fit {_tools.WouldFit(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z)}, part aimed {_partHands.DeskAimed}, line {_partHands.Line(false, _p.Eye)} | {_tools.Line(false)} | {Barn.I.CraneLine}\n{Hands_()}");
         Press("putDown");
         yield return 0.1;
     }
@@ -684,6 +697,341 @@ public partial class Drive
         GameSave.Restock(fresh, back?.shed, back?.at);
         Ok($"a save keeps £{fresh.money:0}, {fresh.parts.Count} parts, {fresh.items.Count} tools", fresh.money == _sim.money && fresh.parts.Count == _sim.parts.Count && fresh.parts[st.id].note == st.note && fresh.parts[st.id].fit.faults.Count == st.fit.faults.Count && fresh.items.Count == _sim.items.Count);
     }
+
+    // ---- the diagnosis tools and the fixes, each by hand on its place ----
+
+    /// <summary>One of her outside controls clicked till a thing is so.</summary>
+    IEnumerable<double> Control_(string cid, Func<bool> until, double hold = 0.1)
+    {
+        if (until()) yield break;
+        if (_tools.Held(1) != null) { Press("putDown"); yield return 0.1; }
+        var c = _bay.Controls.FirstOrDefault(c => c.Id == cid);
+        if (c == null || !StandTo(c.GrabPoint(), (e, v) => { _bay.Hands.UpdateDesk(e, v); return _bay.Hands.DeskHover == c; })) { Ok($"{Kind}: {cid} got at", false); yield break; }
+        yield return 0.1;
+        for (double end = _sim.time + Math.Max(hold, 4); !until() && _sim.time < end;)
+        {
+            FootClick(true); yield return hold; FootClick(false);
+            for (int k = 0; k < 8 && !until(); k++) yield return 0.1;
+        }
+        Ok($"{Kind}: {cid} worked by hand", until());
+    }
+
+    readonly List<WorkSpots.Spot> _at = new();
+    /// <summary>A tool taken, held on its n'th place for an act, and the click held (or clicked once) till a thing is so.</summary>
+    IEnumerable<double> ToolOn(string tool, string act, int n, Func<bool> until, string what, double most = 12, bool once = false)
+    {
+        foreach (double d in BesideHer()) yield return d;
+        WorkSpots.Spot? Spot() { WorkSpots.Of(tool, _t, DesignOf(_t.id) ?? Transform3D.Identity, _sim.workshop, true, _at); foreach (var s in _at) if (s.Act == act && s.N == n) return s; return null; }
+        if (Spot()?.Shut is { } shut)
+        {
+            if (shut.Contains("locker")) foreach (double d in Control_("locker", () => _t.parts.locker)) yield return d;
+            else if (shut.Contains("cap off")) foreach (double d in Control_(tool == "jerry" ? "fuelCap" : tool == "water" ? "radCap" : "oilCap", () => Spot()?.Shut == null)) yield return d;
+            else foreach (double d in Swing(true)) yield return d;
+            // (The left side of a bonnet of two: its injection pump's side.)
+            if (Spot()?.Shut != null && !shut.Contains("cap") && !shut.Contains("locker")) foreach (double d in Control_("bonnetLeft", () => _t.bonnet[0])) yield return d;
+            if (Spot()?.Shut is { } cap && cap.Contains("cap")) foreach (double d in Control_(tool == "water" ? "radCap" : "oilCap", () => Spot()?.Shut == null)) yield return d;
+        }
+        foreach (double d in TakeTool(tool)) yield return d;
+        if (Spot() is not { } at) { Ok($"{Kind}: {what}: no such place", false); yield break; }
+        // (Asked of the hands themselves: what this look works.)
+        bool Sees(Vector3 e, Vector3 v) => _tools.WouldWork(e, v) is { } w && w.Act == act && w.N == n;
+        for (int go = 0; go < 3 && !until(); go++)
+        {
+            if (!StandTo(at.At, Sees)) { Ok($"{Kind}: {what}: seen", false); GD.Print($"[restorecheck]   in hand {Item1()?.id}, at {at.At}, she {V3(_t.pos)}, works {_tools.WouldWork(_p.Eye.GlobalPosition, (at.At - _p.Eye.GlobalPosition).Normalized())?.Act}"); yield break; }
+            yield return 0.1;
+            FootClick(true);
+            if (once) yield return 0.1;
+            else for (double end = _sim.time + most; !until() && _sim.time < end;) yield return 0.1;
+            FootClick(false);
+            for (int k = 0; k < 5 && !until(); k++) yield return 0.1;
+        }
+        Ok($"{Kind}: {what}", until());
+        if (!until()) GD.Print($"[restorecheck]   {_tools.Line(false).Trim()} {Hands_()}");
+    }
+
+    /// <summary>Every fault that is not a new part's job found and mended with the tools, on one truck (the rules themselves: tests/Golden --workshop).</summary>
+    IEnumerable<double> PlanTools()
+    {
+        _hud.Visible = false;
+        string kind = Kind, id = _bot = "bot-" + kind;
+        _sim.trucks.Remove("truck-2");
+        _sim.trucks[FIRST].pos[0] += 60;
+        Barn.I.SetLights(true);
+        _sim.money = 5000;
+        var t = Stand(id, kind, null, 5.5);
+        yield return 1;
+        foreach (double d in BesideHer()) yield return d;
+        var sy = t.systems;
+        bool petrol = Ignition.IsPetrol(Data.SpecOf(t)), tracks = Data.SpecOf(t).track != null;
+        void Set(string slot, string fault, double v) => DeadIron.Sim.Parts.SetFault(t, slot, fault, v);
+        double In(string slot, string fault) => DeadIron.Sim.Parts.FaultIn(t, slot, fault);
+        void Crank(bool on) { SayPart("master", 1, null, null); SayPart("starter", on ? 1 : 0, null, null); }
+
+        // Her batteries read, boosted, and changed.
+        sy.charge = 0.05;
+        yield return 0.5;
+        foreach (double d in ToolOn("multimeter", "meter", 0, () => _tools.Line(false).Contains(" V"), $"batteries read: {sy.volts:0.0} V")) yield return d;
+        foreach (double d in Snap($"{kind}-meter")) yield return d;
+        foreach (double d in ToolOn("booster", "locker", 0, () => _sim.items["booster"].place == "fitted", "booster clamped on", once: true)) yield return d;
+        foreach (double d in ToolOn("batteries", "locker", 0, () => sy.charge > 0.8, "the charged pair in", once: true)) yield return d;
+        // Fuel, water and oil poured.
+        sy.tank = 0;
+        foreach (double d in ToolOn("jerry", "pour", 0, () => sy.tank > 4, "diesel poured in", 20)) yield return d;
+        double level = sy.coolant = 0.3;
+        foreach (double d in ToolOn("water", "pour", 0, () => sy.coolant > level + 0.3, "radiator filled", 20)) yield return d;
+        foreach (double d in Swing(true)) yield return d;
+        double oil = sy.oilLevel = 0.5;
+        foreach (double d in ToolOn("engineOil", "pour", 0, () => sy.oilLevel > oil + 0.15, "oil poured in", 20)) yield return d;
+        if (!petrol)
+        {
+            sy.stopSeized = true;
+            foreach (double d in ToolOn("oilcan", "stopOil", 0, () => sy.stopOiled, "stop lever oiled", once: true)) yield return d;
+            foreach (double d in ToolOn("spanner", "bleed", 0, () => sy.bleedOpen, "bleed screw opened", once: true)) yield return d;
+            foreach (double d in Control_("primer", () => sy.primed > 0.01, 1)) yield return d;
+            foreach (double d in ToolOn("spanner", "injector", 1, () => (sy.crackedNuts & 2) != 0 || sy.cracked, "an injector nut cracked open", once: true)) yield return d;
+            foreach (double d in ToolOn("spanner", "injector", 1, () => (sy.crackedNuts & 2) == 0, "and done up", once: true)) yield return d;
+            foreach (double d in ToolOn("spanner", "bleed", 0, () => !sy.bleedOpen, "bleed screw shut", once: true)) yield return d;
+            foreach (double d in Control_("drainTap", () => t.parts.drain)) yield return d;
+            foreach (double d in Control_("drainTap", () => !t.parts.drain)) yield return d;
+        }
+        else
+        {
+            Set("distributor", "points", 0.9);
+            foreach (double d in ToolOn("screwdriver", "points", 0, () => In("distributor", "points") <= 0, "points cleaned", 40)) yield return d;
+            foreach (double d in ToolOn("tester", "gauge", 0, () => _sim.items["tester"].place == "fitted", "spark tester on a lead", once: true)) yield return d;
+        }
+        // The compression gauge screwed in, and her cranked over.
+        foreach (double d in ToolOn("gauge", "gauge", 0, () => _sim.items["gauge"].place == "fitted", "compression gauge screwed in", once: true)) yield return d;
+        Crank(true);
+        yield return 3;
+        Crank(false);
+        Ok($"{kind}: the gauge reads {_sim.items["gauge"].peak:0} bar", _sim.items["gauge"].peak > 5);
+        foreach (double d in Snap($"{kind}-gauge")) yield return d;
+        double had = _sim.money;
+        foreach (double d in ToolOn("spray", "ether", 0, () => sy.ether > 0, "starting spray down her intake")) yield return d;
+        // The oil changed.
+        if (OilChange.Places(kind) != null)
+        {
+            sy.oilAge = 1; sy.filterAge = 1;
+            foreach (double d in ToolOn("drainPan", "pan", 0, () => _sim.items["drainPan"].place == "fitted", "drain pan under her", once: true)) yield return d;
+            foreach (double d in ToolOn("spanner", "sump", 0, () => sy.sumpOpen, "sump plug out", once: true)) yield return d;
+            for (int k = 0; k < 400 && sy.oilLevel > 0.05; k++) yield return 0.2;
+            Ok($"{kind}: her oil drained ({sy.oilLevel:0.00} left), {_sim.items["drainPan"].amount:0.0} L in the pan", sy.oilLevel <= 0.05 && _sim.items["drainPan"].amount > 1);
+            foreach (double d in ToolOn("spanner", "sump", 0, () => !sy.sumpOpen, "sump plug back", once: true)) yield return d;
+            foreach (double d in ToolOn("oilFilter", "filter", 0, () => sy.filterOff, "old filter off", once: true)) yield return d;
+            foreach (double d in ToolOn("oilFilter", "filter", 0, () => !sy.filterOff && sy.filterAge < 0.01, "new filter on", once: true)) yield return d;
+        }
+        // Under her, and her wheels.
+        if (!tracks)
+        {
+            if (Data.Pack(kind).works.transfer?.front != null)
+            {
+                Set("gearbox", "jammed", 1);
+                foreach (double d in ToolOn("oilcan", "selectorOil", 0, () => _sim.items["oilcan"].place == "held" && In("gearbox", "oiled") > 0, "gear selector oiled", once: true)) yield return d;
+            }
+            if (Data.Pack(kind).works.transfer?.rear != null)
+            {
+                Set("axleRear", "slack", 1);
+                foreach (double d in ToolOn("spanner", "handbrake", 0, () => In("axleRear", "slack") < 0.95, "handbrake taken up", once: true)) yield return d;
+            }
+            t.wheels[2].pressure = 0.2;
+            foreach (double d in ToolOn("pump", "pump", 2, () => t.wheels[2].pressure > 0.5, "a flat tyre pumped up", 40)) yield return d;
+            foreach (double d in ToolOn("tyreGauge", "valve", 2, () => t.wheels[2].pressure < 0.45, "and let down a little", 20)) yield return d;
+        }
+        else
+        {
+            t.slack ??= new();
+            foreach (double d in ToolOn("spanner", "tension", 0, () => t.slack?.on[0] == true, "track slackened", once: true)) yield return d;
+            foreach (double d in ToolOn("spanner", "tension", 0, () => t.slack?.on[0] != true, "and tight again", once: true)) yield return d;
+            Set("trackL", "seized", 1);
+            foreach (double d in ToolOn("oilcan", "wheelOil", 0, () => In("trackL", "seized") < 1, "road wheels oiled", once: true)) yield return d;
+            Set("trackL", "broken", 1);
+            foreach (double d in ToolOn("link", "link", 0, () => In("trackL", "broken") <= 0, "a spare link joins her track", once: true)) yield return d;
+        }
+        Press("putDown");
+        yield return 0.2;
+    }
+
+    // ---- a wreck, from where she lies to driven out ----
+
+    /// <summary>All a restorer does to a place, by the model's own rules (its hand work is checked by `metal`): the seconds of tools held.</summary>
+    double RestoreAll(WorkTarget w)
+    {
+        double held = 0;
+        var S = Restore.SurfaceOf(w.Kind, w.place);
+        if (S == null) return 0;
+        foreach (var tool in new[] { "grinder", "welder", "hammer", "grinder", "primer", "paint" })
+        {
+            var it = _sim.items[tool];
+            var (place, holder, plug) = (it.place, it.holder, it.plug);
+            (it.place, it.holder) = ("held", ME);
+            if (Data.Config.generator.tools.ContainsKey(tool)) it.plug = "mains:0";
+            foreach (int key in S.cells.Keys)
+            {
+                var (i, j, k) = Restore.Cell(key);
+                var at = new[] { (i + 0.5) * 0.04, (j + 0.5) * 0.04, (k + 0.5) * 0.04 };
+                for (int n = 0; n < 40 && Restore.WorkAt(_sim, w, it, at, 0.1) != 0; n++) held += 0.1;
+            }
+            (it.place, it.holder, it.plug) = (place, holder, plug);
+        }
+        return held;
+    }
+
+    /// <summary>
+    /// A rumoured wreck, as this game dealt her: seen where she lies; in the barn (the tow home is the jobs' check's), what is
+    /// missing ordered at the board; one part of each sort put on by hand, the rest too; her machines washed, rebuilt or
+    /// replaced; every panel worked; fuel, water, oil and batteries by hand; then got into, started and driven out.
+    /// </summary>
+    IEnumerable<double> PlanFull()
+    {
+        _hud.Visible = false;
+        var wreck = _sim.trucks.Values.Where(q => q.wreck == "project" && (Kind == q.spec || Kind == "ranger") && Data.SpecOf(q).track == null).OrderBy(q => q.id).FirstOrDefault();
+        if (wreck == null) { Ok("a project wreck on this map: " + string.Join(",", _sim.trucks.Values.Select(q => q.spec + ":" + q.wreck)), false); yield break; }
+        string id = _bot = wreck.id, kind = wreck.spec;
+        GD.Print($"[restorecheck]   {id}: a {kind}, age {wreck.decay.age:0.00}, missing {string.Join(",", wreck.gone)}; faults {string.Join(", ", (wreck.fit ?? new()).SelectMany(f => (f.Value?.faults.Keys.ToList() ?? new()).Select(x => $"{f.Key} {x}")))}; {Restore.RestoredShare(wreck) * 100:0} % restored");
+        _sim.WakeOnce(id);
+        EyeAt(On(id, -4.2, 2.2, -5.5), On(id, 0, 0.9, 0));
+        yield return 1;
+        foreach (double d in Snap("full-0-found")) yield return d;
+
+        // Home (her pose copied: what brings her is the winch, the rope and the wrecker, which have checks of their own).
+        _sim.trucks.Remove("truck-2");
+        _sim.trucks[FIRST].pos[0] += 60;
+        Barn.I.SetLights(true);
+        var b = _sim.workshop.World(5.5, 0, kind == "drover" ? -1.6 : -3.5);
+        var fresh = _sim.Add("pose", b[0], b[2], _sim.workshop.yaw, "healthy", kind, 0, null);
+        _sim.trucks.Remove("pose");
+        Array.Copy(fresh.pos, wreck.pos, 3); Array.Copy(fresh.quat, wreck.quat, 4); Array.Clear(wreck.vel); Array.Clear(wreck.angVel);
+        yield return 1.5;
+        foreach (double d in BesideHer()) yield return d;
+        void Side() => EyeAt(On(id, -3.6, 2.2, -4.8), On(id, 0, 1.0, -0.2));
+        Side();
+        yield return 0.3;
+        foreach (double d in Snap("full-1-home")) yield return d;
+        double budget = _sim.money;
+
+        // Every part no kit saves, and every panel too rotten to weld, off her: with what is missing, ordered.
+        var off = new List<string>();
+        var want = new List<string>(_t.gone);
+        var places = Data.Pack(kind).places.Where(p => !Data.Config.parts.leftOff.Contains(p.id) && !p.addon).ToList();
+        want.RemoveAll(q => places.All(p => p.id != q));
+        foreach (var p in places)
+            if (!Loose.IsGone(_t, p.id) && Restore.Restorable(p) && Restore.SurfaceOf(kind, p.id) != null && Restore.HolesOf(WorkTarget.On(_t, p.id)) > Data.Config.restore.saveable) { foreach (double d in TakeOff(p.id, off)) yield return d; off.Remove(p.id); want.Add(p.id); if (_sim.parts.Values.FirstOrDefault(o => o.from == id && o.place == p.id) is { } bad) _sim.parts.Remove(bad.id); }
+        GD.Print($"[restorecheck]   to order: {string.Join(", ", want)}");
+        foreach (double d in Snap("full-2-stripped")) yield return d;
+        if (want.Count > 0)
+        {
+            var p0 = Loose.PlaceOf(kind, want[0]);
+            foreach (double d in BoardLine(Regex.Replace(Data.SpecOf(_t).name ?? kind, "^[Tt]he ", ""))) yield return d;
+            if (Catalogue.OwnPart(kind, want[0]) != null) foreach (double d in BoardLine("Body")) yield return d;
+            int had = _sim.parts.Count;
+            foreach (double d in BoardLine(p0.wheel != null ? "Wheel" : Shop.LabelOf(kind, want[0]))) yield return d;
+            Ok($"{want[0]} ordered at the board", _sim.parts.Count == had + 1);
+            foreach (var q in want.Skip(1))
+            {
+                var p = Loose.PlaceOf(kind, q);
+                SayPart("partOrder", 0, $"{kind}|{Shop.Stock(kind).First(r => r.id == q || r.wheel != null && p.wheel != null).id}", null);
+                yield return 0.1;
+            }
+            Ok($"{want.Count} parts ordered, £{budget - _sim.money:0}, £{_sim.money:0} left", _sim.parts.Values.Count(o => o.from == "shop") == want.Count);
+        }
+        // Her engine, if its faults want a kit: out on the crane, rebuilt, back.
+        bool Bad(string slot) => (_t.fit?.GetValueOrDefault(slot)?.faults.Count ?? 0) > 0;
+        if (Bad("engine") && !want.Contains("engine"))
+        {
+            foreach (double d in CraneOut("engine", 0, off)) yield return d;
+            foreach (double d in KitOn(_sim.parts.Values.First(o => o.place == "engine"), "kitEngine")) yield return d;
+            foreach (double d in CraneIn("engine")) yield return d;
+        }
+        foreach (var p in places.Where(p => p.eye == null && Bad(p.id)).ToList())
+        {
+            string kit = Data.Config.restore.kits.FirstOrDefault(k => k.Value.family == Catalogue.PartOf(DeadIron.Sim.Parts.PartIn(_t, p.id).part)?.family).Key;
+            if (kit != null) foreach (double d in Rebuild(p.id, kit)) yield return d;
+        }
+        // The new parts on her, by hand, what lies under first.
+        off.AddRange(Enumerable.Reverse(want));
+        for (int guard = 0; off.Count > 0 && guard < 90; guard++)
+        {
+            string next = Enumerable.Reverse(off).FirstOrDefault(q => Loose.MountsGone(_t, Loose.PlaceOf(kind, q)).Count == 0 && !places.Any(r => Loose.IsGone(_t, r.id) && (r.under?.Contains(q) ?? false))) ?? off[^1];
+            off.Remove(next);
+            var o = _sim.parts.Values.FirstOrDefault(q => q.kind == kind && q.where != "held" && (q.place == next || Loose.PlaceOf(kind, next).wheel != null && Loose.PlaceOf(kind, q.place)?.wheel != null));
+            if (o == null) { Ok($"{next}: none delivered", false); continue; }
+            foreach (double d in PutOn(next, o)) yield return d;
+        }
+        Ok($"{kind}: every part on her", places.All(p => !Loose.IsGone(_t, p.id)));
+        if (_t.bonnet[0] || _t.bonnet[1]) foreach (double d in Swing(false)) yield return d;
+        Side();
+        yield return 0.3;
+        foreach (double d in Snap("full-3-whole")) yield return d;
+
+        // The metal: every panel and her shell.
+        double held = 0;
+        foreach (var p in places.Where(p => Restore.Restorable(p) && !Loose.IsGone(_t, p.id)).Select(p => p.id).Append(Restore.SHELL))
+        {
+            _sim.items["paint"].colour = 3;
+            held += RestoreAll(WorkTarget.On(_t, p));
+            yield return 0.1;
+        }
+        yield return 1;
+        double share = Restore.RestoredShare(_t);
+        Ok($"{kind}: {share * 100:0} % restored, {held / 60:0} minutes of tools held; £{budget - _sim.money:0} spent of £{budget:0}", share > 0.97);
+        Side();
+        yield return 0.3;
+        foreach (double d in Snap("full-4-painted")) yield return d;
+
+        // What she runs on.
+        var sy = _t.systems;
+        bool petrol = Ignition.IsPetrol(Data.SpecOf(_t));
+        foreach (double d in ToolOn("batteries", "locker", 0, () => sy.charge > 0.8, "a charged pair in", once: true)) yield return d;
+        foreach (double d in ToolOn("jerry", "pour", 0, () => sy.tank > 6, "fuel", 25)) yield return d;
+        foreach (double d in ToolOn("water", "pour", 0, () => sy.coolant > 0.9, "water", 25)) yield return d;
+        foreach (double d in ToolOn("engineOil", "pour", 0, () => sy.oilLevel > 0.75, "oil", 25)) yield return d;
+        for (int w = 0; w < _t.wheels.Count; w++) { int n = w; if (_t.wheels[n].pressure < 0.7) foreach (double d in ToolOn("pump", "pump", n, () => _t.wheels[n].pressure > 0.85, $"tyre {n} pumped up", 60)) yield return d; }
+        if (!petrol)
+        {
+            if (sy.stopSeized)
+            {
+                foreach (double d in ToolOn("oilcan", "stopOil", 0, () => sy.stopOiled, "stop lever oiled", once: true)) yield return d;
+                var lever = _bay.Controls.FirstOrDefault(c => c.Id == "stopLever");
+                for (int k = 0; k < 60 && sy.stopSeized; k++) { SayPart("stopWork", 1, null, null); yield return 0.2; }
+                Ok("stop lever freed", !sy.stopSeized);
+            }
+            foreach (double d in ToolOn("spanner", "bleed", 0, () => sy.bleedOpen, "bleed screw open", once: true)) yield return d;
+            foreach (double d in Control_("primer", () => sy.primed > 0.95, 8)) yield return d;
+            foreach (double d in ToolOn("spanner", "bleed", 0, () => !sy.bleedOpen, "bleed screw shut", once: true)) yield return d;
+        }
+        else if (DeadIron.Sim.Parts.FaultIn(_t, "distributor", "points") > 0) foreach (double d in ToolOn("screwdriver", "points", 0, () => DeadIron.Sim.Parts.FaultIn(_t, "distributor", "points") <= 0, "points cleaned", 40)) yield return d;
+        Press("putDown");
+        yield return 0.1;
+        foreach (double d in Swing(false)) yield return d;
+        foreach (double d in BesideHer()) yield return d;
+        BoardNow();
+        yield return 0.5;
+        Ok("got into her", _seated && _t.id == id);
+        SayPart("master", 1, null, null);
+        SayPart("stop", petrol ? 1 : 0, null, null);
+        SayPart("starter", 1, null, null);
+        for (int k = 0; k < 100 && !_t.engine.running; k++) yield return 0.2;
+        SayPart("starter", 0, null, null);
+        yield return 3;
+        Ok($"{kind}: she runs, {_t.engine.rpm:0} rpm", _t.engine.running);
+        var from = W(_t.pos);
+        SayPart("handbrake", 0, null, null);
+        SayPart("gear", 2, null, null);
+        for (int k = 0; k < 50; k++) { SayPart("throttle", 0.5, null, null); yield return 0.2; if (W(_t.pos).DistanceTo(from) > 9) break; }
+        SayPart("throttle", 0, null, null);
+        SayPart("brake", 1, null, null);
+        yield return 2;
+        Ok($"{kind}: driven {W(_t.pos).DistanceTo(from):0.0} m out of the barn", W(_t.pos).DistanceTo(from) > 5);
+        Leave();
+        yield return 0.5;
+        EyeAt(On(id, -3.8, 2.0, -5.2), On(id, 0, 1.0, 0));
+        yield return 0.3;
+        foreach (double d in Snap("full-5-driven-out")) yield return d;
+    }
+
+    /// <summary>What has the click, if the tools have not (a check that fails says it).</summary>
+    string Hands_() => $"[restorecheck]   seated {_p.Seated}, at {_t.id}, part held {_partHands.Holding}, barn kit {Barn.I?.Carrying}, remote {Barn.I?.PendantHand}, hook {_hook.Busy} strap {_strap.Busy} rope {_rope.Busy} anchor {_anchor.Busy} shovel {_shovel.Busy} bag {_bag.Busy}, on control {_bay.Hands.DeskHover?.Id}, mouse {Input.MouseMode}, panel {_tools.Panel.Shown}, tool {Item1()?.kind}, eye {_p.Eye.GlobalPosition}";
 
     /// <summary>--places=a,b: only these are worked.</summary>
     public static string[] RestoreOnly;
