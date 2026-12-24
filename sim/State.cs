@@ -28,6 +28,8 @@ public sealed class SystemsState
     public double charge = 1, health = 1, volts, tank, primed = 1, bleedFlow, stopLever, stopFree, oilLevel = 0.9, oilPressure, coolant = 1, temp;
     public int bleedStrokes;
     public double? fuelSender, oilAge, filterAge, ether;
+    /// <summary>Which injectors' nuts are undone (a bit each).</summary>
+    public int crackedNuts;
     public bool boost, bleedOpen, stopSeized, stopOiled, cracked, sumpOpen, filterOff;
 }
 
@@ -43,6 +45,8 @@ public sealed class WinchState
     public ViaState via;
     /// <summary>Parts of cable between the winch and its hook, through a tackle block (1: none): the hook gets that many times the tension.</summary>
     public int falls = 1;
+    /// <summary>A heavy part hung on it (sim/Hoist.cs), or null.</summary>
+    public HungLoad load;
     /// <summary>A rotator's other lines' own lever: 1 in, -1 out (her first is `winchLever`).</summary>
     public double lever;
 }
@@ -71,6 +75,25 @@ public sealed class FittedPart
     public string part;
     public double wear;
     public Dictionary<string, double> faults = new();
+    /// <summary>How much dirt is still on it (null: as much as it is worn); the parts washer takes it off (sim/Workshop.cs).</summary>
+    public double? grime;
+    public FittedPart Copy() => new() { part = part, wear = wear, grime = grime, faults = new Dictionary<string, double>(faults) };
+}
+
+/// <summary>
+/// How a part looks (the web's PartLook): its age (0 new .. 1 thirty years in a hedge), the tint it had faded to, and what
+/// restoring has changed: its rust, how far it is rusted through, how much of its dents is left, its colour (`kind:n`, one of
+/// the shop's, or `kind:#rrggbb`). `dents`: the wreck whose dents it wears (sim/Dents.cs). `kept`: off a truck never left out as a wreck.
+/// </summary>
+public sealed class PartLook
+{
+    public double age;
+    public int livery;
+    public string dents, paint;
+    public double? rust, holes, dent;
+    public bool kept;
+    public PartLook Copy() => (PartLook)MemberwiseClone();
+    public bool Same(PartLook o) => age == o.age && livery == o.livery && dents == o.dents && paint == o.paint && rust == o.rust && holes == o.holes && dent == o.dent && kept == o.kept;
 }
 
 public sealed class PartsOpen
@@ -105,6 +128,16 @@ public sealed class TruckState
     public PartsOpen parts = new();
     /// <summary>The bonnet's two lift-up side panels, open or shut: her left (the fuel side), her right.</summary>
     public bool[] bonnet = new bool[2];
+    /// <summary>Her two doors open: her left, her right.</summary>
+    public bool[] doors = new bool[2];
+    /// <summary>Parts of her that look other than she does, by place; "shell" is her own look (sim/Loose.cs OwnLook).</summary>
+    public Dictionary<string, PartLook> looks;
+    /// <summary>Restoration under way on her, by place (sim/Restore.cs).</summary>
+    public Dictionary<string, WorkMap> work;
+    /// <summary>The colour she was bought in (`kind:n`), or null.</summary>
+    public string paint;
+    /// <summary>Jacks under her axle ends, by wheel: how far each is up past where she rests on her wheels (m).</summary>
+    public Dictionary<int, double> jacks;
     /// <summary>Her tail open (the Ranger's tailgate let down, the Scout's tail door, the Laird's drop door and lifting window together).</summary>
     public bool gate;
     public List<WheelState> wheels = new();
@@ -152,4 +185,9 @@ public sealed class TruckState
     public List<double[]> scrape;
     /// <summary>A tracked vehicle's sprockets' own speeds while a track is off.</summary>
     public double[] sprockets;
+    /// <summary>Her two track tensioners backed off (left, right), and how long each slack track has been scrubbing sideways (s).</summary>
+    public TrackSlack slack;
 }
+
+/// <summary>A tracked vehicle's tensioners: a slack track goes back on, and comes off.</summary>
+public sealed class TrackSlack { public bool[] on = new bool[2]; public double[] scrub = new double[2]; }

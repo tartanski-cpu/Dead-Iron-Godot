@@ -12,7 +12,7 @@ namespace DeadIron.Sim;
 /// at one tension all along; hook back on her own tow hook and two lines pull her (twice the pull, half the speed).
 /// A rotator has several (docs/ROTATOR.md): `line` 0 is her own winch, the others `TruckState.lines`; and a line may
 /// be rove in parts through a tackle at its hook (`falls`): that many times the pull, that much slower.
-/// Not ported yet: a crane's hung load (a loose engine).
+/// A crane's hung load (a loose engine) is stepped in sim/Hoist.cs instead.
 /// </summary>
 public static class Winch
 {

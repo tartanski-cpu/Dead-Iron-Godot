@@ -13,10 +13,16 @@ public sealed class SimConfig
     public Tick tick;
     public TruckWorld truck;
     public DigConfig dig;
-    public OilChange oilChange;
+    public OilChangeConfig oilChange;
+    public MadeConfig made;
     public DecayConfig decay;
     public PartsConfig parts;
-    public CatalogueConfig catalogue;
+    public Dictionary<string, CatalogueFamily> catalogue;
+    public RestoreConfig restore;
+    public HoistConfig hoist;
+    public ShopConfig shop;
+    public GeneratorConfig generator;
+    public PaintConfig truckPaint;
     public TyresConfig tyres;
     public SceneryConfig scenery;
     public AudioConfig audio;
@@ -77,8 +83,12 @@ public sealed class ToolsConfig
 {
     public Cans cans;
     public double reach, fitReach, pourReach, pourTilt, sprayReach, boosterSlipSpeed;
+    public PumpTool pump;
+    public GaugeTool tyreGauge;
     public SpannerReach spanner;
 }
+public sealed class PumpTool { public double perSecond, perStroke, reach; }
+public sealed class GaugeTool { public double bleed; }
 public sealed class Cans { public double jerry, water, engineOil, radiator, sump; public CanPour pour; }
 public sealed class CanPour { public double jerry, water, engineOil; }
 public sealed class SpannerReach { public double reach, turnDeg; }
@@ -112,22 +122,83 @@ public sealed class TruckWorld
 }
 public sealed class DigConfig { public double cell, unit, tread, from, ahead, churnFrom, churnFull, slump, compact, compactDepth, hold, holdMax, berm, bermWidth; public int tile, maxTiles; }
 public sealed class OilAge { public double byAge, perHour, sludge, clog; public Dictionary<string, double> start; }
-public sealed class OilChange { public OilAge age; }
+public sealed class OilChangeConfig { public OilAge age; public OilDrain drain; public OilPan pan; public double reach; }
+/// <summary>How fast the oil runs out (share of a sump a second): by the plug, by the filter's hole, and how much faster with her running.</summary>
+public sealed class OilDrain { public double sump, filter, running; }
+public sealed class OilPan { public double litres, under; }
+/// <summary>The barn's plan (the web's CONFIG.made.barn), as much of it as the rules need.</summary>
+public sealed class MadeConfig { public BarnPlan barn; }
+public sealed class BarnPlan { public double width, depth; public SocketPlan sockets; }
+public sealed class SocketPlan { public double y; public double[] back, sides; }
 public sealed class DecayConfig
 {
     public double own, missingFrom, missingMost, tyresFrom, tyresMost, soft, flat, brakesFrom, brakesMost;
     /// <summary>The colours a wreck's paint has faded to (each a tint on her own, r g b).</summary>
     public List<double[]> liveries;
-    public List<DecayPart> parts;
+    public List<DecayPart> parts, more;
+    public double[] rust;
+    public double fade, mossFrom, mossSize, mossMost, holesFrom;
+    public WreckConfig wreck;
 }
+/// <summary>A wreck's dents and glass (CONFIG.decay.wreck): how many, how wide and deep (new .. oldest), how near the outside they must be.</summary>
+public sealed class WreckConfig { public double[] dents, radius, depth; public double skin, glassFrom, glassMost, grime, glassClear, wellRadius; public List<string> wellClear; }
 public sealed class DecayPart { public string id; public double from, most; }
-public sealed class PartsConfig { public List<string> leftOff; public double handMost; public double[] boltTime; }
-public sealed class StarterCat { public double worn; }
-public sealed class CatalogueConfig { public StarterCat starter; }
+public sealed class PartsConfig { public List<string> leftOff; public double handMost, oneHand, reach, fitReach, look, boltReach; public double[] boltTime; }
+/// <summary>A family of the parts catalogue (CONFIG.catalogue): its name, what can be wrong with one, and its variants (kg, £).</summary>
+public sealed class CatalogueFamily { public string name; public List<string> faults; public double worn; public Dictionary<string, CatalogueVariant> variants; }
+public sealed class CatalogueVariant { public double mass, price; }
 public sealed class Tread { public string label; public double[] grip; public double mud, rolling; public double? cut, snow, sand; }
-public sealed class TyresConfig { public Dictionary<string, Tread> treads; public TyreSquash squash; }
+public sealed class TyresConfig { public Dictionary<string, Tread> treads; public TyreSquash squash; public Dictionary<string, TyreStep> sizes, widths; public TyrePriceStep priceStep; }
+public sealed class TyreStep { public double radius, width; }
+public sealed class TyrePriceStep { public double size, width; }
 
 /// <summary>The trees as solid things: a trunk's radius by the tree's size, and the least size that is solid.</summary>
 public sealed class SceneryConfig { public double plantTrunk, plantAnchorSize; }
 /// <summary>Drawing only: a tyre's loaded foot (the web game's CONFIG.tyres.squash).</summary>
 public sealed class TyreSquash { public double foot, low, most, ease; }
+
+/// <summary>Restoration (the web game's CONFIG.restore; sim/Restore.cs): the cells, each tool's reach and time a cell (s), what it costs a second (£), the rust field.</summary>
+public sealed class RestoreConfig
+{
+    public double cell, nudge, holeShare, saveable, smallHoles, chargeEvery, flatDone, rebuilt, rerust, done, shellDone, cans, reach;
+    public WorkTool brush, primer, paint, grinder, welder, patch;
+    public HammerTool hammer;
+    public RustFieldConfig field;
+    public ProneConfig prone;
+    public ThickConfig thick;
+    public List<PaintColour> colours;
+    public WashConfig wash;
+    public Dictionary<string, RebuildKit> kits;
+    public StandConfig stand;
+}
+public sealed class WorkTool { public double radius, time, cost; }
+public sealed class HammerTool { public double radius, time, reach, slab, dentFull, dentLeft, strike; public int blows; public DentMarks marks; }
+public sealed class DentMarks { public double near, min, hit; }
+public sealed class RustFieldConfig { public double coarse, coarseScale, fineScale, ragged, rim; }
+public sealed class ProneConfig { public double strength, mean, edge, edgeWeight, bottom, bottomWeight, lowFrom, lowTo, low, chips; public BloomConfig bloom; }
+public sealed class BloomConfig { public double from, most; }
+public sealed class ThickConfig { public double from, share, most, brush; }
+public sealed class PaintColour { public string name; public int? colour; }
+public sealed class WashConfig { public double time, reach, clean; }
+public sealed class RebuildKit { public string family, name; public List<string> fixes; public double time; }
+public sealed class StandConfig { public double height, step, most, reach, grab; public double[][] barn; }
+/// <summary>A heavy part on a crane's hook (the web game's CONFIG.hoist; sim/Hoist.cs).</summary>
+public sealed class HoistConfig { public double swingDamp, groundGrip, guideStiff, guideDamp, guideMost, guideFor, seatReach, seatSpeed, eyeReach; }
+/// <summary>What power a tool draws and from where (CONFIG.generator, the part the barn's sockets need).</summary>
+public sealed class GeneratorConfig { public double volts; public double lead; public Dictionary<string, PowerTool> tools; }
+public sealed class PowerTool { public double watts, minVolts; public bool mainsOnly; }
+/// <summary>Drawing only: her paint (CONFIG.truckPaint).</summary>
+public sealed class PaintConfig { public double weathering; public int rust, moss; }
+/// <summary>What things cost (the web game's CONFIG.shop; sim/Shop.cs), and the colours each kind is sold in.</summary>
+public sealed class ShopConfig
+{
+    public double budget;
+    public Dictionary<string, double> kit;
+    public ShopPart part;
+    public ShopUsed used;
+    public Dictionary<string, int> @base;
+    public Dictionary<string, List<Livery>> liveries;
+}
+public sealed class ShopPart { public double perKg, least, recon, reconAge; }
+public sealed class ShopUsed { public double price, grime, second; public double[] wear; }
+public sealed class Livery { public string name; public int? colour; public int[] camo; }

@@ -108,7 +108,7 @@ public static class Systems
         st ??= SOUND;
         var EL = T.electrics;
         double v0 = RestVolts(T, s), full = EL.restVolts[1], rb = Internal(T, s);
-        double rw = Data.Config.catalogue.starter.worn * st.weak;
+        double rw = Data.Config.catalogue["starter"].worn * st.weak;
         double free = T.engine.starter.freeRpm * (v0 / full);
         double slip = st.seized ? 1 : st.loose ? 0.05 : clamp(1 - Math.Max(0, rpm) / free, 0, 1);
         double current = v0 / full * slip * (1 + EL.@internal) / (1 + rb + rw);

@@ -27,9 +27,9 @@ public sealed class Pendant { public string holder; public int hand = 1; }
 /// moves and comes down on her wheels where she is let down. The hoist has an OVERLOAD CUT-OUT: with
 /// more than `rated` on the wire it will not wind in.
 ///
-/// Not ported yet (they wait for loose parts in the port): the hook on an engine's or gearbox's lifting
-/// eye in her (lifting it out once unbolted, seating one let down: `gantryParts`), and a loose part
-/// hung as a pendulum (`swing`). The web game's players and their poses are not in this simulation:
+/// An engine or a gearbox is taken by its lifting eye: bolted, it lifts her by it; its bolts out, it comes away and hangs
+/// as a weight on the wire (`load`, sim/Hoist.cs); let down into an empty bay it fits, it is in her again (`Parts`).
+/// The web game's players and their poses are not in this simulation:
 /// the game checks the pendant's reach before it sends `pendant`.
 ///
 /// The barn's frame is given (`bx`, `bz`, `yaw`, the floor's height `floor`), as Pit's is.
@@ -49,6 +49,8 @@ public sealed class Gantry
     public double[] v = new double[3];
     public Pendant pendant = new();
     public GantryHook hook;
+    /// <summary>A heavy part on its hook, or null.</summary>
+    public HungLoad load;
     public double tension;
     public bool overload;
 
@@ -79,6 +81,7 @@ public sealed class Gantry
     /// <summary>Where the hook is (world: its mouth): hung on the wire, or on what it is latched to.</summary>
     public double[] HookAt(Simulation s)
     {
+        if (load != null) return (double[])load.pos.Clone();
         var top = DrumAt();
         var t = hook != null && s.trucks.TryGetValue(hook.truck, out var h) ? h : null;
         if (t != null) return Vehicle.DesignToWorld(t, LiftPoint(t, hook.place));
@@ -103,6 +106,7 @@ public sealed class Gantry
     /// <summary>Where the hook takes a truck (her design frame): her lifting beam's middle over her centre of mass, or a part's lifting eye in her.</summary>
     public static double[] LiftPoint(TruckState t, string place)
     {
+        if (place != null && Loose.PlaceOf(t.spec, place)?.eye is { } eye) return (double[])eye.Clone();
         var com = Data.SpecOf(t).com;
         return new[] { com[0], TopOf(t) + C.beam, com[2] };
     }
@@ -148,30 +152,44 @@ public sealed class Gantry
         return true;
     }
 
-    /// <summary>What the hook would latch onto now: a truck's lifting beam within `reach` of it.</summary>
-    public string Latchable(Simulation s)
+    /// <summary>What the hook would latch onto now: the nearest within `reach` of a truck's lifting beam, a part's lifting eye in her, or a loose part's. Null: nothing.</summary>
+    public (GantryHook on, string part)? Latchable(Simulation s)
     {
-        if (hook != null) return null;
+        if (hook != null || load != null) return null;
         var h = HookAt(s);
-        double R = C.reach, bestD = double.MaxValue;
-        string best = null;
+        double bestD = C.reach;
+        (GantryHook, string)? best = null;
+        void Take(double[] at, string truck, string place, string part)
+        {
+            double d = M.len3(at[0] - h[0], at[1] - h[1], at[2] - h[2]);
+            if (d >= bestD) return;
+            bestD = d;
+            best = (truck != null ? new GantryHook { truck = truck, place = place } : null, part);
+        }
         foreach (var t in s.trucks.Values)
         {
             if (M.len2(t.pos[0] - h[0], t.pos[2] - h[2]) > 12) continue;
-            var top = Vehicle.DesignToWorld(t, LiftPoint(t, null));
-            double d = M.len3(top[0] - h[0], top[1] - h[1], top[2] - h[2]);
-            if (d < R && d < bestD) { bestD = d; best = t.id; }
+            Take(Vehicle.DesignToWorld(t, LiftPoint(t, null)), t.id, null, null);
+            foreach (var place in new[] { "engine", "gearbox" })
+                if (Loose.PlaceOf(t.spec, place) is { eye: not null } p && !Loose.IsGone(t, place) && Loose.Reachable(t, p)) Take(Vehicle.DesignToWorld(t, p.eye), t.id, place, null);
         }
+        foreach (var o in s.parts.Values) if (o.where is "lying" or "carried" && Hoist.EyeOf(s, o) is { } eye) Take(eye, null, null, o.id);
         return best;
     }
 
     /// <summary>
     /// The pendant's latch button: the hook on whatever is within reach of it, or off what it holds.
-    /// Off a truck only once her wheels bear most of her weight (`release`). Returns "on", "off" or null.
+    /// Off a truck only once her wheels bear most of her weight (`release`), off a part once it stands on something. Returns "on", "off" or null.
     /// </summary>
     public string Latch(Simulation s, string player)
     {
         if (pendant.holder != player) return null;
+        if (load != null)
+        {
+            if (!Hoist.Unhook(s, load)) return null;
+            load = null;
+            return "off";
+        }
         if (hook != null)
         {
             var t = s.trucks.TryGetValue(hook.truck, out var h) ? h : null;
@@ -180,15 +198,46 @@ public sealed class Gantry
             hook = null;
             return "off";
         }
-        var to = Latchable(s);
-        if (to == null) return null;
+        if (Latchable(s) is not { } to) return null;
         var top = DrumAt();
-        hook = new GantryHook { truck = to };
-        var tt = s.trucks[to];
-        var at = Vehicle.DesignToWorld(tt, LiftPoint(tt, null));
+        if (to.part != null)
+        {
+            var o = s.parts[to.part];
+            var eye = Hoist.EyeOf(s, o);
+            load = Hoist.NewLoad(o, eye, new double[3], true, o.where == "carried" ? o.on : null);
+            o.where = "hook"; o.on = "gantry"; o.holder = null;
+            cable = M.clamp(top[1] - eye[1], C.cable.min, C.cable.max);
+            return "on";
+        }
+        hook = to.on;
+        var tt = s.trucks[hook.truck];
+        var at = Vehicle.DesignToWorld(tt, LiftPoint(tt, hook.place));
         // (The wire as long as it reaches: slack, until the hoist winds in.)
         cable = M.clamp(M.len3(at[0] - top[0], at[1] - top[1], at[2] - top[2]) + 0.02, C.cable.min, C.cable.max);
         return "on";
+    }
+
+    /// <summary>After the trucks' steps: a part with its bolts out lifted from her, or one let down slowly into an empty bay it fits. The truck that changed, or null.</summary>
+    public string Parts(Simulation s)
+    {
+        if (hook?.place != null && s.trucks.TryGetValue(hook.truck, out var t) && (t.slung?.tension ?? 0) > 0
+            && Loose.PlaceOf(t.spec, hook.place) is { eye: not null } p && !Loose.IsGone(t, p.id) && Loose.IsLoose(t, p) && Loose.Reachable(t, p))
+        {
+            var eye = Vehicle.DesignToWorld(t, p.eye);
+            load = Hoist.NewLoad(s.parts[Loose.DetachPart(s.parts, t, p.id, "hook", null, 0, "gantry")], eye, t.vel, false, null);
+            hook = null;
+            t.slung = null;
+            return t.id;
+        }
+        if (load == null || v[2] >= 0 || Hoist.SeatFor(s, load, null) is not { } b) return null;
+        var o = s.parts[load.part];
+        Loose.SeatPart(s.parts, o, b, o.place);
+        load = null;
+        hook = new GantryHook { truck = b.id, place = o.place };
+        var at = Vehicle.DesignToWorld(b, LiftPoint(b, o.place));
+        var top = DrumAt();
+        cable = M.clamp(M.len3(at[0] - top[0], at[1] - top[1], at[2] - top[2]) + 0.05, C.cable.min, C.cable.max);
+        return b.id;
     }
 
     /// <summary>A truck's mass now, with what she carries.</summary>
@@ -205,7 +254,7 @@ public sealed class Gantry
         if (pendant.holder == null || s.time > until) drive[0] = drive[1] = drive[2] = 0;
         // The hook's truck gone: off her.
         var hooked = hook != null && s.trucks.TryGetValue(hook.truck, out var h0) ? h0 : null;
-        if (hook != null && hooked == null) hook = null;
+        if (hook != null && (hooked == null || (hook.place != null && Loose.IsGone(hooked, hook.place)))) { if (hooked != null) hooked.slung = null; hook = null; hooked = null; }
         // Overload: the cut-out stops the hoist winding in while the wire holds more than its rating.
         overload = tension > K.rated * G;
         double w0 = drive[0] * K.speed.bridge, w1 = drive[1] * K.speed.trolley, w2 = (overload && drive[2] > 0 ? 0 : drive[2]) * K.speed.hoist;
@@ -237,6 +286,11 @@ public sealed class Gantry
         {
             tension = hooked.slung?.tension ?? 0;
             hooked.slung = new Slung { top = now, topVel = topVel, cable = cable, at = LiftPoint(hooked, hook.place), tension = 0 };
+        }
+        if (load != null)
+        {
+            if (!s.parts.ContainsKey(load.part)) load = null;
+            else tension = Hoist.Swing(s, load, now, topVel, cable, dt);
         }
     }
 

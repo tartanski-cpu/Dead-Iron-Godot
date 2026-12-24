@@ -242,8 +242,11 @@ public partial class Barn
             if (latch) _say("gantryHook", 1, null);
             if (!_p.Xr)
             {
-                var to = g.hook == null ? g.Latchable(_sim) : null;
-                string what = g.hook != null ? "Click: unhook her (once she stands on her wheels)" : to != null ? $"Click: hook on the {Data.SpecOf(_sim.trucks[to]).name ?? "truck"} (her lifting beam)" : "Lower the hook onto her lifting beam to hook on";
+                string what = g.load != null ? $"Click: unhook the {Loose.LabelOf(_sim.parts[g.load.part]).ToLower()} (once it stands on something)"
+                    : g.hook != null ? $"Click: unhook her (once she stands on her wheels)"
+                    : g.Latchable(_sim) is not { } to ? "Lower the hook onto a lifting beam or an engine's lifting eye to hook on"
+                    : to.part != null ? $"Click: hook on the {Loose.LabelOf(_sim.parts[to.part]).ToLower()}"
+                    : $"Click: hook on the {Data.SpecOf(_sim.trucks[to.on.truck]).name ?? "truck"} ({(to.on.place == null ? "her lifting beam" : "her " + to.on.place + ", by its lifting eye")})";
                 _craneLine = $"\nCrane remote · ↑ ← ↓ →: move the crane as you look · Page Up / =: raise the hook · Page Down / -: lower it · {what} · Q: hang the remote back{(g.overload ? " · OVERLOAD: too heavy to lift" : "")}";
             }
         }

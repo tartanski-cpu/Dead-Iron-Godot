@@ -151,7 +151,7 @@ public static class FixCheck
             r.Say("partTake", 1, top);
             r.Say("partFit", 0, top);
             r.Bolts("bonnetTop", false);
-            bool whole = r.t.gone.Count == Parts.GoneAtStart("ranger").Count && r.t.unbolted.Count == 0 && r.sim.parts.Count == 0;
+            bool whole = r.t.gone.Count == Loose.GoneAtStart("ranger", null).Count && r.t.unbolted.Count == 0 && r.sim.parts.Count == 0;
             Check("radiator: bonnet top off first, then out", blocked && dry && whole, $"bolts held under the top {blocked}, out and dry {dry}, all back on and bolted {whole}");
         }
         // Step 4: the old mechanic's opinion (the web game's tests/hints.test.ts): it names the one thing most in the way.

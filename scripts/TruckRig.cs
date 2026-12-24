@@ -216,7 +216,7 @@ public partial class Drive
             var C = Data.SpecOf(t).crane;
             if (Math.Abs(t.jib.slew - C.stowDeg * Math.PI / 180) > 0.02 || Math.Abs(t.jib.luff - C.startDeg * Math.PI / 180) > 0.02 || t.jib.ext > 0.02 || Array.Exists(t.jib.legs, l => l > 0.02)) return true;
         }
-        return t.wreck == null && t.gone.Count != Parts.GoneAtStart(t.spec).Count;
+        return t.wreck == null && t.gone.Count != Loose.GoneAtStart(t.spec, t.decay).Count;
     }
 
     /// <summary>Which rigs are drawn whole this frame; OtherTrucks draws the rest.</summary>

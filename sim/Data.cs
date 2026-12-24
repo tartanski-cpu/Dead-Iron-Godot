@@ -19,8 +19,10 @@ public static class Data
     static readonly JsonSerializerOptions Options = new() { IncludeFields = true, ReadCommentHandling = JsonCommentHandling.Skip };
 
     /// <summary>Reads config.json and vehicles/*.json from `folder`. `read` lets Godot hand over its own files (res://); by default the disk.</summary>
-    public static void Load(string folder, Func<string, string> read = null, IEnumerable<string> kinds = null, IReadOnlyDictionary<string, string> refits = null)
+    public static void Load(string folder, Func<string, string> read = null, IEnumerable<string> kinds = null, IReadOnlyDictionary<string, string> refits = null, Func<string, byte[]> bytes = null)
     {
+        skins = folder.EndsWith("sim") ? folder[..^3] + "skins" : folder + "/skins";
+        Data.bytes = bytes ?? (f => File.Exists(f) ? File.ReadAllBytes(f) : null);
         read ??= File.ReadAllText;
         Config = JsonSerializer.Deserialize<SimConfig>(read(folder + "/config.json"), Options);
         packs.Clear();
@@ -36,6 +38,8 @@ public static class Data
             }
             packs[k] = JsonSerializer.Deserialize<VehiclePack>(text, Options);
         }
+        Loose.Forget();
+        Restore.Forget();
     }
 
     /// <summary>A refit laid over a pack: its objects merged key by key, anything else in its place (a key the refit does not name stays).</summary>
@@ -48,6 +52,11 @@ public static class Data
             else onto[key] = v?.DeepClone();
         }
     }
+
+    static string skins;
+    static Func<string, byte[]> bytes;
+    /// <summary>A kind's skin file (data/skins/&lt;kind&gt;.gzdata, beside data/sim), or null for none.</summary>
+    public static byte[] Skin(string kind) => bytes?.Invoke(skins + "/" + kind + ".gzdata") is { Length: > 0 } b ? b : null;
 
     static IEnumerable<string> KindsIn(string folder)
     {

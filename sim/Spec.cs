@@ -20,10 +20,11 @@ public sealed class VehiclePack
     public List<double[]> damageSkin;
 }
 
-public sealed class Works { public WorksEngine engine; public WorksWheel wheel; }
+public sealed class Works { public WorksEngine engine; public WorksWheel wheel; public WorksIgnition ignition; }
+public sealed class WorksIgnition { public double[] coil; public List<double[]> plugs; }
 /// <summary>Her wheel as drawn: the rim's radius (m).</summary>
 public sealed class WorksWheel { public double rim; }
-public sealed class WorksEngine { public double[] intake, fan, oilFiller; }
+public sealed class WorksEngine { public double[] intake, fan, oilFiller, distributor; public List<double[]> injectors; }
 /// <summary>A place on her where a part comes off (the web game's PartPlace, sim/parts.ts).</summary>
 public sealed class Place
 {
@@ -31,6 +32,10 @@ public sealed class Place
     public double mass;
     public bool addon, open, cab;
     public int? side, wheel;
+    /// <summary>A spring's or a shock absorber's corner; how many of its bolts stay on her frame while the axle moves (`still`).</summary>
+    public int? corner, still;
+    /// <summary>Its lifting eye (an engine, a gearbox), and how low its foot is (y).</summary>
+    public double? foot;
     public double[] eye, grip;
     public List<double[]> bolts = new();
     public List<string> under, on;
@@ -97,7 +102,7 @@ public sealed class TrackSpec
 {
     public double[] stations;
     public double halfTrack, width, inertia, steerRatio, leverCurve, steerTorque, trainDrag, offRolling, walkOn, walkSteer, walkSpeed,
-        throwScrub, throwTime, wheelSeized, spread, sideMu, scrub, tear, press, brake, hand;
+        throwScrub, throwTime, wheelSeized, oilFrees, spread, sideMu, scrub, tear, press, brake, hand;
 }
 public sealed class WheelSpec { public double radius, width, inertia; public double? design, patch; }
 public sealed class Spring { public double stiffness, damping; }
@@ -106,14 +111,18 @@ public sealed class Steering { public double maxDeg, rate; }
 public sealed class Turbo { public double gain, spoolRpm, fullRpm, rise, fall; }
 public sealed class StarterSpec { public double torque, freeRpm, fireRpm, fireTime; }
 public sealed class FirstStart { public double warmTime, missCold, coolTime; }
-public sealed class Worn { public double dragLess, fireRise, power, missCold, oilUse, smoke; }
+public sealed class Worn { public double[] dealt; public double dragLess, fireRise, power, missCold, oilUse, smoke; }
 public sealed class OldSmoke { public double clean, haze, puff, step, lag, early, sound, coldSound, petrol, clear, loadStep, held, coldHeld, coldPuff; }
-public sealed class Ether { public double fireRpm, fireLess, torque, use, evaporate, knockAbove, wear; }
+public sealed class Ether { public double fireRpm, fireLess, torque, use, evaporate, knockAbove, wear, can; }
 public sealed class Drown { public double ingest, lockAt, bendRpm, bend, expel; }
 public sealed class Spark { public double lowVolts, noVolts, fires; }
 public sealed class Choke { public double coldBelow, coldFire, richSmoke, richMiss, coldEven, coldThin; }
 public sealed class Carb { public double refill, gumFill, gumMiss, gumClears; }
-public sealed class IgnitionSpec { public Spark spark; public Choke choke; public Carb carb; }
+public sealed class IgnitionSpec { public Spark spark; public Choke choke; public Carb carb; public PointsSpec points; public IgnitionDealt dealt; }
+/// <summary>How fast the screwdriver cleans the points (share a second); how bad each ignition fault is dealt.</summary>
+public sealed class PointsSpec { public double clean; }
+public sealed class IgnitionDealt { public double[] points, cap, fouled, gummed; }
+public sealed class CompressionBar { public double sound, fullAt; }
 public sealed class EngineSpec
 {
     public double[][] torqueCurve;
@@ -127,6 +136,7 @@ public sealed class EngineSpec
     public OldSmoke oldSmoke;
     public Ether ether;
     public Drown drown;
+    public CompressionBar compressionBar;
     public IgnitionSpec ignition;
 }
 public sealed class Flat { public double health; public double[] charge; }
@@ -147,7 +157,7 @@ public sealed class FuelSystem
 public sealed class CoolDesign { public double ambient, temp, refKw; }
 public sealed class CoolAir { public double ramFull, power; }
 public sealed class Labour { public double power, most; }
-public sealed class CoolLeak { public double cold, hot; }
+public sealed class CoolLeak { public double cold, hot; public double[] dealt; }
 public sealed class CoolingSpec
 {
     public double ambient, capacity, speedUp, shaftToCoolant, frictionToCoolant, idleHeat, worn, wornShare, oilShare, oldOilFriction, clogged, stoppedUa,
@@ -163,7 +173,7 @@ public sealed class OilSpec { public double reliefBar, barAtIdle, buildTime, hot
 public sealed class ClutchSpec { public double capacity, takeUpTime, biteRpm, biteBand, releaseAboveIdle, throttleOn, brakeOut; }
 public sealed class Gearbox { public double[] gears; public double lowRange, axle; }
 public sealed class DiffLockSpec { public bool front; }
-public sealed class Brakes { public double front, rear, hand, seized, freeAfter; public double[] bite; }
+public sealed class Brakes { public double front, rear, hand, seized, freeAfter, adjust; public double[] bite, slack; }
 public sealed class TyreSpec { public double mu, slipPeak, anglePeak, lowSpeed, minSide, bristleStiffness, bristleRelax, rolling, flatDrop, flatGripLoss, flatDrag, footprint, rim, tunedWidth; }
 public sealed class Chew { public double from, rate; }
 public sealed class Puncture { public double leak, hit, soft, span, give, pull, pullFull, angle, side; public double[] hole, stony, fast; public Chew chew; }
@@ -171,7 +181,11 @@ public sealed class Broken { public double drop, stiffer; }
 public sealed class Coils { public double sag, wearSag, damperGone, leaking, damperWear; public Broken broken; public CoilsDealt dealt; }
 /// <summary>How bad a sagged spring or a leaking shock absorber is dealt (between the two numbers).</summary>
 public sealed class CoilsDealt { public double[] sagged, leaking; }
-public sealed class Running { public double perishedLeak, drum, drumGrip; public Puncture puncture; public Coils coils; }
+/// <summary>A jack (truck.running.jack): m/s up and down, how far up and under, its stiffness and damping (her weight a metre), its foot below the axle.</summary>
+public sealed class JackSpec { public double lift, lower, most, under, stiffness, damping, foot, perMetre, pullOut; }
+public sealed class RunningDealt { public double[] perished; }
+public sealed class JamSpec { public double oiled, dry; }
+public sealed class Running { public JackSpec jack; public JamSpec jam; public RunningDealt dealt; public double perishedLeak, drum, drumGrip; public Puncture puncture; public Coils coils; }
 public sealed class Rub { public double[] ends; public double half, sides, length, mid, y; }
 public sealed class AxleEnd { public double inboard, tube; }
 public sealed class Body { public Rub rub; public double[][] points; public double[] posts; public double postRadius, stiffness, damping, mu, grip; public AxleEnd axleEnd; }

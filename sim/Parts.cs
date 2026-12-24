@@ -10,8 +10,8 @@ namespace DeadIron.Sim;
 /// </summary>
 public static class Parts
 {
-    /// <summary>How worn her own parts are (no wreck's decay yet in the port: `decay.own`).</summary>
-    public static double OwnWear(TruckState t) => Data.Config.decay.own;
+    /// <summary>How worn her own parts are: a wreck's as old as she is, any other's a little.</summary>
+    public static double OwnWear(TruckState t) => t.decay?.age ?? Data.Config.decay.own;
 
     static bool HasSlot(TruckState t, string slot)
     {
@@ -24,7 +24,8 @@ public static class Parts
     {
         if (t.gone.Contains(slot)) return null;
         if (t.fit != null && t.fit.TryGetValue(slot, out var f)) return f;
-        return HasSlot(t, slot) ? new FittedPart { part = slot, wear = OwnWear(t) } : null;
+        var own = Catalogue.OwnPart(t.spec, slot);
+        return own != null || HasSlot(t, slot) ? new FittedPart { part = own ?? slot, wear = OwnWear(t) } : null;
     }
 
     /// <summary>A fault of the part in a slot of hers (0: none).</summary>
@@ -39,18 +40,10 @@ public static class Parts
         var f = PartIn(t, slot);
         if (f == null) return;
         var faults = new Dictionary<string, double>(f.faults) { [fault] = amount };
-        (t.fit ??= new())[slot] = new FittedPart { part = f.part, wear = f.wear, faults = faults };
+        (t.fit ??= new())[slot] = new FittedPart { part = f.part, wear = f.wear, grime = f.grime, faults = faults };
     }
 
     public static int BoltsOut(TruckState t, string place) => t.unbolted.TryGetValue(place, out var b) ? b : 0;
-
-    /// <summary>What is off her at the start: her add-ons and what she comes without (`parts.leftOff`).</summary>
-    public static List<string> GoneAtStart(string kind)
-    {
-        var o = new List<string>();
-        foreach (var p in Data.Pack(kind).places) if (p.addon || Data.Config.parts.leftOff.Contains(p.id)) o.Add(p.id);
-        return o;
-    }
 
     /// <summary>Her mass less what is off her, plus her add-ons that are on (sim/parts.ts goneMass).</summary>
     public static double GoneMass(TruckState t)
