@@ -9,7 +9,7 @@ namespace DeadIron;
 /// The radio's tips pencilled on a map sheet (the web game's paperMap.ts markRumours; docs/RUMOURS.md): each one
 /// unfound as the dashed wedge it gives from the barn with its short line, each wreck found as a red cross where
 /// she lies. Drawn once into a clear picture laid over the print in the sheet's own shader, so a sheet is still
-/// one draw call; drawn again only when a tip comes, one is found, or a table is zoomed or dragged.
+/// one draw call. A recovery job's casualty is a blue ring on the place (docs/JOBS.md). Drawn again only when a tip comes, one is found, or a table is zoomed or dragged.
 /// </summary>
 public sealed partial class MapMarks
 {
@@ -97,6 +97,17 @@ public sealed partial class MapMarks
                 continue;
             }
             if (r.from == null) continue;
+            if (r.what == "job")
+            {
+                // (A job: somebody knows just where she is, so a ring on the place itself.)
+                var at = P((float)r.x, (float)r.z);
+                if (at.X < -40 || at.Y < -40 || at.X > PX + 40 || at.Y > PX + 40) continue;
+                var col = new Color(0.1f, 0.25f, 0.5f, 0.95f);
+                c.DrawArc(at, PX * 0.011f, 0, MathF.Tau, 28, col, wide * 1.3f, true);
+                c.DrawCircle(at, wide, col);
+                Say(r.title, at + new Vector2(0, PX * 0.026f), col);
+                continue;
+            }
             // The wedge: its far arc, its near arc back, closed. Points on the sheet, so the span and the scale come with them.
             var pts = new List<Vector2>();
             const int n = 24;

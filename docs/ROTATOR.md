@@ -64,7 +64,7 @@ Drawn by `scripts/RotatorRig.cs`: the shapes from her numbers, put in place of t
 1. **This one:** the model, her new boom, winches and legs drawn, hooks onto other trucks, the remote.
 2. Snatch blocks on the casualty and on her own tail (changing a line's direction with no tree about), recovery straps over
    a body, crane and winch sounds, her cables wound on their drums.
-3. Jobs: trucks over on their sides and down banks off the real maps' roads, with pay.
+3. Jobs: trucks over on their sides and down banks off the real maps' roads, with pay. **Built: docs/JOBS.md.**
 
 ## Checks
 

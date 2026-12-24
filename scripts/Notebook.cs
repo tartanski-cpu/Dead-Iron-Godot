@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using DeadIron.Sim;
 
@@ -9,7 +10,8 @@ namespace DeadIron;
 /// YOUR NOTEBOOK (the web game's view/notebook.ts; docs/RUMOURS.md): what has come over channel 16, newest
 /// first, on a ruled page, each tip ticked once she is found. Nothing is put before your eyes when a tip comes:
 /// the radio gives two notes and shows MSG until you open this.
-/// Desktop: "." holds it up, and puts it away. Headset: a grip at your breast pocket takes it out, held while held.
+/// A second page has the recovery jobs and what they have earned (docs/JOBS.md).
+/// Desktop: "." holds it up, turns to its other page, and puts it away; in the headset the trigger turns it. Headset: a grip at your breast pocket takes it out, held while held.
 /// Drawn only while out (two draw calls); its page is written again only when it changes.
 /// </summary>
 public sealed partial class Notebook
@@ -36,6 +38,10 @@ public sealed partial class Notebook
     }
 
     readonly List<Rumour> _tips = new();
+    /// <summary>The page of recovery jobs (docs/JOBS.md) is open, not the tips'; the jobs, if this map has them.</summary>
+    bool _onJobs = true;
+    JobWorld _jobs;
+    readonly bool[] _trigWas = new bool[2];
 
     public Notebook(Node parent, int most, int general)
     {
@@ -54,10 +60,19 @@ public sealed partial class Notebook
         _root.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(W, H) }, MaterialOverride = paper, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
-    public void Toggle() => _desk = !_desk;
+    /// <summary>The key: out at the page last written on, then the other page, then away.</summary>
+    public void Toggle()
+    {
+        if (!_desk) { _desk = true; _turned = false; }
+        else if (_jobs != null && !_turned) { _turned = true; _onJobs = !_onJobs; }
+        else _desk = false;
+    }
+    bool _turned;
+    /// <summary>Something new is written: the page it is on is the one it opens at (not turned under your eyes).</summary>
+    public void OpenAt(bool jobs) { if (!Out) _onJobs = jobs; }
 
     /// <summary>VR, each frame: a grip pressed at the breast pocket takes it; held while held. Which hands are its own.</summary>
-    public bool[] UpdateXR(Camera3D eye, Vector3[] grips, bool[] gripDown)
+    public bool[] UpdateXR(Camera3D eye, Vector3[] grips, bool[] gripDown, bool[] trigger)
     {
         var busy = new bool[2];
         var pocket = Pocket(eye);
@@ -68,6 +83,9 @@ public sealed partial class Notebook
             if (!down) { if (_hand == h) _hand = -1; continue; }
             if (pressed && _hand < 0 && grips[h].DistanceTo(pocket) < POCKET_REACH) _hand = h;
             busy[h] = _hand == h;
+            // (Its page turned by the trigger of the hand that holds it.)
+            if (busy[h] && trigger[h] && !_trigWas[h] && _jobs != null) _onJobs = !_onJobs;
+            _trigWas[h] = trigger[h];
         }
         return busy;
     }
@@ -82,12 +100,13 @@ public sealed partial class Notebook
     }
 
     /// <summary>Each frame: placed while it is out, and its page written if what it says has changed.</summary>
-    public void Draw(Camera3D eye, bool xr, Vector3[] grips, List<Rumour> tips)
+    public void Draw(Camera3D eye, bool xr, Vector3[] grips, List<Rumour> tips, JobWorld jobs)
     {
+        _jobs = jobs;
         bool desk = !xr && _desk, hand = xr && _hand >= 0;
         _root.Visible = desk || hand;
         if (!_root.Visible) return;
-        string key = "";
+        string key = Jobs_ ? "J" + jobs.Key() : "";
         foreach (var r in tips) key += r.id + (r.found ? "+" : "-");
         if (key != _written)
         {
@@ -110,6 +129,8 @@ public sealed partial class Notebook
         }
     }
 
+    bool Jobs_ => _onJobs && _jobs != null;
+
     void Write(CanvasItem c)
     {
         var font = Hand();
@@ -118,7 +139,7 @@ public sealed partial class Notebook
         for (int y = 114; y < PH; y += line) c.DrawLine(new Vector2(0, y), new Vector2(PW, y), new Color(0.35f, 0.47f, 0.67f, 0.35f), 2);
         c.DrawLine(new Vector2(69, 0), new Vector2(69, PH), new Color(0.75f, 0.24f, 0.2f, 0.5f), 2);
         var pencil = Place.Hex(0x3a3a40);
-        c.DrawString(font, new Vector2(84, 90), $"Heard on {_general}", HorizontalAlignment.Left, -1, 50, pencil);
+        c.DrawString(font, new Vector2(84, 90), Jobs_ ? $"Recovery jobs: £{_jobs.J.S.money:0} earned" : $"Heard on {_general}", HorizontalAlignment.Left, -1, 50, pencil);
         float at = 114 + line - 12;
         void Wrap(string text, int size, Color col)
         {
@@ -132,6 +153,27 @@ public sealed partial class Notebook
             }
             Put();
         }
+        void Tick(float x, float y)
+        {
+            var green = Place.Hex(0x2f6b2a);
+            c.DrawLine(new Vector2(x, y - 16), new Vector2(x + 16, y), green, 7);
+            c.DrawLine(new Vector2(x + 16, y), new Vector2(x + 42, y - 38), green, 7);
+        }
+        if (Jobs_)
+        {
+            // The open ones, newest first; then the last finished.
+            foreach (var j in _jobs.J.S.list.Where(j => j.called).OrderBy(j => j.home).ThenByDescending(j => j.n))
+            {
+                if (at >= PH - 14) break;
+                float top = at;
+                var col = pencil with { A = j.home ? 0.5f : 1 };
+                // (A finished one on one line: the page is for what is still to do.)
+                if (j.home) { Tick(16, top); Wrap($"{j.title.Split(':')[0]}: £{j.pay:0}", 36, col); continue; }
+                Wrap(j.title, 40, col);
+                Wrap(j.up ? $"On the road, £{j.upPay:0} paid. £{j.pay - j.upPay:0} more when she is at the barn." : j.text, 36, col);
+            }
+            return;
+        }
         if (_tips.Count == 0) Wrap($"Nothing yet. Word of old trucks comes over channel {_general}: a cab's radio, or the barn's switched on.", 38, pencil with { A = 0.65f });
         foreach (var t in _tips)
         {
@@ -141,9 +183,7 @@ public sealed partial class Notebook
             Wrap(t.title, 43, col);
             Wrap(t.text, 36, col);
             if (!t.found) continue;
-            var tick = Place.Hex(0x2f6b2a);
-            c.DrawLine(new Vector2(16, top - 16), new Vector2(32, top), tick, 7);
-            c.DrawLine(new Vector2(32, top), new Vector2(58, top - 38), tick, 7);
+            Tick(16, top);
         }
     }
 

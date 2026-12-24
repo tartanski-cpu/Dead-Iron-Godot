@@ -32,7 +32,7 @@ No map marks a wreck. Each game deals five on the place; the radio tells you rou
 A wreck is a truck in the model like any other (`TruckState.wreck` says what she is there for, `wreckAt` where, `shed`
 her byre, `decay` her record). She is not stepped until somebody comes within 120 m, then settles and
 sleeps as a parked truck does. A new kind of job later (a lorry on her side off a road, for the heavy recovery
-trucks) is another word in `wreck` and its own sites; nothing here assumes only two.
+trucks) is another word in `wreck` and its own sites; nothing here assumes only two. (Done: docs/JOBS.md, `wreck = "job"`.)
 
 **Saving:** the game's number, the tips and the listening clock, and only those wrecks somebody has come near, as they
 stand. The rest are dealt again from the number, just as they were.

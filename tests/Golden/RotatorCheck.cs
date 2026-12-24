@@ -17,10 +17,12 @@ public static class RotatorCheck
     const double DT = 1.0 / 60, DEG = Math.PI / 180;
     static int failed;
 
-    sealed class Yard
+    internal sealed class Yard
     {
         public Simulation sim;
         public TruckState t, o;
+        /// <summary>The other truck's id.</summary>
+        public string other = "truck-2";
         readonly List<Intent> due = new();
         public double peakV, peakTilt;
         public void Say(string control, double value = 1, string @ref = null, double[] args = null, int line = 0, string to = "truck-1") => due.Add(new Intent { playerId = "p1", targetId = to, control = control, value = value, @ref = @ref, args = args, line = line });
@@ -54,10 +56,10 @@ public static class RotatorCheck
         /// <summary>One of her hooks walked to a point of the other truck and put on.</summary>
         public bool Hook(int line, string name)
         {
-            var at = Vehicle.TowPointWorld(sim.trucks, "truck-2/" + name).at;
+            var at = Vehicle.TowPointWorld(sim.trucks, other + "/" + name).at;
             Say("hookTake", 1, line: line);
             Say("hookAt", 1, null, at, line);
-            Say("hookAttach", 1, "truck-2/" + name, null, line);
+            Say("hookAttach", 1, other + "/" + name, null, line);
             Run(DT);
             return t.Line(line).hook == "anchored";
         }
@@ -70,7 +72,7 @@ public static class RotatorCheck
         }
     }
 
-    static double Tilt(TruckState t) => Math.Acos(Math.Clamp(1 - 2 * (t.quat[0] * t.quat[0] + t.quat[2] * t.quat[2]), -1, 1)) / DEG;
+    internal static double Tilt(TruckState t) => Math.Acos(Math.Clamp(1 - 2 * (t.quat[0] * t.quat[0] + t.quat[2] * t.quat[2]), -1, 1)) / DEG;
     static void Say(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {what}"); if (!ok) failed++; }
 
     /// <summary>The rotator standing on level firm ground, her engine running, and a truck `out_` m to her right abreast of her boom's foot, rolled over by `roll` (degrees, + onto her right side).</summary>

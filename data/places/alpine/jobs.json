@@ -1,0 +1,8 @@
+{
+  "note": "Where a casualty can lie, each proved in the model (tests/Golden -- --jobsites; docs/JOBS.md). The web game's frame. at: the road abreast of her; road: metres by road from the barn; drop: metres below the road; poses: each kind's settled place (x, y, z) and turn (quaternion).",
+  "sites": [
+    { "bank": true, "at": [509.7, 2007.7], "road": 465, "drop": 4.7, "poses": { "laird": [500.55, 164.82, 2017.1, 0.35889, 0.34683, 0.75929, 0.41759], "scout": [500.45, 164.75, 2017.12, 0.37419, 0.35783, 0.76456, 0.38391] } },
+    { "bank": true, "at": [692.1, 2273.7], "road": 140, "drop": 6.2, "poses": { "ranger": [678.24, 138.23, 2282.07, 0.19052, 0.04732, 0.8162, 0.5434], "laird": [678.24, 138.01, 2282.01, 0.21279, 0.07733, 0.81307, 0.53634], "scout": [678.19, 137.96, 2282.04, 0.21026, 0.06944, 0.83024, 0.51154] } },
+    { "bank": true, "at": [396.4, 1883.9], "road": 635, "drop": 4, "poses": { "laird": [385.86, 179.03, 1887.66, 0.18265, -0.02365, 0.81984, 0.54216], "scout": [385.83, 178.98, 1887.68, 0.17625, -0.03498, 0.8365, 0.51767] } }
+  ]
+}

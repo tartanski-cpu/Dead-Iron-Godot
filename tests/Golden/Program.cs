@@ -14,7 +14,7 @@ namespace DeadIron.Golden;
 /// through the C# model and compares every field written down. A field is "out" when it differs
 /// from the web's by more than its tolerance; the report gives, per scenario, how long the two
 /// agree for and the largest differences. Exit code 1 if any scenario fails its check.
-/// Usage: dotnet run [-- scenario-id ...] [--dump id]; dotnet run -- --soil plays the mud scenarios on the soil map (SoilCheck); dotnet run -- --fixes finds and fixes the engine bay's faults (FixCheck). dotnet run -- --rumours checks the rumoured wrecks (RumourCheck); dotnet run -- --rotator rights and lifts trucks with the rotator (RotatorCheck).
+/// Usage: dotnet run [-- scenario-id ...] [--dump id]; dotnet run -- --soil plays the mud scenarios on the soil map (SoilCheck); dotnet run -- --fixes finds and fixes the engine bay's faults (FixCheck). dotnet run -- --rumours checks the rumoured wrecks (RumourCheck); dotnet run -- --rotator rights and lifts trucks with the rotator (RotatorCheck); dotnet run -- --jobs plays the recovery jobs' rules (JobCheck), dotnet run -- --jobsites [place ...] works out where casualties can lie on the maps (JobSites).
 /// </summary>
 public static class Program
 {
@@ -32,6 +32,8 @@ public static class Program
         if (args.Contains("--fixes")) return FixCheck.Run(ground);
         if (args.Contains("--rumours")) return RumourCheck.Run(root, ground);
         if (args.Contains("--rotator")) return RotatorCheck.Run(root, ground);
+        if (args.Contains("--jobs")) return JobCheck.Run(root);
+        if (args.Contains("--jobsites")) return JobSites.Run(root, only);
         int failed = 0;
         var index = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "index.json"))).RootElement;
         foreach (var entry in index.EnumerateArray())

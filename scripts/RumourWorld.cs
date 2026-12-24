@@ -22,7 +22,11 @@ public sealed class RumourWorld
     readonly AudioStreamPlayer _tone;
     readonly List<MapMarks> _marks = new();
     string _marked = "?";
-    /// <summary>A tip has come that you have not opened your notebook on.</summary>
+    /// <summary>The recovery jobs, called over the same radio (scripts/JobWorld.cs), or null.</summary>
+    public JobWorld Jobs;
+    /// <summary>What the maps and the GPS mark: the tips, and the jobs called.</summary>
+    public readonly List<Rumour> Told = new();
+    /// <summary>A tip or a call has come that you have not opened your notebook on.</summary>
     public bool Unread { get; private set; }
 
     /// <summary>--rumourseed=N: the same wrecks each time (checks, pictures).</summary>
@@ -68,25 +72,30 @@ public sealed class RumourWorld
     public void Tick(Vector3 eye, TruckState seat)
     {
         R.Step(_sim, eye.X, eye.Z, seat);
+        if (Jobs != null && Jobs.Tick(eye, R.Refusal(seat, eye.X + _place.Ox, eye.Z + _place.Oz) == null)) { Unread = true; _tone.Play(); Book.OpenAt(true); }
         if (R.Came == null) return;
         GD.Print($"rumours: heard at {_sim.time:0} s: {R.Came.text}");
         R.Came = null;
         Unread = true;
         _tone.Play();
+        Book.OpenAt(false);
     }
 
     /// <summary>Each frame.</summary>
     public void Frame(Camera3D eye, bool xr, Vector3[] grips, CabRadio cab, TruckState t)
     {
-        Book.Draw(eye, xr, grips, R.S.list);
+        Book.Draw(eye, xr, grips, R.S.list, Jobs);
         if (Book.Out) Unread = false;
         cab?.Screen.Show(Rumours.Live(t), R.Channel(t), Unread);
         Barn?.Show(R.S.barnRadio, Unread);
-        string key = "";
+        string key = Jobs?.Key() ?? "";
         foreach (var r in R.S.list) key += r.id + (r.found ? "+" : "-");
         if (key == _marked) return;
         _marked = key;
-        foreach (var m in _marks) m.Set(R.S.list, id => _sim.trucks.TryGetValue(id, out var w) ? new Vector2((float)(w.pos[0] + R.Ox), (float)(w.pos[2] + R.Oz)) : null);
+        Told.Clear();
+        Told.AddRange(R.S.list);
+        if (Jobs != null) Told.AddRange(Jobs.Marks());
+        foreach (var m in _marks) m.Set(Told, id => _sim.trucks.TryGetValue(id, out var w) ? new Vector2((float)(w.pos[0] + R.Ox), (float)(w.pos[2] + R.Oz)) : null);
     }
 
     public void SwitchBarn()
@@ -96,7 +105,7 @@ public sealed class RumourWorld
     }
 
     /// <summary>The wrecks somebody has come near, as they stand (a saved game keeps these; the rest are dealt again).</summary>
-    public List<TruckState> Woken() => Rumours.Wrecks(_sim).Where(t => !_sim.Resting(t.id)).ToList();
+    public List<TruckState> Woken() => Rumours.Wrecks(_sim).Where(t => !_sim.Resting(t.id)).Concat(Jobs?.Woken() ?? Enumerable.Empty<TruckState>()).ToList();
 
     /// <summary>The radio's call: two short notes (the web's playRadioCall: triangle, 1150 then 860 Hz, 0.09 s each).</summary>
     static AudioStreamWav Tone()

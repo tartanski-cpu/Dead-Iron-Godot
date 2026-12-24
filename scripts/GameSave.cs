@@ -31,6 +31,8 @@ public static class GameSave
         /// <summary>The radio's tips and which wrecks this game has (scripts/RumourWorld.cs), and those you have come near, as they stand. None in an older save: new wrecks are dealt.</summary>
         public RumourState rumours;
         public System.Collections.Generic.List<TruckState> wrecks;
+        /// <summary>The recovery jobs and what they have earned (scripts/JobWorld.cs); their casualties you have come near are among `wrecks`. None in an older save: new jobs are dealt.</summary>
+        public JobState jobs;
         /// <summary>Your other trucks as they stand, and which truck you sit in (null: the first). None in an older save: the barn's second truck is as new.</summary>
         public System.Collections.Generic.List<TruckState> others;
         public string seat;

@@ -309,6 +309,11 @@ public partial class Drive : Node3D
     public RumourState ResumedRumours;
     public List<TruckState> ResumedWrecks;
     /// <summary>The rumoured wrecks, the radios and your notebook (scripts/RumourWorld.cs), or null: a place with none.</summary>
+    /// <summary>The recovery jobs as saved, and whether this game has them (scripts/Main.cs: not in the other checks).</summary>
+    public JobState ResumedJobs;
+    public static bool WithJobs = true;
+    public double PlaceOx => _c.Place?.Ox ?? 0;
+    public double PlaceOz => _c.Place?.Oz ?? 0;
     RumourWorld _rumours;
     public RumourWorld Rumours => _rumours;
     /// <summary>The truck the game started with, as the save keeps her.</summary>
@@ -366,6 +371,8 @@ public partial class Drive : Node3D
             }
         var T = Data.SpecOf(first);
         if (WithRumours) _rumours = RumourWorld.Make(this, c.Place, _sim, ResumedRumours, ResumedWrecks);
+        if (_rumours != null && WithJobs) _rumours.Jobs = JobWorld.Make(this, c.Place, _sim, _rumours.R, ResumedJobs, ResumedWrecks);
+        if (_rumours?.Jobs != null) _rumours.Jobs.Tell = Note;
         // The trucks standing along the trail are solid to her: three posts along each.
         foreach (var x in parked)
             foreach (var z in T.body.posts)
@@ -385,7 +392,7 @@ public partial class Drive : Node3D
             _table.TakeMarks();
             _rumours.MarkOn(_maps.Marks);
             _rumours.MarkOn(_table.Marks);
-            if (_gps != null) _gps.Tips = _rumours.R.S.list;
+            if (_gps != null) _gps.Tips = _rumours.Told;
         }
         var made = Stopwatch.StartNew();
         _others.Sync(_sim, _shown);
@@ -841,6 +848,7 @@ public partial class Drive : Node3D
         if (ShovelCheck) { RunShovelCheck(); FootAim(dt); return; }
         if (BagCheck) { RunBagCheck(); FootAim(dt); return; }
         if (RumourCheck) { RunRumourCheck(); if (!_seated) FootAim(dt); else DeskAim(); return; }
+        if (JobCheck) { RunJobCheck(); if (!_seated) FootAim(dt); else DeskAim(); return; }
         if (RotatorCheck) { RunRotatorCheck(); FootAim(dt); return; }
         if (CraneCheck) { RunCraneCheck(); FootAim(dt); return; }
         if (ToolCheck) { RunToolCheck(dt); FootAim(dt); return; }
@@ -884,7 +892,7 @@ public partial class Drive : Node3D
                 // (At the breast pocket, your notebook; a trigger at the barn radio's lever: scripts/RumourWorld.cs.)
                 if (_rumours != null)
                 {
-                    var nb = _rumours.Book.UpdateXR(_p.Eye, new[] { _p.GripAt(0), _p.GripAt(1) }, new[] { frames[0].Tracked && frames[0].GripDown, frames[1].Tracked && frames[1].GripDown });
+                    var nb = _rumours.Book.UpdateXR(_p.Eye, new[] { _p.GripAt(0), _p.GripAt(1) }, new[] { frames[0].Tracked && frames[0].GripDown, frames[1].Tracked && frames[1].GripDown }, new[] { frames[0].TriggerDown, frames[1].TriggerDown });
                     for (int h = 0; h < 2; h++) if (nb[h]) frames[h] = new CabHands.Frame { Tracked = false };
                     if (!_seated && _rumours.Barn != null)
                         for (int h = 0; h < 2; h++) if (_rumours.Barn.Hand(h, _p.GripAt(h), frames[h].Tracked && frames[h].TriggerDown)) _rumours.SwitchBarn();

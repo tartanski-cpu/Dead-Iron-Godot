@@ -46,7 +46,7 @@ public partial class Main : Node3D
     string _boardShots;
     string _rumourShots;
     bool _rumourWrecks, _rumourCab;
-    bool _rotatorcheck, _cranecheck, _hookcheck, _kitcheck, _strapcheck, _anchorcheck, _ropecheck, _shovelcheck, _bagcheck, _rumourcheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _boardcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    bool _rotatorcheck, _jobcheck, _cranecheck, _hookcheck, _kitcheck, _strapcheck, _anchorcheck, _ropecheck, _shovelcheck, _bagcheck, _rumourcheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _boardcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -98,6 +98,9 @@ public partial class Main : Node3D
             if (a == "--bagcheck") _bagcheck = true;
             // (--rumourcheck[=dir]: the radio's tips and the wrecks, with pictures; --rumourseed=N: that game's wrecks.)
             if (a == "--rumourcheck" || a.StartsWith("--rumourcheck=")) { _rumourcheck = true; if (a.Length > 14) _rumourShots = a.Substring(14); }
+            // (--jobcheck[=dir]: a recovery job played through, with pictures; --jobseed=N: that game's jobs.)
+            if (a == "--jobcheck" || a.StartsWith("--jobcheck=")) { _jobcheck = true; Drive.JobShots = a.Contains('=') ? a[(a.IndexOf('=') + 1)..] : null; }
+            if (a.StartsWith("--jobseed=")) JobWorld.Seed = double.Parse(a.Substring(10), System.Globalization.CultureInfo.InvariantCulture);
             if (a == "--rumourwrecks") _rumourWrecks = true;
             if (a == "--rumourcab") _rumourCab = true;
             if (a.StartsWith("--rumourseed=")) RumourWorld.Seed = double.Parse(a.Substring(13), System.Globalization.CultureInfo.InvariantCulture);
@@ -213,8 +216,8 @@ public partial class Main : Node3D
         // (data/stage1.json "startAt": "barn" or "trail"; the drives and clips for the tests keep the trail's start).
         // The map's saved game (scripts/GameSave.cs): kept in a game started from the menu, taken back by its Continue.
         bool checking = _handcheck || _deskcheck || _footcheck || _hookcheck || _kitcheck || _strapcheck || _anchorcheck || _ropecheck || _shovelcheck || _bagcheck || _rumourcheck
-            || _rotatorcheck || _cranecheck || _toolcheck || _partcheck || _inputcheck || _seatcheck || _barnCheck || _waterCheck || _mechanic || _gantryDemo || _plankDemo != null;
-        if (whole && (!checking || (_rumourcheck && _keepSave)) && _along < 0 && !_autodrive && !_chase && !_benchThenQuit && (_keepSave || (PlaceId == null && GameStart.MapId != null)))
+            || _rotatorcheck || _jobcheck || _cranecheck || _toolcheck || _partcheck || _inputcheck || _seatcheck || _barnCheck || _waterCheck || _mechanic || _gantryDemo || _plankDemo != null;
+        if (whole && (!checking || ((_rumourcheck || _jobcheck) && _keepSave)) && _along < 0 && !_autodrive && !_chase && !_benchThenQuit && (_keepSave || (PlaceId == null && GameStart.MapId != null)))
             _saveMap = map;
         var saved = _saveMap != null && (_resume || (PlaceId == null && GameStart.Resume)) ? GameSave.Load(map) : null;
         if (saved != null) GD.Print($"save: {map} taken back ({(saved.seated ? "in her seat" : "on foot")}, {MenuPrefs.Ago(saved.savedAt)})");
@@ -241,6 +244,13 @@ public partial class Main : Node3D
                 var b3 = plan.GetProperty("bays")[3];
                 var at3 = Barn.ToWorld(bt, (float)b3.GetProperty("x").GetDouble(), (float)b3.GetProperty("z").GetDouble());
                 Drive.Others.Add((second, new Vector3(at3.X, _c.HeightAt(at3.X, at3.Z), at3.Z), yaw));
+            }
+            // Where there are recovery jobs, the rotator stands in the first bay (docs/JOBS.md).
+            if (JobWorld.Has(map) && Drive.Kind != "drover" && (!checking || _jobcheck))
+            {
+                var b0 = plan.GetProperty("bays")[0];
+                var at0 = Barn.ToWorld(bt, (float)b0.GetProperty("x").GetDouble(), (float)b0.GetProperty("z").GetDouble());
+                Drive.Others.Add(("drover", new Vector3(at0.X, _c.HeightAt(at0.X, at0.Z), at0.Z), yaw));
             }
             // (--boardcheck: two more kinds stood on the levellest ground round the barn, for the check only.)
             if (_boardcheck)
@@ -351,9 +361,12 @@ public partial class Main : Node3D
         _drive.ResumedRumours = saved?.rumours;
         _drive.ResumedWrecks = saved?.wrecks;
         _drive.ResumedOthers = saved?.others;
-        Drive.WithRumours = !checking || _rumourcheck;
+        _drive.ResumedJobs = saved?.jobs;
+        Drive.WithJobs = !checking || _jobcheck;
+        Drive.WithRumours = !checking || _rumourcheck || _jobcheck;
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
-        if (saved != null && saved.seated) _drive.BoardNow(saved.seat);
+        // (Not in a casualty brought in and paid for: her owner has her back.)
+        if (saved != null && saved.seated && (saved.seat == null || _drive.Sim.trucks.ContainsKey(saved.seat))) _drive.BoardNow(saved.seat);
         if (_saveMap != null) GameSave.SaveNow = SaveGame;
         Diag.Step("truck set up", clock);
         barn?.AddWalls(_drive.Ground);
@@ -387,6 +400,8 @@ public partial class Main : Node3D
         _drive.RumourWrecksOnly = _rumourWrecks;
         _drive.RumourCabOnly = _rumourCab;
         _drive.RotatorCheck = _rotatorcheck;
+        _drive.JobCheck = _jobcheck;
+        _drive.JobResumed = _resume;
         _drive.CraneCheck = _cranecheck;
         _drive.ToolCheck = _toolcheck;
         _drive.PartCheck = _partcheck;
@@ -717,7 +732,7 @@ public partial class Main : Node3D
         if (_saveMap == null || _drive?.Truck == null || _player == null) return;
         var (at, yaw) = _player.Where();
         GameSave.Write(new GameSave.Data { map = _saveMap, kind = Drive.Kind, time = _drive.Time, seated = _drive.Seated, at = new[] { at.X, at.Y, at.Z }, yaw = yaw, truck = _drive.Truck, others = _drive.OtherOwn(), seat = _drive.SeatedIn,
-            rumours = _drive.Rumours?.R.S, wrecks = _drive.Rumours?.Woken() });
+            rumours = _drive.Rumours?.R.S, wrecks = _drive.Rumours?.Woken(), jobs = _drive.Rumours?.Jobs?.J.S });
         _sinceSave = 0;
     }
 

@@ -149,8 +149,8 @@ public sealed class Rumours
         }
     }
 
-    /// <summary>The wrecks in the world.</summary>
-    public static IEnumerable<TruckState> Wrecks(Simulation sim) => sim.trucks.Values.Where(t => t.wreck != null);
+    /// <summary>The rumoured wrecks in the world (a recovery job's casualty is not one: sim/Jobs.cs).</summary>
+    public static IEnumerable<TruckState> Wrecks(Simulation sim) => sim.trucks.Values.Where(t => t.wreck is "project" or "donor");
     public Rumour Of(string truck) => S.list.Find(r => r.truck == truck);
 
     public int Channel(TruckState t) => t.cb ?? C.startChannel;
@@ -276,7 +276,7 @@ public sealed class Rumours
             if (t.wreck == null) continue;
             double d = M.len2(ax - t.pos[0], az - t.pos[2]);
             if (d < C.wakeWithin) sim.WakeOnce(t.id);
-            if (d >= C.findWithin) continue;
+            if (d >= C.findWithin || t.wreck == "job") continue;
             var had = Of(t.id);
             if (had != null) { had.found = true; continue; }
             // (Come upon with no tip: put down as a rumour already found, so the maps have her.)

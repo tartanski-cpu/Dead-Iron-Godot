@@ -119,7 +119,7 @@ public partial class Drive
         Array.Copy(t.quat, rig.prevQuat, 4);
         As(rig, () => BuildView(GD.Load<PackedScene>(ModelPath(t.spec))));
         if (t.wreck != null) DressWreck(rig);
-        if (rig.gps != null && _rumours != null) rig.gps.Tips = _rumours.R.S.list;
+        if (rig.gps != null && _rumours != null) rig.gps.Tips = _rumours.Told;
         rig.root.Visible = false;
         _rigs[id] = rig;
         GD.Print($"[drive] {id} ({t.spec}) made ready to work and drive in {clock.ElapsedMilliseconds} ms");
@@ -153,7 +153,7 @@ public partial class Drive
     }
 
     /// <summary>The checks made before there was a choice keep to the first truck.</summary>
-    bool OneTruck => HandCheck || DeskCheck || FootCheck || HookCheck || KitCheck || StrapCheck || AnchorCheck || RopeCheck || ShovelCheck || BagCheck || RumourCheck || CraneCheck || ToolCheck || PartCheck || InputCheck || SeatCheck || RotatorCheck || Auto;
+    bool OneTruck => HandCheck || DeskCheck || FootCheck || HookCheck || KitCheck || StrapCheck || AnchorCheck || RopeCheck || ShovelCheck || BagCheck || RumourCheck || CraneCheck || ToolCheck || PartCheck || InputCheck || SeatCheck || RotatorCheck || JobCheck || Auto;
 
     /// <summary>
     /// The truck you are at (App.chooseFocus): kept while you sit in her, have her hook or a hand on her; else the
