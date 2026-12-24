@@ -66,7 +66,7 @@ public partial class Drive
     /// <summary>Back beside the truck being worked on, so that she is the one you are at.</summary>
     IEnumerable<double> BesideHer()
     {
-        for (int i = 0; i < 5 && _t.id != _bot; i++) { var e = On(_bot, Data.SpecOf(_sim.trucks[_bot]).body.rub.half + 0.3, 1.6, 0); EyeAt(e, On(_bot, 0, 1, 0)); yield return 0.1; }
+        for (int i = 0; i < 40 && _t.id != _bot; i++) { var e = On(_bot, Data.SpecOf(_sim.trucks[_bot]).body.rub.half + 0.3, 1.6, 0); EyeAt(e, On(_bot, 0, 1, 0)); yield return 0.1; }
     }
 
     /// <summary>Whatever is over a part or hangs on it, and its bonnet: seen to first.</summary>
@@ -217,7 +217,7 @@ public partial class Drive
         var out1 = (On(_t.id, p.grip[0] * 2, p.grip[1], p.grip[2]) - hub).Normalized();
         EyeAt(hub + out1 * 1.5f + Vector3.Up * 0.8f, hub);
         yield return 0.1;
-        if (w == 0) Shot(_t.spec + "-jack-ghost");
+        if (w == 0) foreach (double d in Snap(_t.spec + "-jack-ghost")) yield return d;
         FootClick(true);
         yield return 0.05;
         FootClick(false);
@@ -231,7 +231,7 @@ public partial class Drive
         FootClick(false);
         yield return 0.3;
         Ok($"{_t.spec}: wheel {w} jacked clear", Loose.WheelFree(_t, p));
-        if (w == 0) Shot(_t.spec + "-jacked");
+        if (w == 0) foreach (double d in Snap(_t.spec + "-jacked")) yield return d;
     }
     bool AtJack(int w)
     {
@@ -274,7 +274,7 @@ public partial class Drive
         Press("toolPanel");
         yield return 0.3;
         yield return 0.2;
-        Shot(kind + "-panel");
+        foreach (double d in Snap(kind + "-panel")) yield return d;
         Press("toolPanel");
         yield return 0.1;
         foreach (var k in new[] { "spanner", "gauge", "jerry", "grinder" })
@@ -282,7 +282,7 @@ public partial class Drive
             foreach (double d in TakeTool(k)) yield return d;
             EyeAt(On(id, -2.4, 1.6, -2), On(id, 0, 1, -1));
             yield return 0.3;
-            Shot($"{kind}-hold-{k}");
+            foreach (double d in Snap($"{kind}-hold-{k}")) yield return d;
         }
         Press("putDown");
         yield return 0.1;
@@ -292,7 +292,7 @@ public partial class Drive
         foreach (var place in all) foreach (double d in TakeOff(place, off)) yield return d;
         EyeAt(On(id, -3.6, 2.3, -5), On(id, 0, 1.0, -0.3));
         yield return 0.4;
-        Shot(kind + "-hands-off");
+        foreach (double d in Snap(kind + "-hands-off")) yield return d;
         // On again: always one whose mounts are all on, and with nothing off beneath it.
         var left = Enumerable.Reverse(off).ToList();
         while (left.Count > 0)
@@ -306,9 +306,108 @@ public partial class Drive
         foreach (double d in Swing(false)) yield return d;
         EyeAt(On(id, -3.6, 2.3, -5), On(id, 0, 1.0, -0.3));
         yield return 0.4;
-        Shot(kind + "-hands-on");
+        foreach (double d in Snap(kind + "-hands-on")) yield return d;
         Ok($"{kind}: whole again", _t.gone.All(g => Loose.PlaceOf(kind, g)?.addon == true || Data.Config.parts.leftOff.Contains(g)) && _t.unbolted.Values.All(b => b == 0));
     }
+    /// <summary>
+    /// One tool worked over all it has to do on a part, by look with the click held. Returns with what it could not get at left.
+    /// `on` finds the part again each time (it may be turned).
+    /// </summary>
+    IEnumerable<double> WorkOver(string tool, string place, LoosePart o, string snap = null)
+    {
+        WorkTarget W() => o != null ? WorkTarget.Of(o) : WorkTarget.On(_t, place);
+        foreach (double d in TakeTool(tool)) yield return d;
+        foreach (double d in PlugIn()) yield return d;
+        var barred = new HashSet<(int, int, int)>();
+        (int, int, int) K(double[] c) => ((int)Math.Floor(c[0] * 25 + 0.01), (int)Math.Floor(c[1] * 25 + 0.01), (int)Math.Floor(c[2] * 25 + 0.01));
+        var F = o != null ? _partHands.PoseOf(o) * new Transform3D(Basis.Identity, -PartHands.GripOf(o.kind, place)) : (DesignOf(_t.id) ?? Transform3D.Identity) * _r.skin.FrameOf(_t, place);
+        var RC = Data.Config.restore;
+        double wide = 0.85 * (tool switch { "hammer" => RC.hammer.reach, "grinder" => RC.grinder.radius, "welder" => RC.welder.radius, "brush" => RC.brush.radius, "primer" => RC.primer.radius, "paint" => RC.paint.radius, _ => 0.06 }), reach = Math.Min(wide, 0.055);
+        bool second = false;
+        var last = Vector3.Zero;
+        double from = _sim.time;
+        for (int guard = 0; guard < 4000; guard++)
+        {
+            var left = Restore.Left(W(), tool).Where(c => !barred.Contains(K(c))).OrderBy(c => (F * V3(c)).DistanceSquaredTo(last)).ToList();
+            // (What the look cannot be put square on is reached from beside it.)
+            if (left.Count == 0 && !second && barred.Count > 0) { second = true; reach = wide; barred.Clear(); continue; }
+            if (left.Count == 0) break;
+            var c0 = left[0];
+            var at = F * V3(c0);
+            bool Sees(Vector3 e, Vector3 v) => _partHands.Look(e, v, (float)Data.Config.restore.reach, out var m) && (o != null ? m.part?.id == o.id : m.part == null && m.place == place) && m.own.DistanceTo(V3(c0)) < reach;
+            var eye = _p.Eye.GlobalPosition;
+            if (eye.DistanceTo(at) < 1.6f && Sees(eye, (at - eye).Normalized())) EyeAt(eye, at);
+            else if (!StandTo(at, Sees, new[] { 0.9f, 1.3f, 0.5f })) { barred.Add(K(c0)); continue; }
+            last = at;
+            FootClick(true);
+            int k = 0;
+            for (; k < 60 && Restore.Left(W(), tool).Any(c => K(c) == K(c0)); k++)
+            {
+                yield return 0.08;
+                if (snap != null && k == 1 && guard >= 2) { foreach (double d in Snap(snap)) yield return d; snap = null; }
+            }
+            if (k == 60) barred.Add(K(c0));
+        }
+        FootClick(false);
+        yield return 0.1;
+        GD.Print($"[restorecheck]   {tool} on {place}: {_sim.time - from:0} s, {Restore.Left(W(), tool).Count} squares left ({barred.Count} not got at)");
+    }
+    static Vector3 V3(double[] p) => new((float)p[0], (float)p[1], (float)p[2]);
+
+    /// <summary>A power tool in hand plugged into the nearest wall socket.</summary>
+    IEnumerable<double> PlugIn()
+    {
+        var it = Item1();
+        if (it == null || it.plug != null || !Data.Config.generator.tools.ContainsKey(it.kind)) yield break;
+        var was = _t;
+        var her = W(_t.pos);
+        var near = Enumerable.Range(0, _sim.workshop.sockets.Count).Select(k => V3(_sim.workshop.SocketAt(k))).OrderBy(s => s.DistanceTo(her)).First();
+        var into = (W(_sim.workshop.World(0, 1, 0)) - near) with { Y = 0 };
+        EyeAt(near + into.Normalized() * 1.1f + Vector3.Up * 0.3f, near);
+        yield return 0.1;
+        FootClick(true);
+        yield return 0.05;
+        FootClick(false);
+        yield return 0.15;
+        Ok($"{it.kind} plugged into the wall", it.plug != null);
+    }
+
+    /// <summary>A panel of an old wreck, still on her: ground, welded, brushed, beaten, primed and painted, all by look.</summary>
+    IEnumerable<double> PlanMetal()
+    {
+        _hud.Visible = false;
+        string kind = Kind, id = _bot = "bot-" + kind;
+        _sim.trucks.Remove("truck-2");
+        _sim.trucks[FIRST].pos[0] += 60;
+        Barn.I.SetLights(true);
+        Stand(id, kind, new Decay { age = 0.7, livery = 1, seed = 5 }, 5.5).wreck = "project";
+        yield return 1.5;
+        foreach (double d in BesideHer()) yield return d;
+        foreach (var place in RestoreOnly ?? new[] { "doorL" })
+        {
+            if (Loose.IsGone(_t, place)) { GD.Print($"[restorecheck]   {place} is gone from her"); continue; }
+            WorkTarget W() => WorkTarget.On(_t, place);
+            var grip = _partHands.GripWorld(place);
+            void Back() { var c = On(id, 0, 1, 0); var o = (grip - c) with { Y = 0 }; EyeAt(grip + o.Normalized() * 1.7f + Vector3.Up * 0.35f, grip); }
+            Back();
+            yield return 0.3;
+            foreach (double d in Snap($"{kind}-{place}-0-found")) yield return d;
+            GD.Print($"[restorecheck]   {place}: rust {Restore.RustOf(W()):0.00}, holes {Restore.HolesOf(W()):0.00}, {Restore.Left(W(), "grinder").Count} holed squares, {Restore.Left(W(), "hammer").Count} dented");
+            int n = 1;
+            foreach (var tool in new[] { "grinder", "welder", "hammer", "brush", "primer", "paint" })
+            {
+                foreach (double d in WorkOver(tool, place, null, $"{kind}-{place}-{n}-{tool}")) yield return d;
+                Back();
+                yield return 0.2;
+                foreach (double d in Snap($"{kind}-{place}-{n++}-{tool}-done")) yield return d;
+            }
+            var sh = Restore.Shares(W());
+            Ok($"{kind} {place}: painted {sh.painted * 100:0} %, {sh.open} open", sh.open == 0 && sh.painted > 0.9);
+        }
+        Press("putDown");
+        yield return 0.2;
+    }
+
     /// <summary>--places=a,b: only these are worked.</summary>
     public static string[] RestoreOnly;
 }

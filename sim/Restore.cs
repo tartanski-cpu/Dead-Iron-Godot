@@ -211,6 +211,26 @@ public static class Restore
         };
     }
 
+    /// <summary>The middles of the squares a tool still has to do on a part, taken in the usual order (ground, closed, brushed, beaten, primed, painted): the checks work by it.</summary>
+    public static List<double[]> Left(WorkTarget w, string tool)
+    {
+        var o = new List<double[]>();
+        if (SurfaceOf(w.Kind, w.place) is not { } S) return o;
+        var map = MapOf(w);
+        void Add(int key) { var (i, j, k) = Cell(key); o.Add(new[] { (i + 0.5) * R.cell, (j + 0.5) * R.cell, (k + 0.5) * R.cell }); }
+        if (tool == "hammer")
+        {
+            foreach (var d in Dents.Of(LookOf(w).dents)) foreach (var (key, _) in DentCells(w.Kind, w.place, d).cells) if ((map != null && map.TryGetValue(key, out var c) ? c.f : 0) < 1) Add(key);
+            return o;
+        }
+        foreach (int key in S.cells.Keys)
+        {
+            int s = StateAt(w, map, key);
+            if (tool switch { "grinder" => s == 5, "welder" or "patchKit" => s == 7, "brush" => s == 0, "primer" => s is 1 or 4 or 6, "paint" => s == 2, _ => false }) Add(key);
+        }
+        return o;
+    }
+
     /// <summary>Why a tool will not do its work on this, or null: "power" (not plugged in), "empty", "gone" (too far rusted to save), "big" (holes too big for filler), "straight" (no dents).</summary>
     public static string Refusal(Simulation s, WorkTarget w, ItemState tool)
     {

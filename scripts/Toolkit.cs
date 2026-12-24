@@ -64,7 +64,7 @@ public sealed class Toolkit
     TruckState _t;
 
     /// <summary>What a tool is doing now, for its sparks, its sound and the way it is held: where, which way the metal faces, whether it is worked and whether it does anything.</summary>
-    public struct Job { public string Kind, Act; public Vector3 At, N; public bool On, Biting; public Color Colour; public double Part; }
+    public struct Job { public string Kind, Act, Surface; public Vector3 At, N, From; public bool On, Biting; public Color Colour, Coat; public double Part; }
     public readonly Job[] Jobs = new Job[2];
     readonly PartHands.Bolt?[] _bolt = new PartHands.Bolt?[2];
     readonly double[] _boltHeld = new double[2];
@@ -79,6 +79,9 @@ public sealed class Toolkit
     static ToolsConfig TL => Data.Config.tools;
     static RestoreConfig R => Data.Config.restore;
 
+    readonly WorkEffects _fx;
+    readonly ToolSounds _heard;
+    public WorkEffects Fx => _fx;
     readonly MultiMeshInstance3D _rings, _cable, _dents;
     readonly Label3D _tag;
     readonly StandardMaterial3D _pale;
@@ -122,6 +125,8 @@ public sealed class Toolkit
         parent.AddChild(_tag);
         _pale = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.75f, 0.9f, 0.85f, 0.35f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
         Panel = new ToolPanel(parent, sim);
+        _fx = new WorkEffects(parent, ground);
+        parent.AddChild(_heard = new ToolSounds { Name = "ToolSounds" });
     }
 
     static Vector3 V(double[] p) => new((float)p[0], (float)p[1], (float)p[2]);
@@ -307,6 +312,7 @@ public sealed class Toolkit
         Jobs[h] = new Job { Kind = kind, Act = "bolt", At = b.at, On = true, Biting = true, Part = _boltHeld[h] / time };
         if (_boltHeld[h] < time) return;
         Parts.Turn(b);
+        _heard.Play(b.@out ? "clink" : "drop", b.at, 0.7);
         Pulse(h, 0.6f, 0.05f);
         // (The next bolt looked at goes on turning with the click still held: only this one is done with.)
         _boltHeld[h] = -1;
@@ -414,9 +420,11 @@ public sealed class Toolkit
         string state = sh.open > 0 ? $"{sh.open} spot{(sh.open == 1 ? "" : "s")} rusted through: grind the edges clean, then weld, then prime and paint" : sh.painted > 0.995 && Restore.MapOf(w) == null ? "sound" : $"bare {sh.bare * 100:0} % · primed {sh.primed * 100:0} % · painted {sh.painted * 100:0} %";
         _hint[h] = $"{name}: {state}\n{hold} and move over it: {DOES[kind]}{Can(it)}";
         if (!down) return;
-        _say("restore", dt, $"{it.id}|{(m.part != null ? "part:" + m.part.id : $"{_t.id}/{place}")}", new double[] { m.own.X, m.own.Y, m.own.Z });
+        var own = new double[] { m.own.X, m.own.Y, m.own.Z };
+        string surface = Restore.SurfaceAt(w, own);
+        _say("restore", dt, $"{it.id}|{(m.part != null ? "part:" + m.part.id : $"{_t.id}/{place}")}", own);
         bool biting = _sim.worked > 0;
-        Jobs[h] = new Job { Kind = kind, Act = "restore", At = m.at, N = m.n, On = true, Biting = biting, Colour = kind == "paint" ? PaintColour(it, w) : new Color(0.45f, 0.42f, 0.4f) };
+        Jobs[h] = new Job { Kind = kind, Act = "restore", At = m.at, N = m.n, On = true, Biting = biting, Surface = surface, From = xr ? from : _tipAt, Coat = PaintColour(null, w), Colour = kind == "paint" ? PaintColour(it, w) : new Color(0.45f, 0.42f, 0.4f) };
         if (kind == "hammer")
         {
             _strike[h] += dt;
@@ -425,11 +433,13 @@ public sealed class Toolkit
         else if (biting) Pulse(h, kind is "grinder" ? 0.5f : 0.15f, 0.02f);
     }
     readonly double[] _strike = new double[2];
+    /// <summary>Desktop: where the held tool's end was last drawn (a spray's mist comes from it).</summary>
+    Vector3 _tipAt;
 
     static string Can(ItemState it) => it.kind == "paint" ? $"\nthe can is {R.colours[it.colour].name.ToLowerInvariant()} (R: another colour, or the colour card on the barn's wall)" : it.kind == "patchKit" ? $" ({it.amount:0} s of filler left)" : "";
     Color PaintColour(ItemState it, WorkTarget w)
     {
-        if (R.colours[it.colour].colour is int c) return Place.Hex(c);
+        if (it != null && R.colours[it.colour].colour is int c) return Place.Hex(c);
         var l = Data.Config.shop.liveries.TryGetValue(w.Kind, out var all) ? all.FirstOrDefault(q => q.colour != null) : null;
         return Place.Hex(l?.colour ?? 0x56603d);
     }
@@ -875,6 +885,7 @@ public sealed class Toolkit
             _seen.Add(it.id);
             m.Root.Visible = true;
             m.Root.GlobalTransform = pose;
+            if (hand == 1) _tipAt = pose * ToolModels.Tip(it.kind);
             m.OnTop(hand >= 0 && !xr);
             Pieces(m, it, hand >= 0 ? Jobs[hand] : default, dt);
             if (hand >= 0 || it.place == "fitted") Leads(m, it, hand, t);
@@ -886,6 +897,8 @@ public sealed class Toolkit
             if (!_sim.items.ContainsKey(id)) { m.Root.QueueFree(); _models.Remove(id); break; }
         }
         _cable.Multimesh.VisibleInstanceCount = _wires;
+        _fx.Update(Jobs, Struck, dt);
+        _heard.Update(Jobs, Struck, dt);
         Ghost(t);
         Rings(eye);
         Dents(dt);
@@ -912,6 +925,7 @@ public sealed class Toolkit
         else if (it.kind == "grinder") B *= new Basis(Vector3.Right, -0.7f);
         float back = it.kind is "primer" or "paint" ? 0.2f : 0.01f;
         var goal = _reachAt - B * ToolModels.Tip(it.kind) + E.Basis.Z * back;
+        if (it.kind is "primer" or "paint") goal += E.Basis * new Vector3(0.05f, -0.05f, 0);
         if (it.kind == "brush" && j.On) goal += E.Basis.X * 0.05f * MathF.Sin(swing * 2);
         if (it.kind is "hammer" && j.On) goal += E.Basis.Z * 0.1f * (float)(_strike[1] / R.hammer.strike);
         float k = _reach * _reach * (3 - 2 * _reach);

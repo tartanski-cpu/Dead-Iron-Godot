@@ -29,7 +29,7 @@ public partial class Drive
             // (--blind: nothing drawn, for the rules' own checks: many times faster where pictures are made without a graphics card.)
             if (RestoreBlind) GetViewport().Disable3D = true;
             Input.MouseMode = Input.MouseModeEnum.Captured;
-            switch (RestoreCheck) { case "look": PlanLook(); break; case "hands": Play(PlanHands()); break; }
+            switch (RestoreCheck) { case "look": PlanLook(); break; case "hands": Play(PlanHands()); break; case "metal": Play(PlanMetal()); break; }
             Then(0.2, () => { GD.Print($"[restorecheck] {_rsPass} passed, {_rsFails.Count} failed{(_rsFails.Count > 0 ? ": " + string.Join("; ", _rsFails) : "")}"); GetTree().Quit(_rsFails.Count == 0 ? 0 : 1); });
             _rsNext = _sim.time + _rs[0].wait;
         }
@@ -54,7 +54,15 @@ public partial class Drive
     void Shot(string name)
     {
         GD.Print($"[restorecheck] {name}: {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draw calls, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} triangles");
-        if (RestoreShots != null && !RestoreBlind) GetViewport().GetTexture().GetImage().SavePng($"{RestoreShots}/{name}.png");
+        if (RestoreShots != null && !GetViewport().Disable3D) GetViewport().GetTexture().GetImage().SavePng($"{RestoreShots}/{name}.png");
+    }
+    /// <summary>A picture taken in a blind run: the world drawn for a moment.</summary>
+    IEnumerable<double> Snap(string name)
+    {
+        GetViewport().Disable3D = false;
+        for (int i = 0; i < 3; i++) yield return 0.01;
+        Shot(name);
+        GetViewport().Disable3D = RestoreBlind;
     }
     /// <summary>Stood with the eyes at a point (world), looking at another.</summary>
     void EyeAt(Vector3 eye, Vector3 at)
