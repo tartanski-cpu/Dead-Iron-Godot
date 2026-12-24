@@ -230,8 +230,7 @@ public sealed class RotatorLines
         MultiMeshInstance3D M(string name, Mesh mesh, int count, bool colours)
         {
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = colours, Mesh = mesh, InstanceCount = count, VisibleInstanceCount = 0 };
-            // (They reach far past her: drawn whenever any of it could be seen.)
-            var i = new MultiMeshInstance3D { Name = name, Multimesh = mm, CustomAabb = new Aabb(new Vector3(-200, -200, -200), new Vector3(400, 400, 400)), TopLevel = true, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            var i = new MultiMeshInstance3D { Name = name, Multimesh = mm, TopLevel = true, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             parent.AddChild(i);
             return i;
         }
@@ -306,6 +305,9 @@ public sealed class RotatorLines
                 Wire(lt, l, 0.03f, SLING); Wire(rt, r, 0.03f, SLING);
             }
         }
+        // (They reach far past her, and lie in the world's places, not hers: the box that says if they are in view goes with her.)
+        var box = new Aabb(V(t.pos) - Vector3.One * 120, Vector3.One * 240);
+        _wires.CustomAabb = _hooks.CustomAabb = _blocks.CustomAabb = box;
         _wires.Multimesh.VisibleInstanceCount = _n;
         _hooks.Multimesh.VisibleInstanceCount = t.LineCount();
         _blocks.Multimesh.VisibleInstanceCount = _b;

@@ -35,12 +35,17 @@ public static class JobCheck
             int least = 99;
             double low = 1e9, high = 0;
             string bad = null, say = null;
+            int lorries = 0;
             for (int seed = 1; seed <= 200; seed++)
             {
                 var J = new Jobs(C, Sites(id), new double[0][], bx, bz);
                 var sim = new Simulation(flat);
                 J.Begin(sim, seed);
                 least = Math.Min(least, J.S.list.Count);
+                int out_ = J.S.list.Count(j => C.lorries.Contains(j.kind));
+                if (Environment.GetEnvironmentVariable("DEALT") == id) Console.WriteLine($"{seed}: {string.Join("; ", J.S.list.Select(j => $"{j.kind} {j.title} {j.pay} {(j.called ? "called" : "")}"))}");
+                if (out_ > 0) lorries++;
+                if (out_ > 1) bad = $"game {seed}: {out_} lorries";
                 foreach (var j in J.S.list)
                 {
                     low = Math.Min(low, j.pay); high = Math.Max(high, j.pay);
@@ -50,7 +55,7 @@ public static class JobCheck
                 if (J.S.list.Count(j => j.called) != 1 || J.Came == null) bad = $"game {seed}: first call";
                 if (seed == 1) say = J.Came?.title + " | " + J.Came?.text;
             }
-            Ok($"{id}: {least} jobs or more in every game, £{low:0} to £{high:0}{(bad != null ? "; " + bad : "")}", bad == null && least >= 2);
+            Ok($"{id}: {least} jobs or more in every game, a lorry in {lorries} of 200, £{low:0} to £{high:0}{(bad != null ? "; " + bad : "")}", bad == null && least >= 2);
             Console.WriteLine($"     {say}");
         }
         Play(root, C, Sites("savalleys"));

@@ -32,6 +32,8 @@ public static class RotatorCheck
             {
                 sim.Step(due, DT);
                 due.Clear();
+                // (A wreck's handbrake, as the game works it.)
+                if (o?.wreck != null) Rumours.Tow(sim);
                 if (o != null) peakV = Math.Max(peakV, M.len3(o.vel[0], o.vel[1], o.vel[2]));
                 peakTilt = Math.Max(peakTilt, Tilt(t));
             }

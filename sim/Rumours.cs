@@ -294,21 +294,31 @@ public sealed class Rumours
     /// <summary>
     /// A wreck nobody has sat in yet: her handbrake is off while a hook or a rope is made
     /// fast to her (someone has leant in and let it off), and on again when she is let go, so she can be towed and
-    /// does not run away.
+    /// does not run away. Lifted clear in the slings it goes on as well, and stays on while she is slung: she is dragged
+    /// up a bank on free wheels, but set down on a slope she stands where she is put.
     /// </summary>
-    static void Tow(Simulation sim)
+    public static void Tow(Simulation sim)
     {
         foreach (var t in sim.trucks.Values)
         {
             if (t.wreck == null || t.manned) continue;
-            bool fast = false;
+            bool fast = false, slung = false;
             foreach (var o in sim.trucks.Values)
-                if (o != t && o.Holds(t.id)) { fast = true; break; }
+                if (o != t && o.Holds(t.id)) { fast = true; slung |= o.Slings(t.id); }
             if (!fast)
                 foreach (var p in sim.kit.Values)
                     if (p.kind == "rope" && p.place == "rigged" && (On(p.ends[0], t.id) || On(p.ends[1], t.id))) { fast = true; break; }
-            t.handbrake = !fast;
+            if (!slung) t.hung = 0;
+            else if (t.hung < CLEAR)
+            {
+                bool up = t.quat[0] * t.quat[0] + t.quat[2] * t.quat[2] < 0.15;
+                foreach (var w in t.wheels) if (w.load > 0) up = false;
+                t.hung = up ? t.hung + 1.0 / 60 : 0;
+            }
+            t.handbrake = !fast || t.hung >= CLEAR;
         }
     }
+    /// <summary>How long clear of the ground before the brake is on (s): not for a bounce on the way up a bank.</summary>
+    const double CLEAR = 1;
     static bool On(string end, string truck) => end != null && end.Length > truck.Length && end[truck.Length] == '/' && end.StartsWith(truck, StringComparison.Ordinal);
 }

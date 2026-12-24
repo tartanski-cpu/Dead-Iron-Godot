@@ -6,15 +6,15 @@ using System.Text.Json;
 namespace DeadIron.Sim;
 
 /// <summary>What a job pays (pounds; data/jobs.json says of each).</summary>
-public sealed class JobPay { public double @base, tonne, bank, drop, km, round, upShare; }
+public sealed class JobPay { public double @base, tonne, lorry, bank, drop, km, round, upShare; }
 
 /// <summary>The numbers of the recovery jobs (data/jobs.json).</summary>
 public sealed class JobConfig
 {
-    public int count, open;
+    public int count, open, lorryOf;
     public double apart, dead, wake, reach, road, home, upright, still, settle;
     public double[] every, ages;
-    public List<string> kinds;
+    public List<string> kinds, lorries;
     public JobPay pay;
     public static JobConfig FromJson(string json) => JsonSerializer.Deserialize<JobConfig>(json, new JsonSerializerOptions { IncludeFields = true });
 }
@@ -117,16 +117,23 @@ public sealed class Jobs
             && sim.trucks.Values.All(t => M.len2(t.pos[0] + Ox - s.at[0], t.pos[2] + Oz - s.at[1]) > 30);
         // (Turn about, on her side and down a bank, where the map has both.)
         var pool = Sites.Where(s => Free(s) && s.poses.Keys.Any(C.kinds.Contains)).ToList();
+        // (Every so many, a lorry, if none is out: C.lorryOf. Her spots are her own.)
+        bool Lorry(string kind) => C.lorries.Contains(kind);
+        if (n % C.lorryOf == C.lorryOf - 1 && !S.list.Any(j => !j.home && Lorry(j.kind)))
+        {
+            var hers = Sites.Where(s => Free(s) && s.poses.Keys.Any(Lorry)).ToList();
+            if (hers.Count > 0) pool = hers;
+        }
         if (pool.Exists(s => s.bank == (n % 2 == 0))) pool.RemoveAll(s => s.bank != (n % 2 == 0));
         if (pool.Count == 0) { S.dealt--; return null; }
         var site = pool[(int)Math.Floor(r() * pool.Count) % pool.Count];
         // (The kinds not out already, first.)
-        var kinds = C.kinds.Where(site.poses.ContainsKey).ToList();
+        var kinds = C.kinds.Concat(C.lorries).Where(site.poses.ContainsKey).ToList();
         var other = kinds.Where(k => S.list.All(j => j.home || j.kind != k)).ToList();
         if (other.Count > 0) kinds = other;
         var j = new Job { n = n, site = Sites.IndexOf(site), truck = PREFIX + n, kind = kinds[(int)Math.Floor(r() * kinds.Count) % kinds.Count], dead = r() < C.dead };
         double Round(double v) => M.round(v / C.pay.round) * C.pay.round;
-        j.pay = Round(C.pay.@base + C.pay.tonne * Data.Pack(j.kind).spec.mass / 1000 + (site.bank ? C.pay.bank + C.pay.drop * site.drop : 0) + C.pay.km * site.road / 1000);
+        j.pay = Round(C.pay.@base + C.pay.tonne * Data.Pack(j.kind).spec.mass / 1000 + (Lorry(j.kind) ? C.pay.lorry : 0) + (site.bank ? C.pay.bank + C.pay.drop * site.drop : 0) + C.pay.km * site.road / 1000);
         j.upPay = Round(j.pay * C.pay.upShare);
         Word(j, site, r);
         S.list.Add(j);
@@ -134,7 +141,7 @@ public sealed class Jobs
     }
 
     static readonly string[] WHO = { "The council has", "A timber firm has", "A quarry has", "A hire firm has", "A farmer has", "A builder in the village has" };
-    static string Name(string kind) => Data.Pack(kind).spec.name.Split(' ')[^1];
+    string Name(string kind) => Data.Pack(kind).spec.name.Split(' ')[^1] + (C.lorries.Contains(kind) ? " lorry" : "");
     static string Pounds(double v) => "£" + v.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
 
     void Word(Job j, JobSite s, Func<double> r)

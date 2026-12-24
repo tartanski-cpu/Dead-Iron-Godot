@@ -134,7 +134,7 @@ public partial class Drive
         {
             // Her hook in your hand: you stay hers, however near the other is.
             S.Add((0.1, () => { ByDoor(FIRST); }));
-            S.Add((0.3, () => { var h = W(_sim.HookHome(Of(FIRST))); var o = h + (h - W(Of(FIRST).pos)) with { Y = 0 } * 0.6f; Stand(o, h); }));
+            S.Add((0.3, () => { var h = W(_sim.HookHome(Of(FIRST))); var o = h + (h - W(Of(FIRST).pos)) with { Y = 0 } * (1.6f / new Vector2(h.X - W(Of(FIRST).pos).X, h.Z - W(Of(FIRST).pos).Z).Length()); Stand(o, h); }));
             S.Add((0.3, () => FootClick(true)));
             S.Add((0.3, () => { FootClick(false); Ok("the first truck's hook in hand", ID == FIRST && _hook.Carrying); var z = Data.SpecOf(Of(B)).body.rub.ends[0]; Stand(At(B, 0, 0, z - 0.5), At(B, 0, 1, 0)); }));
             S.Add((0.3, () => Ok("beside the second with it: still at the first", ID == FIRST)));

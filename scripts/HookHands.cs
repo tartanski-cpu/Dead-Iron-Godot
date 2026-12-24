@@ -78,7 +78,7 @@ public sealed class HookHands
         {
             Name = "HookPlaces", TopLevel = true, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = new SphereMesh { Radius = 0.045f, Height = 0.09f, RadialSegments = 8, Rings = 4 }, InstanceCount = 40, VisibleInstanceCount = 0 },
-            MaterialOverride = _ring.MaterialOverride, CustomAabb = new Aabb(new Vector3(-2000, -2000, -2000), new Vector3(4000, 4000, 4000)),
+            MaterialOverride = _ring.MaterialOverride, CustomAabb = new Aabb(new Vector3(-1e4f, -1e4f, -1e4f), new Vector3(2e4f, 2e4f, 2e4f)),
         };
         parent.AddChild(_dots);
     }

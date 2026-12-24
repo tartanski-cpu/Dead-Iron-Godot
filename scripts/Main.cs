@@ -100,6 +100,8 @@ public partial class Main : Node3D
             if (a == "--rumourcheck" || a.StartsWith("--rumourcheck=")) { _rumourcheck = true; if (a.Length > 14) _rumourShots = a.Substring(14); }
             // (--jobcheck[=dir]: a recovery job played through, with pictures; --jobseed=N: that game's jobs.)
             if (a == "--jobcheck" || a.StartsWith("--jobcheck=")) { _jobcheck = true; Drive.JobShots = a.Contains('=') ? a[(a.IndexOf('=') + 1)..] : null; }
+            if (a.StartsWith("--jobkind=")) Drive.JobKind = a.Substring(10);
+            if (a == "--jobsling") Drive.JobSling = true;
             if (a.StartsWith("--jobseed=")) JobWorld.Seed = double.Parse(a.Substring(10), System.Globalization.CultureInfo.InvariantCulture);
             if (a == "--rumourwrecks") _rumourWrecks = true;
             if (a == "--rumourcab") _rumourCab = true;

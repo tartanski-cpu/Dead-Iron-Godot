@@ -17,7 +17,11 @@ public partial class Drive
 {
     public bool JobCheck, JobResumed;
     public static string JobShots;
-    int _jobStep, _jobN, _jobWait;
+    /// <summary>--jobkind=KIND: the job played through is one of these (a lorry: carrier).</summary>
+    public static string JobKind;
+    /// <summary>--jobsling: she stands on her wheels already, and the check is only the slings: hooked on, hauled up, swung in, let go.</summary>
+    public static bool JobSling;
+    int _jobGoes, _jobStep, _jobN, _jobWait;
     double _jobSince = -1, _jobFrame;
     string _jobShot;
     Action _jobAfter;
@@ -121,7 +125,7 @@ public partial class Drive
             (() =>
             {
                 // (A job down a bank for choice, a Ranger if there is one.)
-                _job = J.S.list.Where(q => !q.home).OrderByDescending(q => J.Sites[q.site].bank).ThenByDescending(q => q.kind == "ranger").First();
+                _job = J.S.list.Where(q => !q.home && (JobKind == null || q.kind == JobKind)).OrderByDescending(q => J.Sites[q.site].bank).ThenByDescending(q => q.kind == "ranger").First();
                 GD.Print($"[jobcheck] the job: {_job.title}: {_job.text}");
             }, null, 0.2, null),
             (() =>
@@ -153,7 +157,18 @@ public partial class Drive
             (null, () => Reach() < 4.3 || j.luff > 1.17, 40, () => { Hands(); Say("jibIn", 1); }),
             (null, () => Reach() < 4.3 || j.ext < 0.1, 30, () => { Hands(); Say("hoistOut", 1); }),
             (null, Slack, 40, () => { Hands(); Unhook(); }),
-            (null, () => _job.up, 8, () => { _jobFilm = false; Say2(_job.up && !_job.home, $"set down {J.OffRoad(her.pos[0], her.pos[2]):0.0} m from the road's middle, {Jobs.Tilt(her):0} deg: paid £{_job.upPay}, £{J.S.money} earned"); if (JobShots != null) _hud.Visible = true; }),
+            (null, () => _job.up, 8, () =>
+            {
+                // (She turns as she hangs, and may come down half on the slope: slung again from where she stands, as a player would.)
+                if (!_job.up && ++_jobGoes < 4)
+                {
+                    GD.Print($"[jobcheck] set down {J.OffRoad(her.pos[0], her.pos[2]):0.0} m from the road's middle, {Jobs.Tilt(her):0} deg: slung again");
+                    _jobStep -= 7;
+                    return;
+                }
+                _jobFilm = false;
+                Say2(_job.up && !_job.home, $"set down {J.OffRoad(her.pos[0], her.pos[2]):0.0} m from the road's middle, {Jobs.Tilt(her):0} deg: paid £{_job.upPay}, £{J.S.money} earned"); if (JobShots != null) _hud.Visible = true;
+            }),
             (null, null, 0.3, () => { Shot("8-paid"); }),
             (null, null, 0.3, () =>
             {
@@ -171,6 +186,19 @@ public partial class Drive
         };
         // (--resume: only what the save brought back.)
         if (JobResumed && _jobStep == 1) { Say2(J.S.money > 0 && J.S.list.Count(q => q.home) == 1 && J.S.list.Where(q => q.home).All(q => !_sim.trucks.ContainsKey(q.truck)) && J.S.list.Count(q => !q.home) >= 3, $"taken back: £{J.S.money} earned, {J.S.list.Count(q => !q.home)} jobs open, the finished truck gone"); GetTree().Quit(); return; }
+        // (--jobsling: straight to the slings, with her already stood up on her wheels where she lay.)
+        if (JobSling && _jobStep == 2) _jobStep = 5;
+        if (JobSling && _jobStep == 9)
+        {
+            _jobStep = 13;
+            var q = her.quat;
+            var nose = new Quaternion((float)q[0], (float)q[1], (float)q[2], (float)q[3]) * Vector3.Forward;
+            var up = Vehicle.NewTruck(_sim.ground, her.id, her.pos[0], her.pos[2], Math.Atan2(-nose.X, -nose.Z), "healthy", her.spec);
+            Array.Copy(up.pos, her.pos, 3); Array.Copy(up.quat, her.quat, 4);
+            Array.Clear(her.vel); Array.Clear(her.angVel);
+        }
+        // (And it ends with her let go: the whole job is the full check's.)
+        if (JobSling && _jobStep == 19) _jobStep = steps.Length - 1;
         if (_jobStep < steps.Length)
         {
             var st = steps[_jobStep];
@@ -185,6 +213,6 @@ public partial class Drive
             }
         }
         // (Frames for a clip while she works.)
-        if (_jobFilm && JobShots != null && _jobWait == 0 && s >= _jobFrame) { _jobFrame = s + 0.8; Shot($"clip-{_jobN++:000}"); }
+        if (_jobFilm && JobShots != null && _jobWait == 0 && s >= _jobFrame) { _jobFrame = s + 1.2; Shot($"clip-{_jobN++:000}"); }
     }
 }

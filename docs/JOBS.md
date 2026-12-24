@@ -30,11 +30,15 @@ it drives the Drover along the road from the barn in the model and keeps a spot 
 
 So no job is dealt that cannot be done, and nothing is put on the trail itself.
 
-99 spots on 10 maps: alpine 3, climies 8, etive 9, fogo 16, paul 10, rubicon 11, saddell 5, santoantao 16, savalleys 16, yungas 5. A new or re-baked map needs `--jobsites <place>` run again.
+117 spots on 10 maps, the lorry's 22 among them: alpine 3, climies 9, etive 11, fogo 20, paul 14, rubicon 13, saddell 5, santoantao 18, savalleys 20, yungas 4. A new or re-baked map needs `--jobsites <place>` run again, then `--jobsites --lorries <place>`, then
+`--jobsites --prove` (every spot proved once more from the file, those that fail struck out).
 
 What the proof taught, and works in the game too: hook the uppermost roof edge and wind in to stand her up; then the sling,
 with the boom's head only as far out as she can be held, and wind in: she drags in under the head, then lifts. Hauling by
 one end or one lug tips her over again.
+
+A casualty's handbrake is off while anything is fast to her, so she drags up on free wheels; once she has hung clear in the
+slings for a second it goes on and stays on till she is let go (`Rumours.Tow`). Without that a lorry set down on a slope rolled away.
 
 ## How it is made
 
@@ -54,7 +58,11 @@ job takes her place then.
 ## Stages
 
 1. **This one:** the loop above with the trucks this game has (Ranger, Scout, Laird, Brock), first pay.
-2. A lorry to recover: the Lomond Carrier (her numbers are here already; her model has to be exported), then with a load on.
+2. **Built:** a lorry to recover, the Lomond Carrier: 9.5 t and 10.6 m long. She is in the start menu's trucks too. She has spots of
+   her own (`--jobsites --lorries`): 22 on 7 maps, up to 5 m down a bank; none found on Saddell, the Alpine Loop or the Yungas, where
+   there is no verge or bank with room for her that the rotator can stand above. One of the first three jobs is hers where the map has a spot.
+   Hung clear, she can be held no further out than about 4.7 m (0.8 of the rotator's cut-out), so she is dragged up the bank under the
+   boom's head before she lifts. Not yet: a load on her, a truck on her deck (her ramps stay folded), a semi.
 3. Harder places: on her roof, in a burn, across the road, two trucks at once. Snatch blocks and recovery straps (docs/ROTATOR.md stage 2).
 4. Something to spend the money on: the web game's shop board.
 
@@ -63,6 +71,9 @@ job takes her place then.
 - `cd tests/Golden && dotnet run -- --jobs`: the dealing on every map, calls, lying still, one job proved, paid once, saved, replaced.
 - `--place=savalleys --jobseed=7 --rumourseed=20261222 --jobcheck[=dir]` in the game: calls, notebook, map, GPS, and a Scout 4 m
   down a bank righted, lifted, set on the road and paid for. `--save`, then the same with `--resume`: what a save brings back.
+  `--place=santoantao --jobseed=1 --jobkind=carrier` plays the lorry's; `--jobsling` plays only
+  the slings of either, the truck already on her wheels. She turns as she hangs, so she may need slinging twice; set down with
+  her tail on the rotator's own deck she is not on her wheels, and not paid for.
   The check puts the Drover on the spot; `--jobsites` is what drives her there.
 
 ## Cost
@@ -70,5 +81,7 @@ job takes her place then.
 Each job is another truck in the world, drawn and stepped only when near (as the wrecks are). On a PC here a truck takes
 0.2 to 0.3 s more at loading, four or five in all. On screen with the rotator and the casualty both close: 301 draw
 calls and 1.03 million triangles in all (`--jobcheck`, desktop renderer). The Quest has not been measured.
+
+With the lorry: 310 draw calls, 919 thousand triangles.
 
 Not modelled: the hung truck against the boom itself (she can swing through it).

@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using DeadIron.Sim;
 
 namespace DeadIron.Golden;
@@ -15,14 +16,16 @@ namespace DeadIron.Golden;
 /// the model, stands her up and brings her to the road's edge. Written to data/places/&lt;id&gt;/jobs.json with each
 /// kind's settled pose, so the game puts her down exactly as she lay here.
 /// Run: dotnet run -c Release -- --jobsites [place ...]   (a process a place; they can run side by side)
+/// and then the same with --lorries
 /// </summary>
 public static class JobSites
 {
     const double DT = 1.0 / 60, DEG = Math.PI / 180;
-    static readonly string[] KINDS = { "ranger", "laird", "scout", "brock" };
+    static bool LORRIES;
+    static string[] KINDS = { "ranger", "laird", "scout", "brock" };
     // The furthest along the road from the barn, how many spots a map needs, how far apart, and the longest a truck may be wound (m).
     const double FURTHEST = 4500, APART = 180;
-    const int MOST = 16, FEW = 7;
+    const int MOST = 16, FEW = 7, LORRY = 4;
 
     internal sealed class Station { public double x, z, ux, uz, along; }
     internal sealed class Spot
@@ -32,12 +35,16 @@ public static class JobSites
         public Dictionary<string, double[]> poses = new();
     }
 
-    public static int Run(string root, HashSet<string> only)
+    public static int Run(string root, HashSet<string> only, bool lorries, bool prove)
     {
         string folder = Path.Combine(root, "data/sim");
         Data.Load(folder, refits: new Dictionary<string, string> { ["drover"] = File.ReadAllText(folder + "/refits/drover.json") });
         var ids = only.Count > 0 ? only.ToList() : Directory.GetDirectories(Path.Combine(root, "data/places")).Select(Path.GetFileName).OrderBy(s => s).ToList();
-        foreach (var id in ids) One(root, id);
+        // (--lorries: spots for the lorries alone, added to those the file has. They want more road and more verge than the rest.)
+        LORRIES = lorries;
+        // (--prove: the spots the files have, each proved again; those that fail are struck out.)
+        if (LORRIES) KINDS = new[] { "carrier" };
+        foreach (var id in ids) if (prove) Prove(root, id); else One(root, id);
         return 0;
     }
 
@@ -47,14 +54,15 @@ public static class JobSites
         var p = PlaceFiles.Load(root, id);
         if (!p.hasBarn || p.route.Length < 10) { Console.WriteLine($"{id}: no barn or road"); return; }
         var stations = Stations(p, id);
-        var spots = new List<Spot>();
-        var tried = 0;
+        var spots = LORRIES ? Read(root, id, KINDS) : new List<Spot>();
+        int tried = 0, old = spots.Count;
         // Down the banks first (there are fewer), then by the road.
         // (On a map with few such places, nearer together and on rougher ground.)
         foreach (var (bank, rough) in new[] { (true, false), (false, false), (true, true), (false, true) })
         {
-            if (rough && spots.Count >= FEW) break;
-            int had = spots.Count, want = rough ? FEW + 1 : bank ? MOST / 2 + 1 : MOST;
+            int had = spots.Count;
+            if (rough && had - old >= (LORRIES ? LORRY : FEW)) break;
+            int want = LORRIES ? old + (bank && !rough ? LORRY / 2 : LORRY) : rough ? FEW + 1 : bank ? MOST / 2 + 1 : MOST;
             foreach (var s in Candidates(p, stations, bank, rough ? 1.5 : 1))
             {
                 if (spots.Count >= want) break;
@@ -68,7 +76,7 @@ public static class JobSites
                     s.poses[kind] = pose;
                     if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"  {(bank ? "bank" : "verge")} {s.st.along:0} m, {s.lat:0.0} out, {s.drop:0.0} down, {kind}: {how}");
                 }
-                if (s.poses.Count >= 2) spots.Add(s);
+                if (s.poses.Count >= Math.Min(2, KINDS.Length)) spots.Add(s);
             }
             Console.WriteLine($"{id}: {(bank ? "banks" : "verges")}{(rough ? ", rougher" : "")} {spots.Count - had} kept, {tried} tried, {clock.Elapsed.TotalSeconds:0} s");
         }
@@ -202,7 +210,7 @@ public static class JobSites
         var o = her = y.o = y.sim.Add("a", pose[0], pose[2], 0, "healthy", kind);
         for (int k = 0; k < 3; k++) o.pos[k] = pose[k];
         for (int k = 0; k < 4; k++) o.quat[k] = pose[3 + k];
-        o.handbrake = true;
+        o.handbrake = true; o.wreck = "job";   // (her brake from here is the game's own rule: Rumours.Tow)
         double Tilt() => RotatorCheck.Tilt(o);
         double Speed() => M.len3(o.vel[0], o.vel[1], o.vel[2]);
         y.Say("starter", 1); y.Run(3); y.Say("starter", 0); y.Say("handThrottle", 0.5); y.Run(1);
@@ -217,8 +225,8 @@ public static class JobSites
             y.Luff(Math.Clamp(Math.Acos(Math.Clamp(r * over / (4.6 + ext), -1, 1)) / DEG, 12, 66));
             y.Boom(ext);
         }
-        bool Hook(string name) { o.handbrake = false; return y.Hook(0, name); }
-        void Off() { y.Unhook(0); o.handbrake = true; }
+        bool Hook(string name) => y.Hook(0, name);
+        void Off() => y.Unhook(0);
         void Look(string w) { if (Environment.GetEnvironmentVariable("SPOT") != null) Console.WriteLine($"    {w}: t {y.sim.time:0} lateral {Lateral(s, o.pos[0], o.pos[2]):0.0} r {To().r:0.0} tilt {Tilt():0} y {o.pos[1] - y.t.pos[1]:0.0} cable {y.t.winch.cable:0.0} moment {y.t.jib.moment:0.00} tension {y.t.winch.tension / 1000:0} rpm {y.t.engine.rpm:0} luff {y.t.jib.luff / DEG:0} ext {y.t.jib.ext:0.0} hook {y.t.winch.hook} {y.t.winch.anchor}"); }
         Aim(0.75);
         int goes = 0;
@@ -230,7 +238,6 @@ public static class JobSites
             if (!Hook(on)) { how = "no hook on"; return No(how, s, kind); }
             double start = Tilt();
             y.Hold("hoistIn", () => Tilt() < Math.Min(28, start - 60) || y.t.jib.moment > 1, 50);
-            o.handbrake = true;
             y.Hold("hoistOut", () => y.t.winch.tension < 200 && Speed() < 0.05, 30);
             Off();
             y.Run(1);
@@ -240,7 +247,7 @@ public static class JobSites
         // Slung round her middle and wound up toward the boom's head, which stands no further out than her weight can be held:
         // she drags up the bank under it, then hangs clear, and is boomed in to the road's edge.
         double holds = Math.Min(8.5, 0.8 * Data.SpecOf(y.t).crane.moment / (Data.SpecOf(o).mass * 9.81));
-        for (int go = 0; go < 4 && Lateral(s, o.pos[0], o.pos[2]) > 4.6; go++)
+        for (int go = 0; go < 4 && Lateral(s, o.pos[0], o.pos[2]) > 4.2; go++)
         {
             Aim(Math.Min(1, holds / To().r));
             if (!Hook("slingMid")) { how = "no slings on"; return No(how, s, kind); }
@@ -250,7 +257,6 @@ public static class JobSites
             y.Hold("jibIn", () => To().r < 4.2 || y.t.jib.ext < 0.1, 30);
             y.Run(1);
             Look("wound");
-            o.handbrake = true;
             y.Hold("hoistOut", () => y.t.winch.tension < 200 && Speed() < 0.05, 30);
             Off();
             y.Run(1.5);
@@ -259,9 +265,53 @@ public static class JobSites
         y.Run(2);
         double lat = Lateral(s, o.pos[0], o.pos[2]);
         how = $"over in {goes}, from {from:0.0} m to {lat:0.0} m, {Tilt():0} deg; the rotator leaned {y.peakTilt:0} deg; {y.sim.time:0} s";
-        return Tilt() < 20 && lat < 5 && y.peakTilt < 14 || No(how, s, kind);
+        return Tilt() < 20 && lat < 4.4 && y.peakTilt < 14 || No(how, s, kind);
     }
     static bool No(string how, Spot s, string kind) { if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"  NO {(s.bank ? "bank" : "verge")} {s.st.along:0} m, {s.lat:0.0} out, {s.drop:0.0} down, {s.slope:0} deg, {kind}: {how}"); return false; }
+
+    /// <summary>The spots the file has, but for the kinds left out.</summary>
+    static List<Spot> Read(string root, string id, string[] without)
+    {
+        var l = new List<Spot>();
+        foreach (var e in JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "data/places", id, "jobs.json"))).RootElement.GetProperty("sites").EnumerateArray())
+        {
+            var s = new Spot { bank = e.GetProperty("bank").GetBoolean(), drop = e.GetProperty("drop").GetDouble(), st = new Station { x = e.GetProperty("at")[0].GetDouble(), z = e.GetProperty("at")[1].GetDouble(), along = e.GetProperty("road").GetDouble() } };
+            foreach (var q in e.GetProperty("poses").EnumerateObject()) if (!without.Contains(q.Name)) s.poses[q.Name] = q.Value.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+            if (s.poses.Count > 0) l.Add(s);
+        }
+        return l;
+    }
+
+    static void Prove(string root, string id)
+    {
+        var p = PlaceFiles.Load(root, id);
+        if (!File.Exists(Path.Combine(root, "data/places", id, "jobs.json"))) return;
+        var spots = Read(root, id, Array.Empty<string>());
+        int good = 0, bad = 0;
+        foreach (var s in spots)
+        {
+            Bearing(p, s.st);
+            foreach (var kind in s.poses.Keys.ToList())
+            {
+                if (Recover(p, s, kind, s.poses[kind], out string how, out _)) { good++; continue; }
+                bad++;
+                s.poses.Remove(kind);
+                Console.WriteLine($"{id}: struck out, {(s.bank ? "bank" : "verge")} {s.st.along:0} m, {kind}: {how}");
+            }
+        }
+        spots.RemoveAll(s => s.poses.Count == 0);
+        Console.WriteLine($"{id}: {good} proved, {bad} struck out, {spots.Count} spots");
+        if (bad > 0) Write(root, id, p, spots);
+    }
+
+    /// <summary>Which way the road runs at a spot taken from the file.</summary>
+    internal static void Bearing(PlaceFiles p, Station st)
+    {
+        int k = Enumerable.Range(0, p.route.Length).OrderBy(i => M.len2(p.route[i][0] - st.x, p.route[i][1] - st.z)).First();
+        k = Math.Clamp(k, 1, p.route.Length - 2);
+        double ux = p.route[k + 1][0] - p.route[k - 1][0], uz = p.route[k + 1][1] - p.route[k - 1][1], l = M.len2(ux, uz);
+        st.ux = ux / l; st.uz = uz / l;
+    }
 
     static void Write(string root, string id, PlaceFiles p, List<Spot> spots)
     {

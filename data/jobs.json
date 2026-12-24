@@ -8,6 +8,9 @@
   "every": [120, 300],
   "_every": "Seconds of listening on channel 16 between one call and the next (the first is in the notebook at the start).",
   "kinds": ["ranger", "laird", "scout", "brock"],
+  "lorries": ["carrier"],
+  "_lorries": "Lorries have spots of their own (more road, more verge), and one of the first `lorryOf` jobs dealt is a lorry where the map has a spot. A lorry pays pay.lorry over the rest.",
+  "lorryOf": 3,
   "dead": 0.4,
   "_dead": "The share whose batteries are flat, so she will not drive home by herself.",
   "ages": [0.02, 0.18],
@@ -19,6 +22,6 @@
   "still": 0.25,
   "_road": "On the road: her middle within `road` m of its middle line; home: within `home` m of the barn; upright: leaning less than so many degrees; still: slower than so many m/s, all for `settle` seconds.",
   "settle": 2,
-  "pay": { "base": 150, "tonne": 25, "bank": 150, "drop": 20, "km": 40, "round": 10, "upShare": 0.5 },
-  "_pay": "A call is worth base + tonne x her weight + (down a bank: bank + drop x metres below the road) + km x the way by road; upShare of it when she stands on the road, the rest at the barn."
+  "pay": { "base": 150, "tonne": 25, "lorry": 250, "bank": 150, "drop": 20, "km": 40, "round": 10, "upShare": 0.5 },
+  "_pay": "A call is worth base + tonne x her weight + (a lorry: lorry) + (down a bank: bank + drop x metres below the road) + km x the way by road; upShare of it when she stands on the road, the rest at the barn."
 }

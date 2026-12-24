@@ -119,6 +119,8 @@ public sealed class TruckState
     /// <summary>One of her cables runs through this strap's snatch block; one of her hooks is on this truck.</summary>
     public bool Through(string strap) { for (int k = 0; k < LineCount(); k++) if (Line(k).via?.strap == strap) return true; return false; }
     public bool Holds(string truck) { for (int k = 0; k < LineCount(); k++) if (Line(k) is { hook: "anchored", anchor: not null } w && w.anchor.StartsWith(truck + "/")) return true; return false; }
+    /// <summary>One of her hooks lifts this truck by its slings.</summary>
+    public bool Slings(string truck) { for (int k = 0; k < LineCount(); k++) if (Line(k) is { hook: "anchored", anchor: not null } w && w.anchor.StartsWith(truck + "/sling")) return true; return false; }
     public WinchState Line(int k) => k == 0 ? winch : lines[k - 1];
     /// <summary>When her cab last began to tip or come down (world time, s); null never: a press while it moves is not taken (simulation.ts `cabTilt`).</summary>
     public double? cabMoved;
@@ -135,6 +137,8 @@ public sealed class TruckState
     public string wreckAt;
     /// <summary>Somebody has been in her seat: her handbrake is theirs to work (sim/Rumours.cs `Tow`).</summary>
     public bool manned;
+    /// <summary>A wreck in the slings: seconds her wheels have been clear of the ground (sim/Rumours.cs `Tow`); 0 once let go.</summary>
+    public double hung;
     /// <summary>The old shed she stands in (x, z, yaw), or null.</summary>
     public double[] shed;
     /// <summary>How she has decayed (sim/Decay.cs); null for a truck that is nobody's wreck.</summary>
