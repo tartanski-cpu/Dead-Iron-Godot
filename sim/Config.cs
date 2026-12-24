@@ -143,7 +143,9 @@ public sealed class DecayConfig
 /// <summary>A wreck's dents and glass (CONFIG.decay.wreck): how many, how wide and deep (new .. oldest), how near the outside they must be.</summary>
 public sealed class WreckConfig { public double[] dents, radius, depth; public double skin, glassFrom, glassMost, grime, glassClear, wellRadius; public List<string> wellClear; }
 public sealed class DecayPart { public string id; public double from, most; }
-public sealed class PartsConfig { public List<string> leftOff; public double handMost, oneHand, reach, fitReach, look, boltReach; public double[] boltTime; }
+public sealed class PartsConfig { public List<string> leftOff; public double handMost, oneHand, reach, fitReach, look, boltReach, focusReach, boltLook, boltAngle; public double[] boltTime; public ImpactConfig impact; public CargoConfig cargo; }
+public sealed class ImpactConfig { public double[] time; public double tight; }
+public sealed class CargoConfig { public double high; }
 /// <summary>A family of the parts catalogue (CONFIG.catalogue): its name, what can be wrong with one, and its variants (kg, £).</summary>
 public sealed class CatalogueFamily { public string name; public List<string> faults; public double worn; public Dictionary<string, CatalogueVariant> variants; }
 public sealed class CatalogueVariant { public double mass, price; }

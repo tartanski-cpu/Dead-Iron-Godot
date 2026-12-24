@@ -285,16 +285,16 @@ public static class Loose
     }
 
     /// <summary>Put on a truck's load floor, its grip at (x, z) in her design frame, turned `yaw` to her.</summary>
-    public static bool StowPart(Dictionary<string, LoosePart> parts, string id, string player, TruckState t, double x, double z, double yaw)
+    public static bool StowPart(Dictionary<string, LoosePart> parts, string id, string player, TruckState t, double x, double z, double yaw, double lift = 0)
     {
         var F = Data.SpecOf(t).loadFloor;
-        if (F == null || !parts.TryGetValue(id, out var o) || o.where != "held" || o.holder != player || !double.IsFinite(x + z + yaw)) return false;
+        if (F == null || !parts.TryGetValue(id, out var o) || o.where != "held" || o.holder != player || !double.IsFinite(x + z + yaw + lift)) return false;
         o.where = "carried";
         o.holder = null;
         o.on = t.id;
         o.at = new[] { M.clamp(x, -F.x, F.x), M.clamp(z, F.z[0], F.z[1]) };
         o.yaw = yaw;
-        o.lift = 0;
+        o.lift = M.clamp(lift, 0, 2);
         return true;
     }
 

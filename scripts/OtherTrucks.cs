@@ -8,10 +8,11 @@ namespace DeadIron;
 /// <summary>
 /// The trucks in the model that you are not driving, drawn as the model has them: any id, any kind
 /// exported from the web game (data/&lt;kind&gt;.glb), as many as there are. Each is her body merged
-/// whole as she stands at rest (her controls, panels and hook at home: one shape a kind, shared) and her
-/// wheels apart, each turned and hung on its spring as the model says, so she rolls, tips and lies on
-/// her side as she is. Her doors, bonnet, cable and dials are not drawn moving (the one you drive has those).
-/// Draw calls: her body's surfaces plus one a wheel (the Ranger: about 12 + 4).
+/// whole as she stands at rest (her controls and dials at home: one shape a kind, shared), her SKIN
+/// (scripts/TruckSkin.cs: every panel and part, as she lacks, wears and shows it) and her wheels apart, each
+/// turned and hung on its spring as the model says, so she rolls, tips and lies on her side as she is. Her
+/// cable and dials are not drawn moving (the one you drive has those).
+/// Draw calls: her body's surfaces, two for her skin and one a wheel.
 /// </summary>
 public partial class OtherTrucks : Node3D
 {
@@ -22,6 +23,8 @@ public partial class OtherTrucks : Node3D
         public Node3D body;
         public List<Node3D> holders = new();
         public List<MeshInstance3D> tyres = new();
+        public List<TyreLook> looks = new();
+        public TruckSkin skin;
         public double[] spin, prevPos = new double[3], prevQuat = new double[4];
         public Kit kit;
         public VehicleSpec T;
@@ -74,10 +77,11 @@ public partial class OtherTrucks : Node3D
         l.body = new Node3D { Name = t.id };
         AddChild(l.body);
         l.wreck = t.wreck != null;
-        var body = new MeshInstance3D { Mesh = l.wreck ? WreckBody(t, T) : shape.body, Name = "Body" };
-        if (l.wreck) WreckLook.Dress(body, t);
+        var body = new MeshInstance3D { Mesh = shape.body, Name = "Body" };
+        if (l.wreck) WreckLook.Rework(body, t);
         l.body.AddChild(body);
-        Cel.Ink(body);
+        l.skin = TruckSkin.Of(t);
+        l.skin?.Node(l.body);
         bool tracked = T.track != null;
         for (int i = 0; i < t.wheels.Count; i++)
         {
@@ -87,33 +91,13 @@ public partial class OtherTrucks : Node3D
             l.body.AddChild(holder);
             l.holders.Add(holder);
             l.tyres.Add(tyre);
-            if (!l.wreck || tracked) continue;
-            // (Let down, as the one you drive has hers: shaders/tyre.gdshader.)
-            tyre.MaterialOverride = TyreOf(t.spec, T);
-            tyre.SetInstanceShaderParameter("tyre_flat", (float)(T.tyre.flatDrop * (1 - t.wheels[i].pressure)));
-            tyre.SetInstanceShaderParameter("tyre_age", WreckLook.TyreAge(t));
+            if (tracked || shape.wheel == null) continue;
+            for (int k = 0; k < shape.wheel.GetSurfaceCount(); k++) tyre.SetSurfaceOverrideMaterial(k, TyreLook.Of(t.spec, T));
+            l.looks.Add(new TyreLook(tyre, shape.wheel, i));
         }
         Array.Copy(t.pos, l.prevPos, 3);
         Array.Copy(t.quat, l.prevQuat, 4);
         return l;
-    }
-
-    readonly Dictionary<string, ShaderMaterial> _tyreMats = new();
-    ShaderMaterial TyreOf(string kind, VehicleSpec T)
-    {
-        if (_tyreMats.TryGetValue(kind, out var m)) return m;
-        m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/tyre.gdshader") };
-        m.SetShaderParameter("tyre_r", (float)T.wheel.radius);
-        m.SetShaderParameter("tyre_rim", (float)(Data.Pack(kind).works?.wheel?.rim ?? 0.3));
-        return _tyreMats[kind] = m;
-    }
-
-    ArrayMesh WreckBody(TruckState t, VehicleSpec T)
-    {
-        var src = AtRest(t.spec, T, false);
-        var m = WreckLook.Body(src, t);
-        src.Free();
-        return m;
     }
 
     /// <summary>A kind's model with everything on her in its place at rest.</summary>
@@ -123,7 +107,6 @@ public partial class OtherTrucks : Node3D
         var src = GD.Load<PackedScene>(Drive.ModelPath(kind)).Instantiate<Node3D>();
         ControlData.PlaceAtRest(src, Drive.ControlsData(kind));
         EngineBay.PlaceAtRest(src, path);
-        PartHands.PlaceAtRest(src, path, kind);
         // (A tracked kind's road wheels and tracks stand in her shape at rest: they do not turn here.)
         if (tracked) { Drive.RestWheels(src, T); src.AddChild(TrackGear.AtRest(kind, T)); }
         TruckParts.PlaceAtRest(src, path, kind);
@@ -176,8 +159,11 @@ public partial class OtherTrucks : Node3D
                 l.holders[i].Position = new Vector3((float)m.x, (float)(m.y - w.length), (float)m.z);
                 l.holders[i].Rotation = new Vector3(0, (float)(-w.steer + (left ? Math.PI : 0)), 0);
                 l.tyres[i].Rotation = new Vector3((float)(left ? l.spin[i] : -l.spin[i]), 0, 0);
-                if (l.wreck) l.tyres[i].SetInstanceShaderParameter("tyre_spin", l.tyres[i].Rotation.X);
+                if (i >= l.looks.Count) continue;
+                l.looks[i].Update(t, sim.time);
+                l.looks[i].Foot((float)(l.T.tyre.flatDrop * (1 - w.pressure)), 0, l.tyres[i].Rotation.X);
             }
+            l.skin?.Update(t, sim.time, false, dt);
         }
     }
 }

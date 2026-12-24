@@ -69,7 +69,6 @@ public partial class Backdrop : Node3D
         var src = GD.Load<PackedScene>(Drive.ModelPath(kind)).Instantiate<Node3D>();
         Drive.RestWheels(src, Sim.Data.Pack(kind).spec);
         ControlData.PlaceAtRest(src, Drive.ControlsData(kind));
-        PartHands.PlaceAtRest(src, Drive.ControlsPathOf(kind), kind);
         var truck = TruckMerge.Merge(src);
         src.Free();
         float lift = -truck.Mesh.GetAabb().Position.Y - 0.04f;
@@ -78,6 +77,7 @@ public partial class Backdrop : Node3D
         TruckYaw = c.StartYaw;
         truck.Position = TruckAt + Vector3.Up * lift;
         truck.Rotation = new Vector3(0, TruckYaw, 0);
+        TruckSkin.Parked(kind)?.Node(truck);
         AddChild(truck);
 
         if (!xr)

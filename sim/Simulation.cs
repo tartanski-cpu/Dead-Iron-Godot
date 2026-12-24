@@ -649,8 +649,8 @@ public sealed class Simulation
             case "partFit": // ref: the part; onto this truck, at its place (args[0]: which wheel it is offered to)
                 if (i.@ref != null && Loose.FitPart(parts, i.@ref, i.playerId, t, i.args is { Length: > 0 } ? "wheel" + (int)M.round(i.args[0]) : null)) { Emit("lever"); still.Clear(); }
                 break;
-            case "partStow": // ref: the part; args: x, z, yaw on her load floor (her design frame)
-                if (i.args is { Length: >= 3 } && Loose.StowPart(parts, i.@ref ?? "", i.playerId, t, i.args[0], i.args[1], i.args[2])) { Emit("clunk"); still.Clear(); }
+            case "partStow": // ref: the part; args: x, z, yaw on her load floor (her design frame), and how high it lies on what is there
+                if (i.args is { Length: >= 3 } && Loose.StowPart(parts, i.@ref ?? "", i.playerId, t, i.args[0], i.args[1], i.args[2], i.args.Length > 3 ? i.args[3] : 0)) { Emit("clunk"); still.Clear(); }
                 break;
             case "pour": // ref: the can; value: litres this tick
                 if (i.@ref != null) Items.PourItem(items, t, i.@ref, i.playerId, v);

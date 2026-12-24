@@ -253,7 +253,7 @@ public partial class Drive
             var f = new CabHands.Frame[2];
             f[1] = new CabHands.Frame { Tracked = true, Grip = _partGrip, RayOrigin = _partGrip, RayDir = Vector3.Down, GripDown = _partGripDown, TriggerDown = _partTrig, Trigger = _partTrig ? 1 : 0 };
             var mine = _tools.UpdateXR(f, new[] { Basis.Identity, Basis.Identity }, _t, dt);
-            if (!mine[1]) ph.UpdateXR(f, new[] { Basis.Identity, Basis.Identity }, _t);
+            if (!mine[1]) ph.UpdateXR(f, new[] { Basis.Identity, Basis.Identity });
         }
         if (s >= _partLog)
         {

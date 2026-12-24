@@ -46,6 +46,8 @@ public sealed class Toolkit
     /// <summary>The bolt the spanner is on now, and how long it has been held on it (s; below 0 until let go after a turn).</summary>
     PartHands.Bolt? _bolt;
     double _boltHeld;
+    /// <summary>A tool for bolts or screws in hand.</summary>
+    public bool Bolting => _held[0] is "spanner" or "screwdriver" or "impact" || _held[1] is "spanner" or "screwdriver" or "impact";
     static ToolsConfig TL => Data.Config.tools;
 
     public Toolkit(Simulation sim, EngineBay bay, string me, Node parent, Vector3 matAt, float matYaw, Action<string, double, string> say, Dictionary<string, Transform3D> homes = null)
@@ -264,7 +266,7 @@ public sealed class Toolkit
             if (id == "spanner" && Parts != null)
             {
                 // Its jaws on a bolt of a part on her: the trigger held turns it out (or back in).
-                _bolt = Parts.NearestBolt(spout, Math.Max(TL.spanner.reach, 0.05), t);
+                _bolt = Parts.BoltFor("spanner", spout, null);
                 if (_bolt is PartHands.Bolt b) { WorkBolt(b, f.TriggerDown, dt); continue; }
                 _boltHeld = 0;
                 (at, open) = Target(id, t);
@@ -289,7 +291,7 @@ public sealed class Toolkit
         if (!down) { _boltHeld = 0; return; }
         if (_boltHeld < 0) return;
         _boltHeld += dt;
-        if (_boltHeld >= Loose.BoltTime(null)) { Parts.Turn(b); _boltHeld = -1; }
+        if (_boltHeld >= Loose.BoltTime(_lastT)) { Parts.Turn(b); _boltHeld = -1; }
     }
 
     void Pour(string id, double dt)
@@ -369,7 +371,7 @@ public sealed class Toolkit
         _deskClick = false;
         if (id == null) { _bolt = null; return; }
         var dir = -look.Z;
-        _bolt = id == "spanner" ? Parts?.AimedBolt(eye, dir, t) : null;
+        _bolt = id == "spanner" ? Parts?.BoltFor("spanner", eye, dir) : null;
         if (_bolt is PartHands.Bolt b) { WorkBolt(b, _deskDown, dt); return; }
         _boltHeld = 0;
         var (at, open) = Target(id, t);
@@ -436,7 +438,7 @@ public sealed class Toolkit
         _sim.items.TryGetValue(id, out var it);
         string amount = it != null && Items.FullOf(id) > 0 ? $" ({it.amount:0.0} L)" : "";
         if (id == "spanner" && _bolt is PartHands.Bolt b && Parts != null)
-            return $"\n{Parts.BoltsLine(_lastT, b.place)} · {(xr ? "hold the trigger" : Pad.I?.InUse == true ? "hold A" : "hold the click")} on the ringed bolt: {(b.@out ? "put it in" : "undo it")}{(_boltHeld > 0 ? $" ({_boltHeld / Loose.BoltTime(null) * 100:0} %)" : "")}";
+            return $"\n {(xr ? "hold the trigger" : Pad.I?.InUse == true ? "hold A" : "hold the click")} on the ringed bolt: {(b.@out ? "put it in" : "undo it")}{(_boltHeld > 0 ? $" ({_boltHeld / Loose.BoltTime(_lastT) * 100:0} %)" : "")}";
         string what = id switch
         {
             "spanner" => "on the ringed bleed screw, or a bolt: open or shut it, undo or do up",
