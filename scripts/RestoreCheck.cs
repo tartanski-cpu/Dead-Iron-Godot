@@ -29,7 +29,7 @@ public partial class Drive
             // (--blind: nothing drawn, for the rules' own checks: many times faster where pictures are made without a graphics card.)
             if (RestoreBlind) GetViewport().Disable3D = true;
             Input.MouseMode = Input.MouseModeEnum.Captured;
-            switch (RestoreCheck) { case "look": PlanLook(); break; case "hands": Play(PlanHands()); break; case "metal": Play(PlanMetal()); break; }
+            switch (RestoreCheck) { case "look": PlanLook(); break; case "hands": Play(PlanHands()); break; case "metal": Play(PlanMetal()); break; case "engine": Play(PlanEngine()); break; case "board": Play(PlanBoard()); break; }
             Then(0.2, () => { GD.Print($"[restorecheck] {_rsPass} passed, {_rsFails.Count} failed{(_rsFails.Count > 0 ? ": " + string.Join("; ", _rsFails) : "")}"); GetTree().Quit(_rsFails.Count == 0 ? 0 : 1); });
             _rsNext = _sim.time + _rs[0].wait;
         }
@@ -75,7 +75,8 @@ public partial class Drive
     /// <summary>A truck stood in the barn's far bay for the check only.</summary>
     TruckState Stand(string id, string kind, Decay decay, double along = 0)
     {
-        var b = _sim.workshop.World(along, 0, -3.5);
+        // (The Drover is long before her wheels: backed in to where the crane's trolley comes over her engine.)
+        var b = _sim.workshop.World(along, 0, kind == "drover" ? -1.6 : -3.5);
         return _sim.Add(id, b[0], b[2], _sim.workshop.yaw, "healthy", kind, 0, decay);
     }
 

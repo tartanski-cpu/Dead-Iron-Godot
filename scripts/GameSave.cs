@@ -12,7 +12,8 @@ namespace DeadIron;
 /// fuel, switches). Written every `saveEvery` s, on going back to the menu or quitting, and when the headset
 /// puts the game away. Taken back by the menu's Continue (or a map's Carry on); a new game starts in the barn.
 /// On loading her engine is stopped and she is still, as the web game's load does.
-/// Not kept yet: the loose things (kit laid out, parts off her, tools), the ground's ruts, the barn crane.
+/// The workshop is kept too (docs/RESTORE.md): the parts off the trucks and the work done on them, the tools and supplies, the money.
+/// Not kept yet: the recovery kit laid out, the ground's ruts, the barn crane (a part on its hook is found on the floor).
 /// </summary>
 public static class GameSave
 {
@@ -36,6 +37,43 @@ public static class GameSave
         /// <summary>Your other trucks as they stand, and which truck you sit in (null: the first). None in an older save: the barn's second truck is as new.</summary>
         public System.Collections.Generic.List<TruckState> others;
         public string seat;
+        /// <summary>The workshop as it stands: null in an older save, whose tools are at home and whose parts are gone.</summary>
+        public Shed shed;
+    }
+
+    /// <summary>The loose parts, the tools and supplies, the money and what has been bought.</summary>
+    public sealed class Shed
+    {
+        public double money;
+        public int shopSeed;
+        public System.Collections.Generic.Dictionary<string, int> sold = new();
+        public System.Collections.Generic.Dictionary<string, double> spend = new();
+        public System.Collections.Generic.Dictionary<string, LoosePart> parts = new();
+        public System.Collections.Generic.Dictionary<string, ItemState> items = new();
+    }
+
+    public static Shed ShedOf(Simulation s) => new() { money = s.money, shopSeed = s.shopSeed, sold = new(s.sold), spend = new(s.spend), parts = new(s.parts), items = new(s.items) };
+
+    /// <summary>The workshop put back into a game whose trucks are back already. What was in a hand is on the floor by you, a tool of yours with you.</summary>
+    public static void Restock(Simulation s, Shed from, float[] at)
+    {
+        if (from == null) return;
+        s.money = from.money;
+        s.shopSeed = from.shopSeed;
+        foreach (var (k, n) in from.sold) s.sold[k] = n;
+        foreach (var (k, n) in from.spend) s.spend[k] = n;
+        foreach (var (id, o) in from.parts)
+        {
+            if (o.where == "carried" && !s.trucks.ContainsKey(o.on ?? "")) o.where = "lost";
+            if (o.where is "held" or "hook" or "lost") { o.where = "lying"; o.on = null; o.holder = null; o.lift = 0; o.at = new double[] { at[0] + 0.5 * s.parts.Count % 2, at[2] + 0.6 }; }
+            s.parts[id] = o;
+        }
+        foreach (var (id, it) in from.items)
+        {
+            if (it.place == "held" || (it.place == "fitted" && !s.trucks.ContainsKey(it.on ?? ""))) { it.place = "home"; it.on = null; it.wheel = null; }
+            it.holder = null;
+            s.items[id] = it;
+        }
     }
 
     static readonly JsonSerializerOptions Json = new()

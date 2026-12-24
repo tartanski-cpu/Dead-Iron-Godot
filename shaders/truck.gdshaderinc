@@ -159,7 +159,7 @@ void fragment() {
 		}
 	}
 	// (A caked engine or gearbox: grease and dirt until it is washed.)
-	if (m4.z > 0.0 && paint != 1) c = mix(c, vec3(0.035, 0.027, 0.018) * (0.7 + 0.8 * speck_of(floor(at * 45.0))), m4.z * 0.85);
+	if (m4.z > 0.0 && paint != 1) c = mix(c, vec3(0.085, 0.066, 0.045) * (0.6 + 0.9 * speck_of(floor(at * 45.0))), m4.z * 0.8);
 #endif
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	ALBEDO = c;

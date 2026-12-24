@@ -644,6 +644,9 @@ public sealed class PartHands
     public void UpdateDesk(Vector3 eye, Vector3 dir, bool free)
     {
         _deskPart = _deskPlace = null;
+        _washer = Held is { } w0 && WasherSeen(eye, dir) ? w0 : null;
+        if (_washer == null) _washHeld = false;
+        if (_washHeld) Wash(_washer, V(_sim.workshop.WasherAt()));
         if (_deskGuide != null)
         {
             var to = eye + dir * _guideFar;
@@ -662,6 +665,7 @@ public sealed class PartHands
     public bool DeskClick(Vector3 eye, Basis look)
     {
         var held = Held;
+        if (_washer != null) { _washHeld = true; return true; }
         if (held != null)
         {
             var d = DropOf(held, _heldAt.GetValueOrDefault(held.id, Transform3D.Identity), eye, -look.Z);
@@ -680,7 +684,25 @@ public sealed class PartHands
         if (_deskPlace != null) { _deskYaw = 0; _say("partOff", 1, _deskPlace, null); return true; }
         return false;
     }
-    public void DeskUp() => _deskGuide = null;
+    public void DeskUp() { _deskGuide = null; _washHeld = false; }
+
+    // ---- the parts washer ----
+
+    LoosePart _washer;
+    bool _washHeld;
+    double _washAt;
+    /// <summary>Where a part is being washed this frame (its splashing and scrubbing), or null.</summary>
+    public Vector3? Washing { get; private set; }
+    /// <summary>Whether a held part is machinery with dirt on it, and the washer is looked at within reach.</summary>
+    bool WasherSeen(Vector3 eye, Vector3 dir) => Held?.fit != null && _sim.workshop is { } w && V(w.WasherAt()) is var at && at.DistanceTo(eye) < 2.6f && (at - eye).AngleTo(dir) < 0.3f;
+    void Wash(LoosePart o, Vector3 at)
+    {
+        if (Workshop.GrimeOf(o.fit) <= 0) return;
+        double now = _sim.time;
+        if (now - _washAt is > 0 and < 0.5) _say("wash", now - _washAt, o.id, new double[] { at.X, at.Y, at.Z });
+        _washAt = now;
+        Washing = at;
+    }
 
     /// <summary>Desktop: R: a part in hand turned a quarter; one in a stand turned an eighth, or (with Shift) rolled over. True if it did something.</summary>
     public bool DeskTurn(bool over)
@@ -724,6 +746,10 @@ public sealed class PartHands
     {
         _seenIds.Clear();
         _ghosted.Clear();
+        // (VR: a part held in the washer's tray is washed; and the mark of it goes when it stops.)
+        if (xr && _sim.workshop is { } shop)
+            for (int h = 0; h < 2; h++) if (HeldIn(h) is { fit: not null } q && _heldAt.TryGetValue(q.id, out var qa) && qa.Origin.DistanceTo(V(shop.WasherAt())) < 0.6f) Wash(q, qa.Origin);
+        if (Washing != null && _sim.time - _washAt > 0.15) Washing = null;
         foreach (var o in _sim.parts.Values)
         {
             if (!_drawn.TryGetValue(o.id, out var m))
@@ -857,6 +883,7 @@ public sealed class PartHands
     public string Line(bool xr, Camera3D eye)
     {
         bool pad = !xr && Pad.I?.InUse == true;
+        if (!xr && _washer != null) return $"\n{Loose.LabelOf(_washer)}: {(Workshop.GrimeOf(_washer.fit) > 0 ? $"{Workshop.GrimeOf(_washer.fit) * 100:0} % dirty · hold the {(pad ? "A" : "click")}: wash it" : "clean")}";
         string click = pad ? "A" : "click", note = _note != null && Time.GetTicksMsec() / 1000.0 < _noteTill ? "\n" + _note : "";
         if (Held is { } held)
         {

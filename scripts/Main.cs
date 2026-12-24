@@ -369,6 +369,8 @@ public partial class Main : Node3D
         Drive.WithRumours = !checking || _rumourcheck || _jobcheck;
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
         // (Not in a casualty brought in and paid for: her owner has her back.)
+        _drive.Sim.shopSeed = RumourWorld.Seed is { } deal ? (int)deal : (int)(GD.Randi() % 1000000);
+        if (saved != null) GameSave.Restock(_drive.Sim, saved.shed, saved.at);
         if (saved != null && saved.seated && (saved.seat == null || _drive.Sim.trucks.ContainsKey(saved.seat))) _drive.BoardNow(saved.seat);
         if (_saveMap != null) GameSave.SaveNow = SaveGame;
         Diag.Step("truck set up", clock);
@@ -737,7 +739,7 @@ public partial class Main : Node3D
         if (_saveMap == null || _drive?.Truck == null || _player == null) return;
         var (at, yaw) = _player.Where();
         GameSave.Write(new GameSave.Data { map = _saveMap, kind = Drive.Kind, time = _drive.Time, seated = _drive.Seated, at = new[] { at.X, at.Y, at.Z }, yaw = yaw, truck = _drive.Truck, others = _drive.OtherOwn(), seat = _drive.SeatedIn,
-            rumours = _drive.Rumours?.R.S, wrecks = _drive.Rumours?.Woken(), jobs = _drive.Rumours?.Jobs?.J.S });
+            shed = GameSave.ShedOf(_drive.Sim), rumours = _drive.Rumours?.R.S, wrecks = _drive.Rumours?.Woken(), jobs = _drive.Rumours?.Jobs?.J.S });
         _sinceSave = 0;
     }
 

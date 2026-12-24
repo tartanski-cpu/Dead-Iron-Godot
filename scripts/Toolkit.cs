@@ -51,6 +51,9 @@ public sealed class Toolkit
     /// <summary>Every part that comes off her: the bolt tools turn their bolts, the others work their metal.</summary>
     public PartHands Parts;
     public readonly ToolPanel Panel;
+    /// <summary>The barn's order board (scripts/ShopBoard.cs), once there is a barn; looked at with nothing nearer to do, the click is its.</summary>
+    public ShopBoard Board { get; private set; }
+    bool _boardAimed;
     public Action<int, float, float> Pulse = (_, _, _) => { };
 
     readonly Dictionary<string, ToolModel> _models = new();
@@ -125,6 +128,7 @@ public sealed class Toolkit
         parent.AddChild(_tag);
         _pale = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.75f, 0.9f, 0.85f, 0.35f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
         Panel = new ToolPanel(parent, sim);
+
         _fx = new WorkEffects(parent, ground);
         parent.AddChild(_heard = new ToolSounds { Name = "ToolSounds" });
     }
@@ -684,6 +688,7 @@ public sealed class Toolkit
                 string on = Panel.Point(h, f.RayOrigin, f.RayDir);
                 if (on != null) { mine[h] = true; if (pressed || trig) { FromPanel(on, h); _stay[h] = !f.GripDown; } continue; }
             }
+            if (Board != null && !f.GripDown && Board.Point(f.RayOrigin, f.RayDir, trig)) { mine[h] = true; continue; }
             if (_held[h] == null)
             {
                 if (_pumping[h] != null) { mine[h] = PumpJack(h, f); continue; }
@@ -812,10 +817,13 @@ public sealed class Toolkit
         if (next >= 0) Take(free[next], 1);
     }
 
+    bool _boardClick;
+
     /// <summary>Desktop: the left button. True if the toolkit took it (a thing in hand, the panel, or a thing fitted on her looked at).</summary>
     public bool DeskButton(bool down)
     {
         if (Panel.Shown && down) { if (Panel.Hover is string on) FromPanel(on, 1); else Panel.Close(); return true; }
+        if (_boardAimed) { if (down) _boardClick = true; return true; }
         if (_held[1] == null && _fitAimed == null) { _deskDown = false; return false; }
         if (down && !_deskDown) _deskClick = true;
         _deskDown = down;
@@ -832,7 +840,10 @@ public sealed class Toolkit
         bool click = _deskClick;
         _deskClick = false;
         var dir = -look.Z;
-        if (Panel.Shown) { Panel.Point(1, eye, dir); _fitAimed = null; return; }
+        if (Panel.Shown) { Panel.Point(1, eye, dir); _fitAimed = null; _boardAimed = false; return; }
+        _boardAimed = Board != null && Board.Point(eye, dir, _boardClick);
+        _boardClick = false;
+        if (_boardAimed) { _fitAimed = null; return; }
         if (_held[1] == null)
         {
             if (free) { if (!_jackHeld) AimFitted(eye, dir); } else _fitAimed = null;
@@ -898,11 +909,15 @@ public sealed class Toolkit
         }
         _cable.Multimesh.VisibleInstanceCount = _wires;
         _fx.Update(Jobs, Struck, dt);
+        // (The parts washer's brush: heard as a wire brush, softer.)
+        if (Parts?.Washing is Vector3 wash && !Jobs[0].On) Jobs[0] = new Job { Kind = "brush", Act = "wash", At = wash, On = true };
         _heard.Update(Jobs, Struck, dt);
         Ghost(t);
         Rings(eye);
         Dents(dt);
         Panel.Draw(eye, xr, _sim, _held);
+        if (Board == null && _sim.workshop != null) Board = new ShopBoard(_parent, _sim, (control, v, r) => _say(control, v, r, null));
+        Board?.Draw(eye.GlobalPosition);
     }
 
     /// <summary>Desktop: low and to the right before the eyes; worked, it reaches out to what it is on.</summary>
@@ -1092,6 +1107,7 @@ public sealed class Toolkit
         bool pad = !xr && Pad.I?.InUse == true;
         string note = _note != null && _now < _noteTill ? "\n" + _note : "";
         if (Panel.Shown) return $"\nyour tools: {(Panel.Hover is string on ? $"{NameOf(on)} · {(xr ? "grip" : pad ? "A" : "click")}: take it" : xr ? "point at one" : "look at one")} · {(xr ? "A" : pad ? "B" : "Tab")}: put the panel away{note}";
+        if (_boardAimed && !xr) return $"\nthe order board · {(pad ? "A" : "click")}: the line you look at";
         string text = "";
         for (int h = 0; h < 2; h++)
         {
