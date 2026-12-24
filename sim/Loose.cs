@@ -132,13 +132,17 @@ public static class Loose
     /// <summary>How long a bolt takes to turn out or in on her (s): longer the rustier she is.</summary>
     public static double BoltTime(TruckState t) => C.boltTime[0] + (C.boltTime[1] - C.boltTime[0]) * (t?.decay?.age ?? 0);
 
+    /// <summary>The same by the impact wrench: a rusted one takes it longer.</summary>
+    public static double ImpactTime(TruckState t) => C.impact.time[0] + (C.impact.time[1] - C.impact.time[0]) * (t?.decay?.age ?? 0);
+
     /// <summary>A bolt (`i`) of a part on her turned out (`out`) or back in, by a player holding the tool for it.</summary>
     public static bool TurnBolt(Dictionary<string, ItemState> items, TruckState t, string place, int i, bool @out, string player)
     {
         var p = PlaceOf(t.spec, place);
         var tool = p != null ? ToolFor(p) : null;
         if (p == null || tool == null || IsGone(t, place) || !(i >= 0 && i < p.bolts.Count) || !Reachable(t, p)) return false;
-        if (!items.TryGetValue(tool, out var it) || it.place != "held" || it.holder != player) return false;
+        bool Has(string k) => items.TryGetValue(k, out var it) && it.place == "held" && it.holder == player && Workshop.Powered(it);
+        if (!Has(tool) && !(tool == "spanner" && Has("impact"))) return false;
         int was = Parts.BoltsOut(t, place);
         int now = @out ? was | (1 << i) : was & ~(1 << i);
         if (now == was) return false;

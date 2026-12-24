@@ -199,9 +199,7 @@ public static class Items
     {
         if (t.jacks == null || !t.jacks.TryGetValue(wheel, out var now)) return false;
         var J = Data.SpecOf(t).running.jack;
-        // (Not let down onto a hub with no wheel on it: she would drop on her brake drum.)
-        double under = t.gone.Contains("wheel" + wheel) ? Math.Min(now, 0.02) : -J.under;
-        t.jacks[wheel] = M.clamp(now + (up ? J.lift : -J.lower) * M.clamp(seconds, 0, 0.5), under, J.most);
+        t.jacks[wheel] = M.clamp(now + (up ? J.lift : -J.lower) * M.clamp(seconds, 0, 0.5), -J.under, J.most);
         return true;
     }
 

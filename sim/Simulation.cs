@@ -659,6 +659,9 @@ public sealed class Simulation
         about = null;
     }
 
+    /// <summary>How many cells the restoration tool last held on her was changing (0: it does nothing there): for its sparks and its sound.</summary>
+    public int worked;
+
     /// <summary>What the barn's workshop and the hands do to parts, and what is bought: no truck needed (sim/Workshop.cs, Restore.cs, Shop.cs, Hoist.cs). True: it was one of these.</summary>
     bool Shopwork(Intent i)
     {
@@ -683,7 +686,7 @@ public sealed class Simulation
             {
                 var p = (i.@ref ?? "").Split('|');
                 if (p.Length != 2 || a.Length < 3 || Mine(p[0]) is not { } tool) return true;
-                if (TargetOf(p[1]) is { } w) Restore.WorkAt(this, w, tool, a, v);
+                worked = TargetOf(p[1]) is { } w ? Restore.WorkAt(this, w, tool, a, v) : 0;
                 return true;
             }
             case "paintColour": if (Mine(i.@ref) is { kind: "paint" } can) can.colour = (int)M.clamp(M.round(v), 0, Data.Config.restore.colours.Count - 1); return true;

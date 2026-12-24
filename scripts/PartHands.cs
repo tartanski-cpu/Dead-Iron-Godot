@@ -108,7 +108,7 @@ public sealed class PartHands
         return m == null ? new Aabb(-Vector3.One * 0.1f, Vector3.One * 0.2f) : m.BoxOf(o.place, GripOf(o.kind, o.place));
     }
     /// <summary>The grip a part's own shape is drawn about: its place's (any wheel's: the one wheel in the export).</summary>
-    static Vector3 GripOf(string kind, string place)
+    public static Vector3 GripOf(string kind, string place)
     {
         var m = SkinMesh.Of(kind);
         var p = m != null ? Loose.PlaceOf(kind, m.S.IdOf(m.NumberOf(place))) ?? Loose.PlaceOf(kind, place) : Loose.PlaceOf(kind, place);
@@ -210,6 +210,11 @@ public sealed class PartHands
         }
         return any;
     }
+
+    /// <summary>The frame a met thing's `own` places are in, in the world.</summary>
+    public Transform3D OwnFrame(in Met m) => m.part != null
+        ? PoseOf(m.part) * new Transform3D(Basis.Identity, -GripOf(m.part.kind, m.part.place))
+        : Design * (m.place != null && m.place != Restore.SHELL ? Skin.FrameOf(_t, m.place) : Transform3D.Identity);
 
     IEnumerable<(LoosePart, PartSkin)> Near(Vector3 p, float r)
     {

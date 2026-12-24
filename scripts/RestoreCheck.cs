@@ -8,12 +8,14 @@ namespace DeadIron;
 
 /// <summary>
 /// --restorecheck=&lt;what&gt;[,dir] (docs/RESTORE.md; on a place with a barn): the workshop done by the player's own look,
-/// clicks and keys. `look`: each kind as new, as a wreck and stripped, for pictures. PASS or FAIL each, then quits.
+/// clicks and keys. `look`: each kind as new, as a wreck and stripped, for pictures. `hands`: tools off the panel, every panel,
+/// door and wheel off her and on again (scripts/RestoreBot.cs does it as a player would). PASS or FAIL each, then quits.
 /// </summary>
 public partial class Drive
 {
     /// <summary>What is checked, and the folder for its pictures (null: none).</summary>
     public static string RestoreCheck, RestoreShots;
+    public static bool RestoreBlind;
     List<(double wait, Action act)> _rs;
     double _rsNext;
     readonly List<string> _rsFails = new();
@@ -24,8 +26,10 @@ public partial class Drive
         if (_rs == null)
         {
             _rs = new();
+            // (--blind: nothing drawn, for the rules' own checks: many times faster where pictures are made without a graphics card.)
+            if (RestoreBlind) GetViewport().Disable3D = true;
             Input.MouseMode = Input.MouseModeEnum.Captured;
-            switch (RestoreCheck) { case "look": PlanLook(); break; }
+            switch (RestoreCheck) { case "look": PlanLook(); break; case "hands": Play(PlanHands()); break; }
             Then(0.2, () => { GD.Print($"[restorecheck] {_rsPass} passed, {_rsFails.Count} failed{(_rsFails.Count > 0 ? ": " + string.Join("; ", _rsFails) : "")}"); GetTree().Quit(_rsFails.Count == 0 ? 0 : 1); });
             _rsNext = _sim.time + _rs[0].wait;
         }
@@ -39,11 +43,18 @@ public partial class Drive
     }
 
     void Then(double wait, Action act) => _rs.Add((wait, act));
+    /// <summary>A plan written as one run of steps, each giving how long to wait after it.</summary>
+    void Play(IEnumerable<double> plan)
+    {
+        var at = plan.GetEnumerator();
+        void Next() { if (at.MoveNext()) _rs.Insert(0, (at.Current, Next)); }
+        Then(0.1, Next);
+    }
     void Ok(string what, bool ok) { if (ok) _rsPass++; else _rsFails.Add(what); GD.Print($"[restorecheck] {(ok ? "PASS" : "FAIL")}: {what}"); }
     void Shot(string name)
     {
         GD.Print($"[restorecheck] {name}: {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draw calls, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} triangles");
-        if (RestoreShots != null) GetViewport().GetTexture().GetImage().SavePng($"{RestoreShots}/{name}.png");
+        if (RestoreShots != null && !RestoreBlind) GetViewport().GetTexture().GetImage().SavePng($"{RestoreShots}/{name}.png");
     }
     /// <summary>Stood with the eyes at a point (world), looking at another.</summary>
     void EyeAt(Vector3 eye, Vector3 at)

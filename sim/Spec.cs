@@ -20,11 +20,14 @@ public sealed class VehiclePack
     public List<double[]> damageSkin;
 }
 
-public sealed class Works { public WorksEngine engine; public WorksWheel wheel; public WorksIgnition ignition; }
+public sealed class Works { public WorksEngine engine; public WorksWheel wheel; public WorksIgnition ignition; public WorksLocker locker; public WorksTransfer transfer; public double[] filler; }
+/// <summary>The battery locker's box, and where the prop shafts leave her transfer box (the gear selector and the handbrake's drum are by them).</summary>
+public sealed class WorksLocker { public double x0, x1, y0, y1, z0, z1; }
+public sealed class WorksTransfer { public double[] front, rear; }
 public sealed class WorksIgnition { public double[] coil; public List<double[]> plugs; }
 /// <summary>Her wheel as drawn: the rim's radius (m).</summary>
 public sealed class WorksWheel { public double rim; }
-public sealed class WorksEngine { public double[] intake, fan, oilFiller, distributor; public List<double[]> injectors; }
+public sealed class WorksEngine { public double[] intake, fan, oilFiller, distributor, stop, primer, bleedScrew, radiatorCap; public bool intakeOutside; public List<double[]> injectors; }
 /// <summary>A place on her where a part comes off (the web game's PartPlace, sim/parts.ts).</summary>
 public sealed class Place
 {

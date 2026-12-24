@@ -86,7 +86,10 @@ public sealed class ToolsConfig
     public PumpTool pump;
     public GaugeTool tyreGauge;
     public SpannerReach spanner;
+    public SpotsLook spots;
 }
+/// <summary>The rings where a held tool works on her (tools.spots).</summary>
+public sealed class SpotsLook { public double near, ring, pulse, beat, faint, aimDeg; public int colour; }
 public sealed class PumpTool { public double perSecond, perStroke, reach; }
 public sealed class GaugeTool { public double bleed; }
 public sealed class Cans { public double jerry, water, engineOil, radiator, sump; public CanPour pour; }
@@ -172,7 +175,19 @@ public sealed class RestoreConfig
     public WashConfig wash;
     public Dictionary<string, RebuildKit> kits;
     public StandConfig stand;
+    public CardConfig card;
+    public WorkFx fx;
 }
+/// <summary>The colour card on the barn's wall (m), and how close a hand touches a swatch or the can's ring.</summary>
+public sealed class CardConfig { public double x, y, swatch, gap, reach, touch, ring; public int columns; }
+/// <summary>Drawing only: what flies off the metal, bits a second (restore.fx).</summary>
+public sealed class WorkFx { public int most; public double sparkSize, dustSize; public FxGrinder grinder; public FxBrush brush; public FxSpray spray; public FxWelder welder; public FxHammer hammer; public FxFiller filler; }
+public sealed class FxGrinder { public double sparks, speed, dust; }
+public sealed class FxBrush { public double dust, thick, bare; }
+public sealed class FxSpray { public double mist, over; }
+public sealed class FxWelder { public double spatter, smoke, glare; }
+public sealed class FxHammer { public double chips; }
+public sealed class FxFiller { public double crumbs; }
 public sealed class WorkTool { public double radius, time, cost; }
 public sealed class HammerTool { public double radius, time, reach, slab, dentFull, dentLeft, strike; public int blows; public DentMarks marks; }
 public sealed class DentMarks { public double near, min, hit; }

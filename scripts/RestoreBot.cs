@@ -1,0 +1,314 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using DeadIron.Sim;
+
+namespace DeadIron;
+
+/// <summary>
+/// A player played for the workshop's checks (scripts/RestoreCheck.cs): it stands where a thing can be seen, looks at it and
+/// clicks, by the same look, click and keys as yours. Nothing is asked of the simulation direct.
+/// </summary>
+public partial class Drive
+{
+    TruckState Bot => _t;
+
+    void Press(string key)
+    {
+        var ev = InputMap.ActionGetEvents("k_" + key)[0].Duplicate() as InputEventKey;
+        ev.Pressed = true;
+        FootInput(ev);
+    }
+
+    /// <summary>The eyes put where `sees` says the thing at `at` is under the look: tried from round about it, nearest first and at a standing height by choice.</summary>
+    bool StandTo(Vector3 at, Func<Vector3, Vector3, bool> sees, float[] fars = null)
+    {
+        var tries = new List<(float cost, Vector3 eye)>();
+        foreach (float far in fars ?? new[] { 0.9f, 1.3f, 0.6f, 1.8f, 0.4f })
+            for (int i = 0; i < 16; i++)
+                foreach (float up in new[] { 0.1f, 0.5f, -0.3f, 0.9f, -0.7f, 1.2f, 1.45f })
+                {
+                    var d = new Vector3(MathF.Cos(up) * MathF.Cos(i * Mathf.Pi / 8), MathF.Sin(up), MathF.Cos(up) * MathF.Sin(i * Mathf.Pi / 8));
+                    var eye = at + d * far;
+                    float h = eye.Y - _c.HeightAt(eye.X, eye.Z);
+                    if (h < 0.25f || h > 3.2f) continue;
+                    tries.Add((Math.Abs(far - 1) + (h < 0.9f ? 0.9f - h : h > 1.8f ? (h - 1.8f) * 2 : 0), eye));
+                }
+        foreach (var (_, eye) in tries.OrderBy(t => t.cost))
+            if (sees(eye, (at - eye).Normalized())) { EyeAt(eye, at); return true; }
+        return false;
+    }
+
+    /// <summary>A tool or supply taken off the panel into the hand.</summary>
+    IEnumerable<double> TakeTool(string kind)
+    {
+        if (Item1()?.kind == kind) yield break;
+        if (_tools.Held(1) != null) { Press("putDown"); yield return 0.1; }
+        var eye = Clear();
+        EyeAt(eye, eye + new Vector3(1, -0.1f, 0));
+        yield return 0.05;
+        Press("toolPanel");
+        yield return 0.05;
+        EyeAt(_p.Eye.GlobalPosition, _tools.Panel.TileAt(kind));
+        yield return 0.05;
+        FootClick(true);
+        yield return 0.05;
+        FootClick(false);
+        yield return 0.15;
+        if (Item1()?.kind != kind) Ok($"{kind} taken off the panel", false);
+    }
+    ItemState Item1() => _tools.Held(1) is string id && _sim.items.TryGetValue(id, out var it) ? it : null;
+    /// <summary>Somewhere to stand clear of her.</summary>
+    Vector3 Clear() { var p = On(_t.id, _T.body.rub.half + 1.3, 0, 0); return new Vector3(p.X, _c.HeightAt(p.X, p.Z) + 1.6f, p.Z); }
+
+    string _bot;
+    /// <summary>Back beside the truck being worked on, so that she is the one you are at.</summary>
+    IEnumerable<double> BesideHer()
+    {
+        for (int i = 0; i < 5 && _t.id != _bot; i++) { var e = On(_bot, Data.SpecOf(_sim.trucks[_bot]).body.rub.half + 0.3, 1.6, 0); EyeAt(e, On(_bot, 0, 1, 0)); yield return 0.1; }
+    }
+
+    /// <summary>Whatever is over a part or hangs on it, and its bonnet: seen to first.</summary>
+    IEnumerable<double> Uncover(string place, List<string> off)
+    {
+        var p = Loose.PlaceOf(_t.spec, place);
+        if (p.cab && _t.bonnet[0]) foreach (double d in Swing(false)) yield return d;
+        while (Loose.InTheWay(_t, p) is { parts.Count: > 0 } w)
+        {
+            int n = _t.gone.Count;
+            foreach (double d in TakeOff(w.parts[0].id, off)) yield return d;
+            if (_t.gone.Count == n) yield break;
+        }
+        if (p.cab && _t.bonnet[0]) foreach (double d in Swing(false)) yield return d;
+        if (Loose.InTheWay(_t, p).shut) foreach (double d in Swing(true)) yield return d;
+    }
+
+    /// <summary>Her bonnet, lid or cab opened or shut by its handle.</summary>
+    IEnumerable<double> Swing(bool open)
+    {
+        if ((_t.bonnet[0] || _t.bonnet[1]) == open) yield break;
+        if (_tools.Held(1) != null) { Press("putDown"); yield return 0.1; }
+        // (One side or the lid is enough to get in; shut, both.)
+        for (int side = 0; side < 2; side++)
+        {
+            if (_t.bonnet[side] == open || open && _t.bonnet[1 - side]) continue;
+            var c = _bay.Controls.FirstOrDefault(c => (c.Id is "bonnetLid" or "cabTilt" || c.Id == (side == 0 ? "bonnetLeft" : "bonnetRight")) && c.Enabled);
+            if (c == null || !StandTo(c.GrabPoint(), (e, v) => { _bay.Hands.UpdateDesk(e, v); return _bay.Hands.DeskHover == c; })) continue;
+            yield return 0.1;
+            FootClick(true);
+            yield return 0.1;
+            FootClick(false);
+            for (int k = 0; k < 30 && _t.bonnet[side] != open; k++) yield return 0.4;
+        }
+        Ok($"bonnet {(open ? "opened" : "shut")}", open ? _t.bonnet[0] || _t.bonnet[1] : !_t.bonnet[0] && !_t.bonnet[1]);
+    }
+
+    /// <summary>All a place's bolts turned, out or in.</summary>
+    IEnumerable<double> Bolts(string place, bool @out)
+    {
+        var p = Loose.PlaceOf(_t.spec, place);
+        if (Loose.ToolFor(p) is not string tool) yield break;
+        foreach (double d in TakeTool(tool)) yield return d;
+        for (int i = 0; i < p.bolts.Count; i++)
+        {
+            bool Is() => ((DeadIron.Sim.Parts.BoltsOut(_t, place) >> i) & 1) == 1;
+            if (Is() == @out) continue;
+            if (!StandTo(_partHands.BoltWorld(place, i), (e, v) => _partHands.BoltFor(tool, e, v) is { } b && b.place == place && b.i == i)) { _rsFails.Add($"{_t.spec} {place}: bolt {i} cannot be got at"); continue; }
+            yield return 0.02;
+            FootClick(true);
+            for (int k = 0; k < 40 && Is() != @out; k++) yield return 0.1;
+            FootClick(false);
+            yield return 0.02;
+        }
+    }
+
+    readonly Dictionary<string, Vector3> _laid = new();
+    int _laidN;
+
+    /// <summary>A part taken off her and laid on the floor clear of her.</summary>
+    IEnumerable<double> TakeOff(string place, List<string> off)
+    {
+        var p = Loose.PlaceOf(_t.spec, place);
+        foreach (double d in BesideHer()) yield return d;
+        if (Loose.IsGone(_t, place)) yield break;
+        foreach (double d in Uncover(place, off)) yield return d;
+        if ((p.wheel ?? p.corner) is int w) foreach (double d in JackUpTo(w)) yield return d;
+        foreach (double d in Bolts(place, true)) yield return d;
+        if (_tools.Held(1) != null) { Press("putDown"); yield return 0.1; }
+        bool At(Vector3 e, Vector3 v) => _partHands.Look(e, v, 2.6f, out var m) && m.part == null && m.place == place;
+        var grip = _partHands.GripWorld(place);
+        if (!StandTo(grip, At) && !SeeAny(place, At)) { Ok($"{_t.spec} {place}: seen to be taken hold of", false); yield break; }
+        yield return 0.05;
+        FootClick(true);
+        yield return 0.05;
+        FootClick(false);
+        yield return 0.15;
+        bool ok = Loose.IsGone(_t, place) && _partHands.Held?.place == place;
+        Ok($"{_t.spec} {place} off", ok);
+        if (!ok) { GD.Print($"[restorecheck]   aimed {_partHands.DeskAimed} {_partHands.Holds(place)} | {_partHands.Line(false, _p.Eye)} | {_tools.Line(false)}"); yield break; }
+        off.Add(place);
+        // (Laid in rows on the far side of the barn's floor.)
+        var spot = Floor(_laidN++);
+        EyeAt(spot + new Vector3(0, 1.65f, 1.3f), spot);
+        yield return 0.1;
+        Press("putDown");
+        yield return 0.2;
+        if ((p.wheel ?? p.corner) is int k) foreach (double d in JackDown(k)) yield return d;
+    }
+    /// <summary>A place on the barn's floor for the n'th part.</summary>
+    Vector3 Floor(int n) => W(_sim.workshop.World(-1 + n % 9 * 1.35, 0, 1.2 + n / 9 % 3 * 1.4)) is var v ? new Vector3(v.X, _c.HeightAt(v.X, v.Z), v.Z) : default;
+
+    /// <summary>Any point of a part that can be seen, its grip being hidden: looked for over its box.</summary>
+    bool SeeAny(string place, Func<Vector3, Vector3, bool> at, Transform3D? lying = null)
+    {
+        var box = Skin().LoosePart(place).GetAabb();
+        var F = (DesignOf(_t.id) ?? Transform3D.Identity) * _r.skin.FrameOf(_t, place);
+        if (lying is Transform3D l) F = l * new Transform3D(Basis.Identity, -PartHands.GripOf(_t.spec, place));
+        for (int i = 0; i < 27; i++)
+            if (StandTo(F * (box.Position + box.Size * new Vector3(0.1f + i % 3 * 0.4f, 0.1f + i / 3 % 3 * 0.4f, 0.1f + i / 9 * 0.4f)), at)) return true;
+        return false;
+    }
+    SkinMesh Skin() => _r.skin.Skin;
+
+    /// <summary>A part lying about taken up, put on her, and bolted.</summary>
+    IEnumerable<double> PutOn(string place)
+    {
+        var p = Loose.PlaceOf(_t.spec, place);
+        if (_tools.Held(1) != null) { Press("putDown"); yield return 0.1; }
+        var o = _sim.parts.Values.FirstOrDefault(q => q.where != "held" && q.place == place && q.kind == _t.spec);
+        foreach (double d in BesideHer()) yield return d;
+        if (o == null) { Ok($"{place}: lying about", false); yield break; }
+        bool At(Vector3 e, Vector3 v) => _partHands.Look(e, v, 2.6f, out var m) && m.part?.id == o.id;
+        if (!StandTo(_partHands.LyingWorld(o.id), At) && !SeeAny(place, At, _partHands.PoseOf(o))) { Ok($"{_t.spec} {place}: seen lying", false); yield break; }
+        yield return 0.05;
+        FootClick(true);
+        yield return 0.05;
+        FootClick(false);
+        yield return 0.15;
+        if (_partHands.Held?.id != o.id && SeeAny(place, At, _partHands.PoseOf(o))) { yield return 0.1; FootClick(true); yield return 0.05; FootClick(false); yield return 0.15; }
+        if (_partHands.Held?.id != o.id) { Ok($"{_t.spec} {place} taken up", false); yield break; }
+        foreach (double d in BesideHer()) yield return d;
+        if (p.cab && _t.bonnet[0]) { Press("putDown"); yield return 0.2; foreach (double d in Swing(false)) yield return d; StandTo(_partHands.LyingWorld(o.id), At); yield return 0.1; FootClick(true); yield return 0.05; FootClick(false); yield return 0.15; }
+        if ((p.wheel ?? p.corner) is int w0)
+        {
+            // (The jack first, and that needs the hands.)
+            if (!Loose.WheelFree(_t, p)) { Press("putDown"); yield return 0.2; foreach (double d in JackUpTo(w0)) yield return d; if (_tools.Held(1) != null) Press("putDown"); yield return 0.1; StandTo(_partHands.LyingWorld(o.id), At); yield return 0.1; FootClick(true); yield return 0.05; FootClick(false); yield return 0.15; foreach (double d in BesideHer()) yield return d; }
+        }
+        StandTo(_partHands.GripWorld(place), (e, v) => true, new[] { 1.4f });
+        yield return 0.15;
+        FootClick(true);
+        yield return 0.05;
+        FootClick(false);
+        yield return 0.15;
+        bool on = !Loose.IsGone(_t, place);
+        if (on && p.bolts.Count > 0) foreach (double d in Bolts(place, false)) yield return d;
+        Ok($"{_t.spec} {place} on again{(p.bolts.Count > 0 ? ", bolted" : "")}", on && DeadIron.Sim.Parts.BoltsOut(_t, place) == 0);
+        if (!on) { GD.Print($"[restorecheck]   {_partHands.Line(false, _p.Eye)}"); Press("putDown"); yield return 0.2; }
+        if (on && (p.wheel ?? p.corner) is int w && _t.jacks?.ContainsKey(w) == true) foreach (double d in JackDown(w)) yield return d;
+    }
+
+    IEnumerable<double> JackUpTo(int w)
+    {
+        var p = Loose.PlaceOf(_t.spec, "wheel" + w);
+        if (Loose.WheelFree(_t, p)) yield break;
+        foreach (double d in TakeTool("jack")) yield return d;
+        var hub = On(_t.id, p.grip[0], p.grip[1], p.grip[2]);
+        var out1 = (On(_t.id, p.grip[0] * 2, p.grip[1], p.grip[2]) - hub).Normalized();
+        EyeAt(hub + out1 * 1.5f + Vector3.Up * 0.8f, hub);
+        yield return 0.1;
+        if (w == 0) Shot(_t.spec + "-jack-ghost");
+        FootClick(true);
+        yield return 0.05;
+        FootClick(false);
+        yield return 0.2;
+        Ok($"{_t.spec}: jack stood at wheel {w}", _t.jacks?.ContainsKey(w) == true);
+        if (_t.jacks?.ContainsKey(w) != true) yield break;
+        if (!AtJack(w)) { Ok($"{_t.spec}: jack's handle seen at wheel {w}", false); yield break; }
+        yield return 0.1;
+        FootClick(true);
+        for (int k = 0; k < 80 && !(Loose.WheelFree(_t, p) && (!Loose.IsGone(_t, "wheel" + w) || _t.jacks[w] > _T.running.jack.most - 0.01)); k++) yield return 0.2;
+        FootClick(false);
+        yield return 0.3;
+        Ok($"{_t.spec}: wheel {w} jacked clear", Loose.WheelFree(_t, p));
+        if (w == 0) Shot(_t.spec + "-jacked");
+    }
+    bool AtJack(int w)
+    {
+        var it = _sim.items.Values.First(i => i.kind == "jack" && i.wheel == w && i.on == _t.id);
+        var g = _tools.JackGrip(it) ?? Vector3.Zero;
+        return StandTo(g + Vector3.Up * 0.1f, (e, v) => _tools.WouldFit(e, v) == it.id, new[] { 1.4f, 1.8f });
+    }
+    IEnumerable<double> JackDown(int w)
+    {
+        if (_tools.Held(1) != null) { Press("putDown"); yield return 0.1; }
+        if (!AtJack(w)) yield break;
+        yield return 0.1;
+        FootClick(true);
+        for (int k = 0; k < 80 && _t.jacks.TryGetValue(w, out double up) && up > 0; k++) yield return 0.2;
+        FootClick(false);
+        yield return 0.3;
+        FootClick(true);
+        yield return 0.05;
+        FootClick(false);
+        yield return 0.2;
+        Ok($"{_t.spec}: let down and the jack away from wheel {w}", _t.jacks?.ContainsKey(w) != true && Item1()?.kind == "jack");
+        Press("putDown");
+        yield return 0.1;
+    }
+
+    /// <summary>Every tool off the panel; then the chosen places (or all a hand can lift) off her and on again.</summary>
+    IEnumerable<double> PlanHands()
+    {
+        _hud.Visible = false;
+        string kind = Kind, id = _bot = "bot-" + kind;
+        // (The barn to herself.)
+        _sim.trucks.Remove("truck-2");
+        _sim.trucks[FIRST].pos[0] += 60;
+        Barn.I.SetLights(true);
+        Stand(id, kind, null, 7.4);
+        yield return 1.5;
+        EyeAt(On(id, -Data.SpecOf(_sim.trucks[id]).body.rub.half - 0.4, 1.7, -1), On(id, 0, 1, 0));
+        yield return 0.8;
+        Ok("at the truck to be worked on", _t.id == id);
+        Press("toolPanel");
+        yield return 0.3;
+        yield return 0.2;
+        Shot(kind + "-panel");
+        Press("toolPanel");
+        yield return 0.1;
+        foreach (var k in new[] { "spanner", "gauge", "jerry", "grinder" })
+        {
+            foreach (double d in TakeTool(k)) yield return d;
+            EyeAt(On(id, -2.4, 1.6, -2), On(id, 0, 1, -1));
+            yield return 0.3;
+            Shot($"{kind}-hold-{k}");
+        }
+        Press("putDown");
+        yield return 0.1;
+        var off = new List<string>();
+        var all = Data.Pack(kind).places.Where(p => !p.addon && !_t.gone.Contains(p.id) && p.eye == null && Loose.MassAt(_t, p.id) <= Data.Config.parts.handMost).Select(p => p.id).ToList();
+        if (RestoreOnly != null) all = all.Where(a => Array.IndexOf(RestoreOnly, a) >= 0).ToList();
+        foreach (var place in all) foreach (double d in TakeOff(place, off)) yield return d;
+        EyeAt(On(id, -3.6, 2.3, -5), On(id, 0, 1.0, -0.3));
+        yield return 0.4;
+        Shot(kind + "-hands-off");
+        // On again: always one whose mounts are all on, and with nothing off beneath it.
+        var left = Enumerable.Reverse(off).ToList();
+        while (left.Count > 0)
+        {
+            string next = left.FirstOrDefault(q => Loose.MountsGone(_t, Loose.PlaceOf(kind, q)).Count == 0 && !(Loose.PlaceOf(kind, q).cab && _t.bonnet[0])) ?? left.FirstOrDefault(q => Loose.MountsGone(_t, Loose.PlaceOf(kind, q)).Count == 0) ?? left[0];
+            left.Remove(next);
+            if (Loose.PlaceOf(kind, next).open) foreach (double d in Swing(true)) yield return d;
+            foreach (double d in PutOn(next)) yield return d;
+        }
+        if (_tools.Held(1) != null) Press("putDown");
+        foreach (double d in Swing(false)) yield return d;
+        EyeAt(On(id, -3.6, 2.3, -5), On(id, 0, 1.0, -0.3));
+        yield return 0.4;
+        Shot(kind + "-hands-on");
+        Ok($"{kind}: whole again", _t.gone.All(g => Loose.PlaceOf(kind, g)?.addon == true || Data.Config.parts.leftOff.Contains(g)) && _t.unbolted.Values.All(b => b == 0));
+    }
+    /// <summary>--places=a,b: only these are worked.</summary>
+    public static string[] RestoreOnly;
+}

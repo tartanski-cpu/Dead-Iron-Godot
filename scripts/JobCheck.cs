@@ -83,7 +83,7 @@ public partial class Drive
             string at = her.id + "/" + name;
             Say("hookTake", 1);
             Say("hookAt", 1, Vehicle.TowPointWorld(_sim.trucks, at).at);
-            SayRef("hookAttach", 1, at);
+            SayPart("hookAttach", 1, at, null);
         }
         void Unhook() { Say("hookTake", 1); Say("hookAt", 1, _sim.HookHome(_t, 0)); Say("hookDrop", 1); }
         // The boom swung over her, its head no further out than her weight can be held.

@@ -119,6 +119,8 @@ public partial class Main : Node3D
             if (a == "--inputcheck") _inputcheck = true;
             if (a == "--seatcheck") _seatcheck = true;
             if (a == "--boardcheck" || a.StartsWith("--boardcheck=")) { _boardcheck = true; if (a.Contains('=')) _boardShots = a.Substring(13); }
+            if (a == "--blind") Drive.RestoreBlind = true;
+            if (a.StartsWith("--places=")) Drive.RestoreOnly = a.Substring(9).Split(',');
             if (a.StartsWith("--restorecheck=")) { var f = a.Substring(15).Split(','); _restorecheck = true; Drive.RestoreCheck = f[0]; Drive.RestoreShots = f.Length > 1 ? f[1] : null; }
             if (a == "--showhelp") _showHelp = true;
             if (a.StartsWith("--fault=")) Drive.StartCondition = a.Substring(8);

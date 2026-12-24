@@ -92,7 +92,7 @@ public partial class Drive
     {
         double s = _sim.time;
         Input.MouseMode = Input.MouseModeEnum.Captured;
-        Vector3 Mat(string kind) => _tools.HomeOf(kind) + new Vector3(0, 0.08f, 0);
+        Vector3 Mat(string kind) => _tools.HomeOf(kind);
         var tip = new Basis(Vector3.Right, -1.2f);
         // A hand that puts a thing's spout (Toolkit.SpoutOf, as the toolkit reckons it) at a place.
         void SpoutAt(Vector3 p, Vector3 spout, Basis b) { _toolBasis = b; _toolGrip = p - b * spout; }
@@ -109,10 +109,10 @@ public partial class Drive
         {
             (0.2, () => { Say("bonnetLeft", 1); Say("fuelCap", 1); Say("locker", 1); }),
             (0.5, () => Take("jerry")),
-            (0.8, () => SpoutAt(_bay.Place("filler").Value + new Vector3(0, 0.06f, 0), new Vector3(0, 0.33f, -0.11f), tip)),
+            (0.8, () => SpoutAt(_bay.Place("filler").Value + new Vector3(0, 0.06f, 0), Toolkit.TipOf("jerry"), tip)),
             (7.0, Release),
             (7.3, () => Take("spanner")),
-            (7.6, () => SpoutAt(_bay.Place("bleedScrew").Value, new Vector3(0, 0.05f, -0.12f), Basis.Identity)),
+            (7.6, () => SpoutAt(_bay.Place("bleedScrew").Value, Toolkit.TipOf("spanner"), Basis.Identity)),
             (7.8, () => _toolTrig = true), (8.0, () => _toolTrig = false),
             (8.1, () => { for (int i = 0; i < 25; i++) Say("prime", 1); }),
             (8.4, () => _toolTrig = true), (8.7, () => _toolTrig = false),
@@ -121,7 +121,7 @@ public partial class Drive
             (9.3, () => { _toolGrip = _bay.Find("locker").GrabPoint(); }),
             (9.5, Release),
             (9.8, () => Take("oilcan")),
-            (10.1, () => SpoutAt(_bay.Find("stopLever").GrabPoint(), new Vector3(0, 0.2f, -0.07f), Basis.Identity)),
+            (10.1, () => SpoutAt(_bay.Find("stopLever").GrabPoint(), Toolkit.TipOf("oilcan"), Basis.Identity)),
             (10.3, () => _toolTrig = true), (10.5, () => _toolTrig = false),
             (10.7, Release),
             (10.8, () => { for (int i = 0; i < 12; i++) Say("stopWork", 1); }),
@@ -182,12 +182,12 @@ public partial class Drive
             _p.Look(new Vector3(eye.X, eye.Y - _c.HeightAt(eye.X, eye.Z), eye.Z), MathF.Atan2(-d.X, -d.Z), MathF.Asin(d.Y));
         }
         // (The spanner's jaws: Toolkit.SpoutOf's default.)
-        var jaws = new Vector3(0, 0.05f, -0.12f);
+        var jaws = Toolkit.TipOf("spanner");
         string lying = null;
         var steps = new List<(double at, Action act)>
         {
             (0.2, () => Say("bonnetLeft", 1)),
-            (0.5, () => { _partGrip = _tools.HomeOf("spanner") + new Vector3(0, 0.08f, 0); _partGripDown = true; }),
+            (0.5, () => { _partGrip = _tools.HomeOf("spanner"); _partGripDown = true; }),
             (0.8, () => _partGrip = ph.BoltWorld("starter", 0) - jaws),
             (0.9, () => _partTrig = true), (2.8, () => _partTrig = false),
             (3.0, () => _partGrip = ph.BoltWorld("starter", 1) - jaws),
@@ -201,7 +201,7 @@ public partial class Drive
             (7.1, () => _partGripDown = true),
             (7.4, () => _partGrip = ph.GripWorld("starter") + new Vector3(0.05f, 0.02f, 0)),
             (7.6, () => _partGripDown = false),
-            (8.0, () => { _partGrip = _tools.HomeOf("spanner") + new Vector3(0, 0.08f, 0); _partGripDown = true; }),
+            (8.0, () => { _partGrip = _tools.HomeOf("spanner"); _partGripDown = true; }),
             (8.2, () => _partGrip = ph.BoltWorld("starter", 0) - jaws),
             (8.3, () => _partTrig = true), (10.2, () => _partTrig = false),
             (10.4, () => _partGrip = ph.BoltWorld("starter", 1) - jaws),
