@@ -42,7 +42,8 @@ display one, only near; the notebook two while it is out; the marks none (they a
 
 ## Left out
 
-- Other trucks cannot be got into yet, so a wreck's handbrake is let off while a hook or a rope is on her.
+- A wreck nobody has yet sat in has her handbrake let off while a hook or a rope is on her; once somebody has sat in
+  her it is worked from her seat (`docs/ANYTRUCK.md`).
 - No pay for finding or bringing one home, no parts taken off a donor, no scout's report.
 - Of the web's decay looks: no dents, no holes rusted through; doors, wings and lamps are always there.
 - TALK, WEB and the volume knob on the cab set are drawn only. No forecast on the radio.

@@ -34,7 +34,10 @@ public abstract class Control
     protected readonly Transform3D Rest;
     public bool Held, Hovered;
     /// <summary>Can a hand work it now (not one behind a shut bonnet panel: the web game's `enabled`).</summary>
-    public bool Enabled = true;
+    public bool Enabled { get => _enabled && !_lost; set => _enabled = value; }
+    bool _enabled = true, _lost;
+    /// <summary>This wreck lacks it: not drawn, never worked.</summary>
+    public void Lost() { _lost = true; Root.Visible = false; }
     public virtual bool MultiGrab => false;
     /// <summary>Desktop: how near the look must pass to take it (m), if not the usual grab or press shape (the wheel: its rim's own tube, as the web game's ray meets the rim itself).</summary>
     public virtual double? DeskShape => null;

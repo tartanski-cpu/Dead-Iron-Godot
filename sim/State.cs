@@ -119,6 +119,8 @@ public sealed class TruckState
     public string wreck;
     /// <summary>Where she was left, as the radio says it: "track", "trees", "open" or "shed".</summary>
     public string wreckAt;
+    /// <summary>Somebody has been in her seat: her handbrake is theirs to work (sim/Rumours.cs `Tow`).</summary>
+    public bool manned;
     /// <summary>The old shed she stands in (x, z, yaw), or null.</summary>
     public double[] shed;
     /// <summary>How she has decayed (sim/Decay.cs); null for a truck that is nobody's wreck.</summary>

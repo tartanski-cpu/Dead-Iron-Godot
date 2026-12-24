@@ -371,7 +371,7 @@ public sealed class TruckParts
         return new Transform3D(new Basis(q).Scaled(new Vector3(1, len, 1)), foot);
     }
 
-    public static void PlaceAtRest(Node3D src, string controlsJson)
+    public static void PlaceAtRest(Node3D src, string controlsJson, string kind)
     {
         var x = Read(controlsJson);
         var R = x.Raw;
@@ -388,7 +388,7 @@ public sealed class TruckParts
         {
             var C = R["crane"].AsGodotDictionary();
             // Stowed as the live one starts (vehicle.ts newTruck: slew stowDeg, luff startDeg).
-            var cr = Sim.Data.Pack(Drive.Kind).spec.crane;
+            var cr = Sim.Data.Pack(kind).spec.crane;
             float slew = (float)((cr?.stowDeg ?? 0) * Math.PI / 180), luff = (float)((cr?.startDeg ?? 0) * Math.PI / 180);
             var turn = M(C["turn"].AsGodotArray()) * new Transform3D(new Basis(Vector3.Up, slew), Vector3.Zero);
             var jib = turn * new Transform3D(new Basis(Vector3.Right, -luff), V3(C["jib"].AsGodotArray()));

@@ -292,7 +292,7 @@ public sealed class Rumours
     }
 
     /// <summary>
-    /// A stand-in until other trucks can be got into: a wreck's handbrake is off while a hook or a rope is made
+    /// A wreck nobody has sat in yet: her handbrake is off while a hook or a rope is made
     /// fast to her (someone has leant in and let it off), and on again when she is let go, so she can be towed and
     /// does not run away.
     /// </summary>
@@ -300,7 +300,7 @@ public sealed class Rumours
     {
         foreach (var t in sim.trucks.Values)
         {
-            if (t.wreck == null) continue;
+            if (t.wreck == null || t.manned) continue;
             bool fast = false;
             foreach (var o in sim.trucks.Values)
                 if (o != t && o.winch.hook == "anchored" && On(o.winch.anchor, t.id)) { fast = true; break; }

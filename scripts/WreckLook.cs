@@ -82,6 +82,80 @@ public static class WreckLook
         return _made[key] = o;
     }
 
+    /// <summary>How perished her tyres look (shaders/tyre.gdshader `tyre_age`).</summary>
+    public static float TyreAge(TruckState t) => (float)Math.Min(0.95, 0.35 + 0.65 * (t.decay?.age ?? 0));
+
+    /// <summary>
+    /// A wreck as she is put down: what her decay says is missing is off her in the model too, where the port has it
+    /// apart, so her engine is open to the hand where her bonnet is gone.
+    /// </summary>
+    public static void Lose(TruckState t)
+    {
+        var d = t.decay;
+        if (d == null) return;
+        var open = Open(t);
+        for (int i = 0; i < 2; i++) if (open[i]) t.bonnet[i] = true;
+        if (d.missing.parts.Contains("bonnetTop") && t.spec == "ranger" && !t.gone.Contains("bonnetTop")) t.gone.Add("bonnetTop");
+    }
+
+    /// <summary>Which sides of her bonnet are gone altogether.</summary>
+    public static bool[] Open(TruckState t)
+    {
+        var m = t.decay?.missing;
+        if (m == null || Data.SpecOf(t).cabTilt != null) return new bool[2]; // (a cab that tips is her bonnet: it stands on her)
+        bool lid = t.spec != "ranger" && (m.panels[0] && m.panels[1] || m.parts.Contains("bonnetTop"));
+        return t.spec == "ranger" ? new[] { m.panels[0], m.panels[1] } : new[] { lid, lid };
+    }
+
+    // ---- a wreck drawn whole, to be worked on and driven (scripts/TruckRig.cs) ----
+
+    const float GRIMED = 0.97f, WIPED = 0.22f;
+
+    /// <summary>Her grimed glass: as good as solid from outside, as her still shape has it.</summary>
+    public static StandardMaterial3D Grime() => new()
+    {
+        AlbedoColor = new Color(0.36f, 0.38f, 0.33f, GRIMED), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        Roughness = 0.9f, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+    };
+
+    /// <summary>Wiped enough to drive by while you look out of her cab; grimed again from outside.</summary>
+    public static void SeeThrough(StandardMaterial3D grime, bool inside, float dt)
+    {
+        var c = grime.AlbedoColor;
+        float want = inside ? WIPED : GRIMED;
+        if (Math.Abs(c.A - want) < 1e-3f) return;
+        c.A = Mathf.MoveToward(c.A, want, dt * 1.5f);
+        grime.AlbedoColor = c;
+    }
+
+    /// <summary>A merged piece of her in a wreck's look: her plain steel under wreck.gdshader, her glass grimed (gone from a donor), her dials and plates as they are.</summary>
+    public static void Rework(MeshInstance3D mi, TruckState t, StandardMaterial3D grime)
+    {
+        if (mi?.Mesh is not ArrayMesh mesh) return;
+        var o = new ArrayMesh();
+        _shader ??= GD.Load<Shader>("res://shaders/wreck.gdshader");
+        for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+        {
+            var mat = mesh.SurfaceGetMaterial(s);
+            var bm = mat as BaseMaterial3D;
+            bool clear = bm != null && bm.Transparency != BaseMaterial3D.TransparencyEnum.Disabled && bm.AlbedoTexture == null;
+            if (clear && t.wreck == "donor") continue;
+            var a = mesh.SurfaceGetArrays(s);
+            if (!clear && bm != null && bm.AlbedoTexture == null)
+            {
+                var col = a[(int)Mesh.ArrayType.Color].AsColorArray();
+                for (int i = 0; i < col.Length; i++) col[i].A = Stuff(col[i]);
+                a[(int)Mesh.ArrayType.Color] = col;
+                mat = new ShaderMaterial { Shader = _shader };
+            }
+            else if (clear) mat = grime;
+            o.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
+            o.SurfaceSetMaterial(o.GetSurfaceCount() - 1, mat);
+        }
+        mi.Mesh = o;
+        Dress(mi, t);
+    }
+
     /// <summary>What a piece is by its colour: painted sheet 1 (a colour to it, not dark), bare metal 0.5, rubber and seats 0.</summary>
     static float Stuff(Color c)
     {

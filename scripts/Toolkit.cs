@@ -27,7 +27,8 @@ public sealed class Toolkit
     };
 
     readonly Simulation _sim;
-    readonly EngineBay _bay;
+    /// <summary>The engine bay of the truck you are at (Rebind).</summary>
+    EngineBay _bay;
     readonly Action<string, double, string> _say;
     readonly Dictionary<string, Node3D> _models = new();
     readonly Dictionary<string, Transform3D> _home = new();
@@ -151,6 +152,15 @@ public sealed class Toolkit
                 break;
         }
         return new MeshInstance3D { Name = kind, Mesh = n.Commit(), MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.8f } };
+    }
+
+    /// <summary>At another truck: the things in your hands work on her now.</summary>
+    public void Rebind(EngineBay bay, PartHands parts)
+    {
+        _bay = bay;
+        Parts = parts;
+        _bolt = null;
+        _boltHeld = 0;
     }
 
     /// <summary>Where a thing lies on the mat (world).</summary>
@@ -398,7 +408,7 @@ public sealed class Toolkit
                 if (_tipped) hold.Basis *= new Basis(Vector3.Right, -1.2f);
                 m.GlobalTransform = hold;
             }
-            else if (it?.place == "fitted" && kind == "booster" && Target(kind, t).at is Vector3 l) m.GlobalTransform = new Transform3D(_bay.Body.GlobalBasis, l + new Vector3(0, -0.1f, 0));
+            else if (it?.place == "fitted" && kind == "booster" && (it.on ?? t.id) == t.id && Target(kind, t).at is Vector3 l) m.GlobalTransform = new Transform3D(_bay.Body.GlobalBasis, l + new Vector3(0, -0.1f, 0));
             else if (it?.place == "fitted") m.Visible = false;
             else m.GlobalTransform = _home[kind];
         }

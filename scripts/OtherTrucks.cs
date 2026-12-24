@@ -28,6 +28,8 @@ public partial class OtherTrucks : Node3D
         public Vector3 d2b;
         /// <summary>A rumoured wreck: drawn only this near (m; 0: always), her flat tyres pressed down.</summary>
         public bool wreck;
+        /// <summary>Drawn whole by her rig just now.</summary>
+        public bool hidden;
     }
 
     /// <summary>Your eyes (world), set each frame, and how near a wreck must be to be drawn (m): scripts/RumourWorld.cs.</summary>
@@ -39,24 +41,25 @@ public partial class OtherTrucks : Node3D
     readonly List<string> _gone = new();
 
     /// <summary>A truck's design frame in the world as she is drawn now, or null if she is not drawn here.</summary>
-    public Transform3D? DesignOf(string id) => _looks.TryGetValue(id, out var l) ? l.body.GlobalTransform * new Transform3D(Basis.Identity, l.d2b) : null;
+    public Transform3D? DesignOf(string id) => id != null && _looks.TryGetValue(id, out var l) ? l.body.GlobalTransform * new Transform3D(Basis.Identity, l.d2b) : null;
 
     /// <summary>Her body as drawn (for the hands' rings and checks), or null.</summary>
     public Node3D Body(string id) => _looks.TryGetValue(id, out var l) ? l.body : null;
 
-    /// <summary>A look for every truck of the model but `skip` (the one you drive), and none for one gone; before each tick, where each was.</summary>
-    public void Sync(Simulation sim, string skip)
+    /// <summary>A look for every truck of the model but those drawn whole elsewhere (`skip`: scripts/TruckRig.cs; one made before is hidden), and none for one gone; before each tick, where each was.</summary>
+    public void Sync(Simulation sim, HashSet<string> skip)
     {
         _gone.Clear();
-        foreach (var id in _looks.Keys) if (id == skip || !sim.trucks.TryGetValue(id, out var t) || t.spec != _looks[id].kind) _gone.Add(id);
+        foreach (var id in _looks.Keys) if (!sim.trucks.TryGetValue(id, out var t) || t.spec != _looks[id].kind) _gone.Add(id);
         foreach (var id in _gone) { _looks[id].body.QueueFree(); _looks.Remove(id); }
         foreach (var t in sim.trucks.Values)
         {
-            if (t.id == skip || _looks.ContainsKey(t.id) || !Drive.Exported(t.spec)) continue;
+            if (skip.Contains(t.id) || _looks.ContainsKey(t.id) || !Drive.Exported(t.spec)) continue;
             _looks[t.id] = Make(t);
         }
         foreach (var (id, l) in _looks)
         {
+            l.hidden = skip.Contains(id);
             var t = sim.trucks[id];
             Array.Copy(t.pos, l.prevPos, 3);
             Array.Copy(t.quat, l.prevQuat, 4);
@@ -88,7 +91,7 @@ public partial class OtherTrucks : Node3D
             // (Let down, as the one you drive has hers: shaders/tyre.gdshader.)
             tyre.MaterialOverride = TyreOf(t.spec, T);
             tyre.SetInstanceShaderParameter("tyre_flat", (float)(T.tyre.flatDrop * (1 - t.wheels[i].pressure)));
-            tyre.SetInstanceShaderParameter("tyre_age", (float)Math.Min(0.95, 0.35 + 0.65 * (t.decay?.age ?? 0)));
+            tyre.SetInstanceShaderParameter("tyre_age", WreckLook.TyreAge(t));
         }
         Array.Copy(t.pos, l.prevPos, 3);
         Array.Copy(t.quat, l.prevQuat, 4);
@@ -123,7 +126,7 @@ public partial class OtherTrucks : Node3D
         PartHands.PlaceAtRest(src, path, kind);
         // (A tracked kind's road wheels and tracks stand in her shape at rest: they do not turn here.)
         if (tracked) { Drive.RestWheels(src, T); src.AddChild(TrackGear.AtRest(kind, T)); }
-        TruckParts.PlaceAtRest(src, path);
+        TruckParts.PlaceAtRest(src, path, kind);
         Movers.PlaceAtRest(src, path);
         return src;
     }
@@ -153,6 +156,8 @@ public partial class OtherTrucks : Node3D
         foreach (var (id, l) in _looks)
         {
             if (!sim.trucks.TryGetValue(id, out var t)) continue;
+            l.body.Visible = !l.hidden;
+            if (l.hidden) continue;
             if (l.wreck)
             {
                 bool near = V(t.pos).DistanceTo(Eye) < WreckRange;

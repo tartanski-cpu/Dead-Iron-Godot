@@ -1057,6 +1057,15 @@ public static class Vehicle
         return new Tow { truck = b, at = at, vel = new[] { b.vel[0] + w[1] * r[2] - w[2] * r[1], b.vel[1] + w[2] * r[0] - w[0] * r[2], b.vel[2] + w[0] * r[1] - w[1] * r[0] } };
     }
 
+    /// <summary>A point in the world in a truck's design frame.</summary>
+    public static double[] WorldToDesign(TruckState t, double[] p)
+    {
+        var COM = Kit.Of(Data.SpecOf(t)).COM;
+        var q = new Q(-t.quat[0], -t.quat[1], -t.quat[2], t.quat[3]);
+        var d = new V3(p[0] - t.pos[0], p[1] - t.pos[1], p[2] - t.pos[2]).applyQuaternion(q).add(COM);
+        return new[] { d.x, d.y, d.z };
+    }
+
     public static double[] DesignToWorld(TruckState t, double[] p)
     {
         var COM = Kit.Of(Data.SpecOf(t)).COM;

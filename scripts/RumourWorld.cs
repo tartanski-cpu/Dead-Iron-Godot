@@ -39,6 +39,7 @@ public sealed class RumourWorld
         if (R.Sites.Count == 0) return null;
         // (A game's number: a saved one's own, so the wrecks not yet come to are dealt again just as they were.)
         R.NewGame(sim, saved?.seed ?? Seed ?? 1 + GD.Randi() % 1000000);
+        foreach (var t in Rumours.Wrecks(sim)) WreckLook.Lose(t);
         if (saved != null)
         {
             R.S = saved;

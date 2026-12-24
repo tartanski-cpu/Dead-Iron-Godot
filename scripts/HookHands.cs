@@ -277,6 +277,14 @@ public sealed class HookHands
         _ring.Visible = false;
     }
 
+    /// <summary>You are at another truck now: nothing of this one's is looked at.</summary>
+    public void Leave()
+    {
+        _aimed = _block = null;
+        _hookSeen = _groundSeen = false;
+        _ring.Visible = false;
+    }
+
     // ---- headset ----
 
     /// <summary>Each frame on foot in the headset. Returns which hands the hook has (their buttons are its).</summary>

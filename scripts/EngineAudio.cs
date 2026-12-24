@@ -44,6 +44,15 @@ public partial class EngineAudio : Node
     AudioStreamGeneratorPlayback _out;
     Thread _thread;
     volatile bool _run;
+    /// <summary>Not heard and not worked out: a truck neither driven nor running (its thread sleeps).</summary>
+    public volatile bool Quiet;
+    /// <summary>The water's and the chassis's recordings, decoded once and shared by every truck, as the engine's are.</summary>
+    static readonly Dictionary<string, Recording> _shared = new();
+    static Recording Shared(string path)
+    {
+        if (!_shared.TryGetValue(path, out var r)) _shared[path] = r = Recording.FromPcm16(Godot.FileAccess.GetFileAsBytes(path), 48000);
+        return r;
+    }
     readonly ConcurrentQueue<Post_> _posts = new();
     readonly Listener _ears = new();
     /// <summary>How long the sound's thread spends making a second of sound (ms), for the readout.</summary>
@@ -71,7 +80,7 @@ public partial class EngineAudio : Node
         _sound.steering = new SteeringSound(SteeringSound.FromJson(Godot.FileAccess.GetFileAsString("res://data/sound.json")), Recordings()["steering"], rate);
         try
         {
-            Recording rec(string id) => Recording.FromPcm16(Godot.FileAccess.GetFileAsBytes($"res://data/audio/water/{id}.pcm16"), 48000);
+            Recording rec(string id) => Shared($"res://data/audio/water/{id}.pcm16");
             _water = new WaterSound(WaterSound.FromJson(Godot.FileAccess.GetFileAsString("res://data/sound.json")), rec,
                 Godot.FileAccess.GetFileAsString("res://data/audio/water/water.json"), rate, _ears);
             for (int i = 0; i < _wframes.Length; i++) _wframes[i] = new WaterSound.Frame();
@@ -99,7 +108,7 @@ public partial class EngineAudio : Node
         {
             string json = Godot.FileAccess.GetFileAsString("res://data/sim/config.json");
             _K = ChassisConfig.FromConfigJson(json);
-            Recording load(string dir, string id) => Recording.FromPcm16(Godot.FileAccess.GetFileAsBytes($"res://data/audio/{dir}/{id}.pcm16"), 48000);
+            Recording load(string dir, string id) => Shared($"res://data/audio/{dir}/{id}.pcm16");
             GroundProcessor.SAMPLES ??= ChassisSound.Pieces(_K, Godot.FileAccess.GetFileAsString("res://data/audio/chassis/creaks.json"), id => load("chassis", id), rate);
             var rolling = new Dictionary<string, (Recording, double, double)>();
             using (var table = System.Text.Json.JsonDocument.Parse(Godot.FileAccess.GetFileAsString("res://data/audio/ground/ground.json")))
@@ -134,6 +143,16 @@ public partial class EngineAudio : Node
         if (_water == null) return null;
         var w = _wframes[_nextW];
         _nextW = (_nextW + 1) % _wframes.Length;
+        return w;
+    }
+
+    /// <summary>A water frame with no water in it: a truck you are not at (the water you hear goes with the one you are).</summary>
+    public WaterSound.Frame NoWater()
+    {
+        var w = WaterFrame();
+        if (w == null) return null;
+        w.swash = w.plunge = w.bow = w.speed = w.wcurrent = 0;
+        w.wdist = -1;
         return w;
     }
 
@@ -175,6 +194,7 @@ public partial class EngineAudio : Node
         double busy = 0, made = 0;
         while (_run)
         {
+            if (Quiet) { Thread.Sleep(20); continue; }
             int room = _out.GetFramesAvailable();
             if (room < B) { Thread.Sleep(3); continue; }
             clock.Restart();

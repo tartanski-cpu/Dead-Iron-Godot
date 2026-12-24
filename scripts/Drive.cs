@@ -7,7 +7,7 @@ using DeadIron.Sim;
 namespace DeadIron;
 
 /// <summary>
-/// Stage 2: one Ranger you can get into and drive, on the web game's own vehicle model (sim/,
+/// Stage 2 on: the truck you are at, got into and driven (any free one: scripts/TruckRig.cs), on the web game's own vehicle model (sim/,
 /// a plain C# library checked against the web game's golden traces). The model steps at its own
 /// fixed 60 Hz; she is drawn between its last two steps, so she moves smoothly at 72 or 90 Hz.
 ///
@@ -33,7 +33,8 @@ namespace DeadIron;
 /// </summary>
 public partial class Drive : Node3D
 {
-    const string ID = "truck-1", ME = "me";
+    /// <summary>The truck the game starts with (the one a save calls yours); `ID` is the one you are at (scripts/TruckRig.cs).</summary>
+    const string FIRST = "truck-1", ME = "me";
     /// <summary>
     /// Trucks beside yours in the model (scripts/Main.cs: a second one in the barn's next bay): kind, where, which way.
     /// Ids `truck-2` on. Simulated as yours is, drawn by scripts/OtherTrucks.cs.
@@ -43,25 +44,11 @@ public partial class Drive : Node3D
     const double DT = 1.0 / 60;
 
     Simulation _sim;
-    TruckState _t;
-    VehicleSpec _T;
-    Kit _kit;
     Player _p;
     Hud _hud;
-    Node3D _body;
     /// <summary>Where her body is (for pictures).</summary>
     public Vector3 BodyAt => _body?.GlobalPosition ?? Vector3.Zero;
-    readonly List<Node3D> _holders = new();
-    readonly List<MeshInstance3D> _tyres = new();
-    /// <summary>A tracked kind's road wheels and tracks (scripts/TrackGear.cs), or null.</summary>
-    TrackGear _track;
-    /// <summary>Parts of her turned as her state says (scripts/Movers.cs), or null.</summary>
-    Movers _movers;
-    /// <summary>Each tyre's let-down and loaded foot as drawn (eased; the web game's TruckView.squash, footLoad).</summary>
-    readonly List<double> _squash = new(), _footLoad = new();
-    readonly List<double> _spin = new();
     double _acc;
-    readonly double[] _prevPos = new double[3], _prevQuat = new double[4];
     readonly List<Intent> _due = new();
     readonly Stopwatch _clock = new();
     double _simMs;
@@ -104,28 +91,29 @@ public partial class Drive : Node3D
     /// <summary>An intent for something not hers (the barn's crane): said as her own are.</summary>
     public void SayWorld(string control, double value, double[] args) => Say(control, value, args);
     /// <summary>An intent for the recovery kit (scripts/BarnKit.cs): a piece by its id or kind, and where.</summary>
-    Vector3? _d2b;
     /// <summary>A truck's design frame in the world as she is drawn now (her body, less the export's offset), or null.</summary>
     public Transform3D? DesignOf(string id)
     {
-        if (id != ID) return _others?.DesignOf(id);
-        if (_body == null) return null;
-        _d2b ??= PartHands.D2B(ControlsPath);
-        return _body.GlobalTransform * new Transform3D(Basis.Identity, _d2b.Value);
+        if (id == null || !_rigs.TryGetValue(id, out var rig) || !rig.live) return _others?.DesignOf(id);
+        rig.d2b ??= PartHands.D2B(ControlsPathOf(rig.t.spec));
+        return rig.body.GlobalTransform * new Transform3D(Basis.Identity, rig.d2b.Value);
     }
 
     public void SayKit(string control, double value, string @ref, double[] args)
     {
-        _due.Add(new Intent { playerId = ME, targetId = ID, control = control, value = value, @ref = @ref, args = args });
+        _due.Add(new Intent { playerId = ME, targetId = KitTarget(control, @ref), control = control, value = value, @ref = @ref, args = args });
         GD.Print($"[drive] {control} {value:0.##} {@ref}");
     }
+    /// <summary>Whose an intent is: the truck you are at; but a strap or rope put away goes back on the truck it came off.</summary>
+    string KitTarget(string control, string piece) =>
+        control == "kitStow" && piece != null && _sim.kit.TryGetValue(piece, out var k) && k.kind is "strap" or "rope" && k.on != null && _sim.trucks.ContainsKey(k.on) ? k.on : ID;
+
     /// <summary>Places the hands-off drive goes through on its way (the test bogs beside the trail), in order.</summary>
     public List<Vector3> Via = new();
     /// <summary>The test pools laid on the trail (scripts/Water.cs LayPools), given before Setup: with the place's rivers and lakes, the model's water.</summary>
     public List<WaterMap.Pool> WaterPools = new();
-    /// <summary>The water she throws and pushes (scripts/WaterSpray.cs), and which of her wheels were in it last frame.</summary>
+    /// <summary>The water she throws and pushes (scripts/WaterSpray.cs).</summary>
     WaterSpray _spray;
-    bool[] _wheelWet;
     readonly List<Vector3> _feet = new();
     /// <summary>The model's ground (its water too).</summary>
     public Sim.Ground Ground => _sim?.ground;
@@ -174,10 +162,6 @@ public partial class Drive : Node3D
         return f;
     }
 
-    /// <summary>Her engine heard (stage 3: the web game's engine sound, scripts/EngineAudio.cs).</summary>
-    EngineAudio _audio;
-    readonly List<Control> _controls = new();
-    CabHands _hands;
     Settings _s;
     /// <summary>Who last moved the wheel: the keys (they let it come back), the stick (the same), or a hand (it stays).</summary>
     enum SteerBy { Keys, Stick, Hand }
@@ -285,22 +269,14 @@ public partial class Drive : Node3D
     static readonly Dictionary<string, List<ControlData>> _controlData = new();
     /// <summary>A kind's cab controls as exported with her model (data/&lt;kind&gt;.controls.json).</summary>
     public static string ControlsPathOf(string kind) => $"res://data/{kind}.controls.json";
-    /// <summary>The driven kind's (Kind).</summary>
+    /// <summary>The first truck's (Kind).</summary>
     public static string ControlsPath => ControlsPathOf(Kind);
-    public static List<ControlData> ControlsData(string kind = null)
+    public static List<ControlData> ControlsData(string kind)
     {
-        kind ??= Kind;
         if (!_controlData.TryGetValue(kind, out var d)) _controlData[kind] = d = ControlData.Load(ControlsPathOf(kind));
         return d;
     }
-    TruckParts _parts;
-    Dials _dials;
-    CabLamp _cabLamp;
-    /// <summary>Her engine bay worked on foot (stage 5: scripts/EngineBay.cs).</summary>
-    EngineBay _bay;
     Toolkit _tools;
-    PartHands _partHands;
-    HookHands _hook;
     StrapHands _strap;
     RopeHands _rope;
     AnchorHands _anchor;
@@ -309,10 +285,6 @@ public partial class Drive : Node3D
     MechanicCard _mechanic;
     /// <summary>Your paper map and hand compass (scripts/MapHands.cs).</summary>
     MapHands _maps;
-    /// <summary>Her dash compass's drum (null if her model has none).</summary>
-    CabCompass _compass;
-    /// <summary>Her dash GPS (null off a whole place).</summary>
-    GpsUnit _gps;
     public MapHands Maps => _maps;
     /// <summary>Your map rolled out as a table (scripts/MapTable.cs).</summary>
     MapTable _table;
@@ -331,12 +303,13 @@ public partial class Drive : Node3D
     /// <summary>The rumoured wrecks, the radios and your notebook (scripts/RumourWorld.cs), or null: a place with none.</summary>
     RumourWorld _rumours;
     public RumourWorld Rumours => _rumours;
-    CabRadio _cb;
-    /// <summary>The truck you drive, as the save keeps her.</summary>
-    public TruckState Truck => _t;
+    /// <summary>The truck the game started with, as the save keeps her.</summary>
+    public TruckState Truck => _sim?.trucks.GetValueOrDefault(FIRST);
+    /// <summary>Your other trucks from a saved game, by id (their places in the barn are the new game's); null for a new one.</summary>
+    public List<TruckState> ResumedOthers;
     public bool Seated => _seated;
-    /// <summary>Into her seat (a saved game left in her).</summary>
-    public void BoardNow() => Board();
+    /// <summary>Into a truck's seat (a saved game left in her); null: the first truck's.</summary>
+    public void BoardNow(string id = null) { if (id != null) FocusOn(id); Board(); }
 
     public void Setup(Chunk c, Player p, Hud hud, PackedScene model, IReadOnlyList<Transform3D> parked, Settings s, Terrain terrain, System.Text.Json.JsonElement deform)
     {
@@ -363,12 +336,12 @@ public partial class Drive : Node3D
         _patch = new DeformPatch { Name = "Soil" };
         AddChild(_patch);
         _patch.Setup(dig, ground, terrain, c, deform.GetProperty("patch"), terrain.Detail);
-        _t = _sim.Add(ID, c.Start.X, c.Start.Z, c.StartYaw, StartCondition ?? StartFault(_s.S("startFault", "none")), Kind);
+        var first = _sim.Add(FIRST, c.Start.X, c.Start.Z, c.StartYaw, StartCondition ?? StartFault(_s.S("startFault", "none")), Kind);
         // A saved game (scripts/GameSave.cs): her own state as she was left, in place of the new one.
-        if (Resumed != null && Resumed.spec == _t.spec && Resumed.wheels.Count == _t.wheels.Count)
+        if (Resumed != null && Resumed.spec == first.spec && Resumed.wheels.Count == first.wheels.Count)
         {
-            Resumed.id = ID;
-            _sim.trucks[ID] = _t = GameSave.Settled(Resumed);
+            Resumed.id = FIRST;
+            _sim.trucks[FIRST] = first = GameSave.Settled(Resumed);
         }
         for (int k = 0; k < Others.Count; k++)
         {
@@ -376,19 +349,25 @@ public partial class Drive : Node3D
             if (!Exported(o.kind)) continue;
             _sim.Add($"truck-{k + 2}", o.at.X, o.at.Z, o.yaw, "healthy", o.kind);
         }
-        _T = Data.SpecOf(_t);
-        _kit = Kit.Of(_T);
+        // (Your other trucks as they were left; one the barn no longer starts with is put back too.)
+        foreach (var o in ResumedOthers ?? new())
+            if (Exported(o.spec) && o.id != FIRST)
+            {
+                if (!_sim.trucks.TryGetValue(o.id, out var had) || had.spec != o.spec) _sim.Add(o.id, o.pos[0], o.pos[2], 0, "healthy", o.spec);
+                _sim.trucks[o.id] = GameSave.Settled(o);
+            }
+        var T = Data.SpecOf(first);
         if (WithRumours) _rumours = RumourWorld.Make(this, c.Place, _sim, ResumedRumours, ResumedWrecks);
         // The trucks standing along the trail are solid to her: three posts along each.
         foreach (var x in parked)
-            foreach (var z in _T.body.posts)
+            foreach (var z in T.body.posts)
             {
-                var at = x * new Vector3((float)-_T.com[0], (float)(1 - _T.com[1]), (float)(z - _T.com[2]));
-                _sim.ground.AddObstacle(new Obstacle { x = at.X, z = at.Z, r = _T.body.postRadius });
+                var at = x * new Vector3((float)-T.com[0], (float)(1 - T.com[1]), (float)(z - T.com[2]));
+                _sim.ground.AddObstacle(new Obstacle { x = at.X, z = at.Z, r = T.body.postRadius });
             }
-        Array.Copy(_t.pos, _prevPos, 3);
-        Array.Copy(_t.quat, _prevQuat, 4);
-        BuildView(model);
+        FocusOn(FIRST);
+        BuildHands();
+        _tools.Rebind(_bay, _partHands);
         _others = new OtherTrucks { Name = "OtherTrucks" };
         AddChild(_others);
         if (_rumours != null)
@@ -401,16 +380,15 @@ public partial class Drive : Node3D
             if (_gps != null) _gps.Tips = _rumours.R.S.list;
         }
         var made = Stopwatch.StartNew();
-        _others.Sync(_sim, ID);
+        _others.Sync(_sim, _shown);
         if (_rumours != null) GD.Print($"rumours: the other trucks' shapes made in {made.ElapsedMilliseconds} ms");
+        // (Every truck made ready while the place loads, not as you walk up to her: a fifth of a second each on a PC, a
+        // hitch in a headset. About 10 MB of picture memory a truck; nothing is drawn of her till she is needed whole.)
+        if (!OneTruck) foreach (var id in new List<string>(_sim.trucks.Keys)) RigOf(id);
         _spray = new WaterSpray { Name = "WaterSpray", Visible = Water.On("spray") };
         AddChild(_spray);
         var sun = GetTree().Root.FindChild("Sun", true, false) as Node3D;
         _spray.Setup(ground, c, sun != null ? sun.GlobalBasis.Z : new Vector3(0.4f, 0.7f, 0.5f).Normalized());
-        _wheelWet = new bool[_t.wheels.Count];
-        _audio = new EngineAudio { Name = "EngineAudio" };
-        AddChild(_audio);
-        _audio.Setup(_T, _t.spec);
     }
 
     /// <summary>Her wheels' places at rest in her model's frame (her centre of mass): for a parked truck's merge.</summary>
@@ -435,11 +413,12 @@ public partial class Drive : Node3D
 
     void BuildView(PackedScene model)
     {
+        string path = ControlsPathOf(_t.spec);
         var src = model.Instantiate<Node3D>();
-        _body = new Node3D { Name = char.ToUpper(_t.spec[0]) + _t.spec.Substring(1) };
-        AddChild(_body);
+        _r.body = new Node3D { Name = char.ToUpper(_t.spec[0]) + _t.spec.Substring(1) };
+        _r.root.AddChild(_r.body);
         // (Her body is all that stands still on her: not her wheels, controls, or the moving parts of scripts/TruckParts.cs.)
-        var extras = TruckParts.Read(ControlsPath);
+        var extras = TruckParts.Read(path);
         TruckParts.PlaceStill(src, extras, false);
         // (Her dash compass's drum is left out of her merged body and drawn turning: scripts/CabCompass.cs.)
         var drum = CabCompass.Find(src);
@@ -462,11 +441,11 @@ public partial class Drive : Node3D
         bool tracked = _T.track != null && TrackGear.Exported(_t.spec);
         if (tracked)
         {
-            _track = new TrackGear(_t.spec, _T);
+            _r.track = new TrackGear(_t.spec, _T);
             _body.AddChild(_track.Root);
         }
         // Parts of her that turn as her state says (a spade anchor: scripts/Movers.cs).
-        if (Movers.Any(ControlsPath)) _movers = new Movers(model, ControlsPath, _body);
+        if (Movers.Any(path)) _r.movers = new Movers(model, path, _body);
         for (int i = 0; i < _t.wheels.Count; i++)
         {
             var holder = new Node3D { Name = $"Wheel{i}" };
@@ -482,34 +461,34 @@ public partial class Drive : Node3D
         wheel.Free();
         BuildControls(model);
         // What moves on her beyond these: a cab that tips, a crane, the hook; her dials; her cab light.
-        _parts = new TruckParts(model, _body, ControlsPath, _T);
+        _r.parts = new TruckParts(model, _body, path, _T);
         _parts.TakeIntoCab(_controls);
-        _dials = new Dials(model, _parts, _T);
+        _r.dials = new Dials(model, _parts, _T);
         // Her dash GPS (scripts/GpsUnit.cs), on a whole place with its chart: in her cab at her works' place.
         if (_c.Place != null && Godot.FileAccess.FileExists($"res://data/places/{_c.Place.Id}/gps.json") && _T.trailer == null)
         {
             var w = System.Text.Json.JsonDocument.Parse(Godot.FileAccess.GetFileAsString($"res://data/sim/vehicles/{_t.spec}.json")).RootElement.GetProperty("works").GetProperty("cab");
             var mp = w.GetProperty("map");
             float lettering = w.TryGetProperty("lettering", out var lt) ? (float)lt.GetDouble() : 1;
-            var dtb = TruckParts.Read(ControlsPath).DesignToBody;
+            var dtb = TruckParts.Read(path).DesignToBody;
             var parent = _parts.Cab ?? _body;
-            _gps = new GpsUnit(_c.Place, parent, _parts.InCabFrame(Transform3D.Identity), new Vector3((float)mp[0].GetDouble(), (float)mp[1].GetDouble(), (float)mp[2].GetDouble()), lettering, dtb, gpsScreen, FromControl);
+            _r.gps = new GpsUnit(_c.Place, parent, _parts.InCabFrame(Transform3D.Identity), new Vector3((float)mp[0].GetDouble(), (float)mp[1].GetDouble(), (float)mp[2].GetDouble()), lettering, dtb, gpsScreen, FromControl);
             _controls.AddRange(_gps.Buttons);
         }
         // Her CB set (scripts/CabRadio.cs).
         if (_T.trailer == null)
         {
             using var doc = System.Text.Json.JsonDocument.Parse(Godot.FileAccess.GetFileAsString($"res://data/sim/vehicles/{_t.spec}.json"));
-            _cb = new CabRadio(doc.RootElement.GetProperty("works").GetProperty("cab"), _T.driverEye, TruckParts.Read(ControlsPath).DesignToBody, _parts.Cab ?? _body, _parts.InCabFrame, _controls, FromControl);
+            _r.cb = new CabRadio(doc.RootElement.GetProperty("works").GetProperty("cab"), _T.driverEye, TruckParts.Read(path).DesignToBody, _parts.Cab ?? _body, _parts.InCabFrame, _controls, FromControl);
             _controls.AddRange(_cb.Keys);
         }
         if (drum is { } d)
         {
             // (A tipping cab's pieces come out in her cab's own frame, as the drum's middle is then.)
             var at = new Transform3D(Basis.Identity, d.at);
-            _compass = d.inCab && _parts.Cab != null ? new CabCompass(_parts.Cab, at, d.radius, d.height) : new CabCompass(_body, at, d.radius, d.height);
+            _r.compass = d.inCab && _parts.Cab != null ? new CabCompass(_parts.Cab, at, d.radius, d.height) : new CabCompass(_body, at, d.radius, d.height);
         }
-        _cabLamp = new CabLamp(_parts, _controls.Find(c => c.Id == "dome")?.Mesh ?? "");
+        _r.cabLamp = new CabLamp(_parts, _controls.Find(c => c.Id == "dome")?.Mesh ?? "");
         Draw(1, 0);
     }
 
@@ -517,7 +496,7 @@ public partial class Drive : Node3D
     void BuildControls(PackedScene model)
     {
         var src = model.Instantiate<Node3D>();
-        foreach (var d in ControlsData())
+        foreach (var d in ControlsData(_t.spec))
         {
             string pre = $"{d.mesh}_";
             var mesh = TruckMerge.Merge(src, n => n.Name.ToString().StartsWith(pre));
@@ -529,18 +508,24 @@ public partial class Drive : Node3D
             _controls.Add(c);
         }
         src.Free();
-        _hands = new CabHands(_controls, this, _s);
+        _r.hands = new CabHands(_controls, _r.root, _s);
         _hands.Pulse = (h, i, sec) => { if (h >= 0 && _p.Xr) (h == 0 ? _p.Left : _p.Right).TriggerHapticPulse("haptic", 0, i, sec, 0); };
-        _bay = new EngineBay(model, _body, ControlsPath, this, _s, FromControl);
+        _r.bay = new EngineBay(model, _body, ControlsPathOf(_t.spec), _r.root, _s, FromControl);
         _bay.Hands.Pulse = _hands.Pulse;
+        // Her parts that come off by hand (step 3: starter, radiator, bonnet top), their bolts worked by the toolkit's spanner.
+        _r.hook = new HookHands(_sim, _t, _r.root, ME, (x, z) => _c.HeightAt(x, z), SayAll);
+        _r.partHands = new PartHands(_sim, _t, model, _body, ControlsPathOf(_t.spec), this, ME, (x, z) => _c.HeightAt(x, z), SayAll);
+    }
+
+    /// <summary>What your own hands have, whichever truck you are at: the tools, the kit, his card, your maps; and the marks on the screen.</summary>
+    void BuildHands()
+    {
         // The tools and supplies on a mat on the ground at her left, by her nose (in the barn: on its bench, BenchHomes).
         var matAt = W(Vehicle.DesignToWorld(_t, new[] { -1.75, 0, -2.2 }));
         matAt.Y = _c.HeightAt(matAt.X, matAt.Z);
         var fwd = W(Vehicle.DesignToWorld(_t, new[] { 0.0, 0, -1 })) - W(Vehicle.DesignToWorld(_t, new[] { 0.0, 0, 0 }));
         _tools = new Toolkit(_sim, _bay, ME, this, matAt, MathF.Atan2(-fwd.X, -fwd.Z), (c, v, r) => SayRef(c, v, r), BenchHomes);
-        // Her parts that come off by hand (step 3: starter, radiator, bonnet top), their bolts worked by the toolkit's spanner.
-        _hook = new HookHands(_sim, _t, this, ME, (x, z) => _c.HeightAt(x, z), SayAll);
-        _strap = new StrapHands(_sim, ID, this, ME, DesignOf, (x, z) => _c.HeightAt(x, z), SayAll);
+        _strap = new StrapHands(_sim, FIRST, this, ME, DesignOf, (x, z) => _c.HeightAt(x, z), SayAll);
         _strap.Feet(() => _p.Eye.GlobalPosition);
         _rope = new RopeHands(_sim, this, ME, DesignOf, (x, z) => _c.HeightAt(x, z), SayAll);
         _rope.Feet(() => _p.Eye.GlobalPosition);
@@ -550,8 +535,6 @@ public partial class Drive : Node3D
         _shovel.Feet(() => _p.Eye.GlobalPosition);
         _bag = new BagHands(_sim, this, ME, DesignOf, (x, z) => _c.HeightAt(x, z), SayAll);
         _bag.Feet(() => _p.Eye.GlobalPosition);
-        _partHands = new PartHands(_sim, _t, model, _body, ControlsPath, this, ME, (x, z) => _c.HeightAt(x, z), SayAll);
-        _tools.Parts = _partHands;
         // The old mechanic's opinion, asked for (step 4: sim/Hints.cs).
         _mechanic = new MechanicCard(this);
         // Your paper map and hand compass: M and K, or a grip over the shoulder and at the belt.
@@ -600,7 +583,7 @@ public partial class Drive : Node3D
 
     void SayAll(string control, double value, string @ref, double[] args)
     {
-        _due.Add(new Intent { playerId = ME, targetId = ID, control = control, value = value, @ref = @ref, args = args });
+        _due.Add(new Intent { playerId = ME, targetId = KitTarget(control, @ref), control = control, value = value, @ref = @ref, args = args });
         GD.Print($"[drive] {control} {value:0.##} {@ref}{(args != null ? " " + string.Join(",", System.Linq.Enumerable.Select(args, a => a.ToString("0.##"))) : "")}");
     }
 
@@ -625,8 +608,8 @@ public partial class Drive : Node3D
     void Board()
     {
         if (_seated) return;
-        // (Not into a cab tipped forward off her engine: the model would not take it.)
-        if (Simulation.CabTipped(_t)) return;
+        // (Not into a seat taken, a trailer, or a cab tipped forward off her engine: the model would not take it.)
+        if (SeatRefusal() is string no) { Note(no); return; }
         _seated = true;
         _bay.Hands.ReleaseAll();
         _tools.LetGoAll();
@@ -826,6 +809,7 @@ public partial class Drive : Node3D
     void Controls(double dt)
     {
         double throttle = 0, brake = 0;
+        if (BoardCheck) RunBoardCheck();
         if (Auto) { AutoDrive(); return; }
         if (HandCheck) { RunHandCheck(); return; }
         if (DeskCheck) RunDeskCheck();
@@ -1310,15 +1294,17 @@ public partial class Drive : Node3D
     {
         if (_sim == null) return;
         Controls(delta);
+        ChooseFocus();
+        Live();
         if (!_seated && _reticle != null && (_p.Xr || Input.MouseMode != Input.MouseModeEnum.Captured)) _reticle.Visible = false;
         _acc += Math.Min(delta, 0.1);
         _clock.Restart();
         int ticks = 0;
         while (_acc >= DT && ticks < 6)
         {
-            Array.Copy(_t.pos, _prevPos, 3);
-            Array.Copy(_t.quat, _prevQuat, 4);
-            _others.Sync(_sim, ID);
+            foreach (var rig in _rigs.Values)
+                if (rig.live) { Array.Copy(rig.t.pos, rig.prevPos, 3); Array.Copy(rig.t.quat, rig.prevQuat, 4); }
+            _others.Sync(_sim, _shown);
             for (int k = _later.Count - 1; k >= 0; k--)
                 if (_later[k].at <= _sim.time) { Say(_later[k].control, _later[k].value); _later.RemoveAt(k); }
             _sim.Step(_due, DT);
@@ -1328,8 +1314,16 @@ public partial class Drive : Node3D
             ticks++;
         }
         if (ticks > 0) _simMs = _simMs * 0.9 + _clock.Elapsed.TotalMilliseconds / ticks * 0.1;
-        foreach (var c in _controls) c.Sync(_t);
-        _bay.Sync(_t, delta);
+        foreach (var rig in _rigs.Values)
+        {
+            if (!rig.live) continue;
+            foreach (var c in rig.controls) c.Sync(rig.t);
+            rig.bay.Sync(rig.t, delta);
+            if (rig == _focus) continue;
+            rig.cb?.Screen.Show(DeadIron.Sim.Rumours.Live(rig.t), rig.t.cb ?? 16, false);
+            rig.partHands.DrawOnHer(rig.t);
+            As(rig, () => Draw(_acc / DT, delta));
+        }
         _tools.Draw(_t, _p.Eye, _p.Xr, HandBases(), new[] { _p.Xr ? _p.GripAt(0) : Vector3.Zero, _p.Xr ? _p.GripAt(1) : Vector3.Zero });
         if (AskMechanic && _sim.time > 1.5) { AskMechanic = false; _mechanic.Toggle(_p.Eye); }
         _mechanic.Update(_t, _sim.items, _p.Xr);
@@ -1376,9 +1370,14 @@ public partial class Drive : Node3D
         // Her sound, from the model as it now stands and your ears where they now are (her gear lever's clunk from
         // the model's `gear` event: softer into neutral, as the web game's).
         double clunk = 0;
-        foreach (var ev in _sim.events) if (ev.kind == "gear") clunk = _t.gear == 0 ? 0.4 : 1;
+        foreach (var ev in _sim.events) if (ev.kind == "gear" && ev.truck == ID) clunk = _t.gear == 0 ? 0.4 : 1;
         _sim.events.Clear();
         _audio.Post(_t, _sim.time, _p.Eye.GlobalTransform, clunk, _sim.ground.Surface(_t.pos[0], _t.pos[2]), _seated && !Outside ? 1 : 0, WaterHeard(delta), _body.GlobalTransform * EngineHeard());
+        // (Another left running, or rolling with her hook out, is heard from where she is.)
+        foreach (var rig in _rigs.Values)
+            if (rig.live && rig != _focus)
+                As(rig, () => _audio.Post(_t, _sim.time, _p.Eye.GlobalTransform, 0, _sim.ground.Surface(_t.pos[0], _t.pos[2]), 0, _audio.NoWater(), _body.GlobalTransform * EngineHeard()));
+        if (_focus.grime != null) WreckLook.SeeThrough(_focus.grime, _seated && !Outside, (float)delta);
         ShowView(delta);
         Readout();
     }
@@ -1390,15 +1389,14 @@ public partial class Drive : Node3D
     /// </summary>
     Vector3 EngineHeard()
     {
-        if (_engineHeard is Vector3 v) return v;
+        if (_r.engineHeard is Vector3 v) return v;
         var w = Data.Pack(_t.spec).works?.engine;
         var c = _T.com;
         Vector3 at = w?.fan != null && w.oilFiller != null
             ? (W(w.fan) + W(w.oilFiller)) * 0.5f
             : new Vector3((float)c[0], (float)c[1] + 1, (float)c[2]);
-        return (_engineHeard = at - W(c)).Value;
+        return (_r.engineHeard = at - W(c)).Value;
     }
-    Vector3? _engineHeard;
 
     void Draw(double alpha, double dt)
     {
@@ -1442,6 +1440,7 @@ public partial class Drive : Node3D
         }
         _track?.Update(_holders, _spin, _t.wheels[0].omega, _t.wheels[1].omega, dt);
         _movers?.Update(_t, _T);
+        if (_r != _focus) return;
         if (_seated && _seatBehind && Front)
         {
             var fw0 = -_body.GlobalBasis.Z;
@@ -1612,7 +1611,7 @@ public partial class Drive : Node3D
         if (!_seated)
         {
             bool padIn = !_p.Xr && Pad.I?.InUse == true;
-            text += NearDoor() ? (_p.Xr || padIn ? " · Y: get in" : " · F: get in") : "";
+            text += !NearDoor() ? "" : SeatRefusal() != null ? $" · {SeatRefusal().ToLowerInvariant()}" : _p.Xr || padIn ? " · Y: get in" : " · F: get in";
             var c = _p.Xr ? (_bay.Hands.OnControl(0) ?? _bay.Hands.OnControl(1)) : (_bay.Hands.DeskHeld ?? _bay.Hands.DeskHover);
             if (c != null) text += _p.Xr ? $"\n{c.Label}" : _bay.Hands.DeskHeld != null ? $"\n{c.Label}: working it · {(padIn ? "A or B" : "click or Q")}: let go" : $"\n{c.Label}: {(padIn ? "A" : "click")}";
             text += _tools.Line(_p.Xr);

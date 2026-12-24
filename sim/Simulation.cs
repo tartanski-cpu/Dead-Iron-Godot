@@ -287,7 +287,9 @@ public sealed class Simulation
         about = t.id;
         switch (i.control)
         {
-            case "board": if (t.driver == null && !CabTipped(t)) t.driver = i.playerId; break;
+            case "board": // (a free seat, and nobody already sitting somewhere: seats.ts `seatBoardable`, `seatedAnywhere`)
+                if (t.driver == null && T.trailer == null && !CabTipped(t) && !trucks.Values.Any(o => o.driver == i.playerId || o.passenger == i.playerId)) { t.driver = i.playerId; t.manned = true; }
+                break;
             case "leave":
                 if (t.passenger == i.playerId) t.passenger = null;
                 if (t.driver == i.playerId) { t.driver = null; t.throttle = 0; t.brake = 0; t.starter = false; }

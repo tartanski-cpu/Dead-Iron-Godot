@@ -43,7 +43,13 @@ public sealed class PartHands
     readonly Func<float, float, float> _ground;
     readonly Action<string, double, string, double[]> _say;
     readonly Dictionary<string, Shape> _shapes = new();
-    readonly Dictionary<string, MeshInstance3D> _loose = new();
+    /// <summary>
+    /// The loose parts drawn, one set for the game whichever truck you are at; and every kind's parts' shapes, as
+    /// its first truck was made ready (a part off one kind lies about, or is held, beside a truck of another).
+    /// </summary>
+    static readonly Dictionary<string, MeshInstance3D> _loose = new();
+    static readonly Dictionary<(string kind, string place), Shape> _all = new();
+    static Shape Of(LoosePart o) => _all.GetValueOrDefault((o.kind, o.place));
     readonly MultiMeshInstance3D _heads;
     readonly StandardMaterial3D _ghostMat;
     readonly bool[] _gripWas = new bool[2];
@@ -94,6 +100,8 @@ public sealed class PartHands
         _me = me;
         _ground = ground;
         _say = say;
+        // (A new game's first truck: the last game's loose parts went with its scene.)
+        foreach (var id in _loose.Keys.Where(id => !GodotObject.IsInstanceValid(_loose[id]) || !_loose[id].IsInsideTree()).ToList()) _loose.Remove(id);
         _ghostMat = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.75f, 0.9f, 0.85f, 0.35f),
@@ -122,6 +130,7 @@ public sealed class PartHands
             bolts += s.bolts.Length;
             (s.lie, s.lift) = Lie(s.box);
             _shapes[id] = s;
+            _all.TryAdd((t.spec, id), new Shape { place = s.place, label = s.label, mesh = s.mesh, box = s.box, lie = s.lie, lift = s.lift });
         }
         src.Free();
         GD.Print($"[parts] drawn apart: {string.Join(", ", _shapes.Keys)} ({bolts} bolts)");
@@ -234,7 +243,7 @@ public sealed class PartHands
     /// <summary>A place's grip on her in the world.</summary>
     public Vector3 GripWorld(string place) => _body.GlobalTransform * _shapes[place].grip;
     /// <summary>Where a loose part lies (its grip, world).</summary>
-    public Vector3 LyingWorld(string id) => LyingAt(_sim.parts[id], _shapes[_sim.parts[id].place]).Origin;
+    public Vector3 LyingWorld(string id) => LyingAt(_sim.parts[id], Of(_sim.parts[id])).Origin;
 
     /// <summary>A bolt turned out, or in if it is out.</summary>
     public void Turn(Bolt b) => _say("bolt", b.i, b.place, new double[] { b.@out ? 0 : 1 });
@@ -321,7 +330,7 @@ public sealed class PartHands
     {
         foreach (var o in _sim.parts.Values)
         {
-            if (o.where != "lying" || !_shapes.TryGetValue(o.place, out var s)) continue;
+            if (o.where != "lying" || Of(o) is not Shape s) continue;
             var local = LyingAt(o, s).AffineInverse() * p;
             if (s.box.Grow(pad).HasPoint(local)) return o;
         }
@@ -400,10 +409,57 @@ public sealed class PartHands
         for (int h = 0; h < 2; h++) if (HeldIn(h) is LoosePart o) Lay(o, eye, look);
     }
 
+    /// <summary>You are at another truck now: no ghost of a held part on this one, nothing looked at.</summary>
+    public void Leave()
+    {
+        _deskOn = _deskLying = null;
+        foreach (var s in _shapes.Values) s.ghost.Visible = false;
+    }
+
+    /// <summary>Each part on her given a wreck's look (scripts/WreckLook.cs).</summary>
+    public void Dress(Action<MeshInstance3D> dress) { foreach (var s in _shapes.Values) dress(s.onHer); }
+
     // ---- drawing ----
 
     /// <summary>Each frame: her parts on her or not, their bolts' heads, the loose ones in hands or lying, and the pale copy where a held one would go.</summary>
     public void Draw(TruckState t, Camera3D eye, bool xr, Basis[] hands, Vector3[] grips)
+    {
+        DrawOnHer(t);
+        var seen = new HashSet<string>();
+        foreach (var o in _sim.parts.Values)
+        {
+            if (Of(o) is not Shape s) continue;
+            seen.Add(o.id);
+            if (!_loose.TryGetValue(o.id, out var m))
+            {
+                m = new MeshInstance3D { Mesh = s.mesh, Name = o.id };
+                _parent.AddChild(m);
+                _loose[o.id] = m;
+            }
+            if (o.where == "held" && o.holder == _me)
+            {
+                Vector3 g;
+                if (xr) { m.GlobalTransform = new Transform3D(hands[o.hand], grips[o.hand]); g = grips[o.hand]; }
+                else
+                {
+                    // Desktop: low before the eyes, as she sits on her.
+                    var b = eye.GlobalBasis;
+                    g = eye.GlobalPosition + b * new Vector3(0.15f, -0.45f, -0.75f);
+                    m.GlobalTransform = new Transform3D(_body.GlobalBasis, g);
+                }
+                if (_shapes.TryGetValue(o.place, out var here) && (xr ? Offered(o, g, t) : Loose.FitsOn(o, t))) here.ghost.Visible = true;
+            }
+            else m.GlobalTransform = LyingAt(o, s);
+        }
+        foreach (var id in _loose.Keys.Where(id => !seen.Contains(id)).ToList())
+        {
+            _loose[id].QueueFree();
+            _loose.Remove(id);
+        }
+    }
+
+    /// <summary>Her parts on her or not and their bolts' heads (all there is of her when you are at another truck).</summary>
+    public void DrawOnHer(TruckState t)
     {
         int k = 0;
         var mm = _heads.Multimesh;
@@ -423,37 +479,6 @@ public sealed class PartHands
                 mm.SetInstanceTransform(k, new Transform3D(basis, s.bolts[i] + n * 0.006f));
             }
         }
-        var seen = new HashSet<string>();
-        foreach (var o in _sim.parts.Values)
-        {
-            if (!_shapes.TryGetValue(o.place, out var s)) continue;
-            seen.Add(o.id);
-            if (!_loose.TryGetValue(o.id, out var m))
-            {
-                m = new MeshInstance3D { Mesh = s.mesh, Name = o.id };
-                _parent.AddChild(m);
-                _loose[o.id] = m;
-            }
-            if (o.where == "held" && o.holder == _me)
-            {
-                Vector3 g;
-                if (xr) { m.GlobalTransform = new Transform3D(hands[o.hand], grips[o.hand]); g = grips[o.hand]; }
-                else
-                {
-                    // Desktop: low before the eyes, as she sits on her.
-                    var b = eye.GlobalBasis;
-                    g = eye.GlobalPosition + b * new Vector3(0.15f, -0.45f, -0.75f);
-                    m.GlobalTransform = new Transform3D(_body.GlobalBasis, g);
-                }
-                if (xr ? Offered(o, g, t) : Loose.FitsOn(o, t)) s.ghost.Visible = true;
-            }
-            else m.GlobalTransform = LyingAt(o, s);
-        }
-        foreach (var id in _loose.Keys.Where(id => !seen.Contains(id)).ToList())
-        {
-            _loose[id].QueueFree();
-            _loose.Remove(id);
-        }
     }
 
     /// <summary>The readout's line: the part in hand, or the one looked at.</summary>
@@ -461,7 +486,7 @@ public sealed class PartHands
     {
         bool pad = !xr && Pad.I?.InUse == true;
         var held = HeldIn(1) ?? HeldIn(0);
-        if (held != null && _shapes.TryGetValue(held.place, out var s))
+        if (held != null && Of(held) is Shape s)
         {
             string where = Loose.FitsOn(held, t) ? (xr ? "offer it up to the pale one: let go to put it on" : $"{(pad ? "A" : "click")} at the pale one: put it on") : "";
             string down = xr ? "let go: set it down" : $"{(pad ? "B" : "Q")}: set it down";
@@ -469,7 +494,7 @@ public sealed class PartHands
         }
         if (xr) return "";
         if (_deskOn != null) return $"\n{_shapes[_deskOn].label}, loose: {(pad ? "A" : "click")}: take it off";
-        if (_deskLying != null && _sim.parts.TryGetValue(_deskLying, out var l)) return $"\n{_shapes[l.place].label}: {(pad ? "A" : "click")}: pick it up";
+        if (_deskLying != null && _sim.parts.TryGetValue(_deskLying, out var l)) return $"\n{Of(l)?.label}: {(pad ? "A" : "click")}: pick it up";
         return "";
     }
 }
