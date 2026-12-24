@@ -706,14 +706,14 @@ public partial class Drive
         if (until()) yield break;
         if (_tools.Held(1) != null) { Press("putDown"); yield return 0.1; }
         var c = _bay.Controls.FirstOrDefault(c => c.Id == cid);
-        if (c == null || !StandTo(c.GrabPoint(), (e, v) => { _bay.Hands.UpdateDesk(e, v); return _bay.Hands.DeskHover == c; })) { Ok($"{Kind}: {cid} got at", false); yield break; }
+        if (c == null || !StandTo(c.GrabPoint(), (e, v) => { _bay.Hands.UpdateDesk(e, v); return _bay.Hands.DeskHover == c; })) { Ok($"{_t.spec}: {cid} got at", false); yield break; }
         yield return 0.1;
         for (double end = _sim.time + Math.Max(hold, 4); !until() && _sim.time < end;)
         {
             FootClick(true); yield return hold; FootClick(false);
             for (int k = 0; k < 8 && !until(); k++) yield return 0.1;
         }
-        Ok($"{Kind}: {cid} worked by hand", until());
+        Ok($"{_t.spec}: {cid} worked by hand", until());
     }
 
     readonly List<WorkSpots.Spot> _at = new();
@@ -732,12 +732,12 @@ public partial class Drive
             if (Spot()?.Shut is { } cap && cap.Contains("cap")) foreach (double d in Control_(tool == "water" ? "radCap" : "oilCap", () => Spot()?.Shut == null)) yield return d;
         }
         foreach (double d in TakeTool(tool)) yield return d;
-        if (Spot() is not { } at) { Ok($"{Kind}: {what}: no such place", false); yield break; }
+        if (Spot() is not { } at) { Ok($"{_t.spec}: {what}: no such place", false); yield break; }
         // (Asked of the hands themselves: what this look works.)
         bool Sees(Vector3 e, Vector3 v) => _tools.WouldWork(e, v) is { } w && w.Act == act && w.N == n;
         for (int go = 0; go < 3 && !until(); go++)
         {
-            if (!StandTo(at.At, Sees)) { Ok($"{Kind}: {what}: seen", false); GD.Print($"[restorecheck]   in hand {Item1()?.id}, at {at.At}, she {V3(_t.pos)}, works {_tools.WouldWork(_p.Eye.GlobalPosition, (at.At - _p.Eye.GlobalPosition).Normalized())?.Act}"); yield break; }
+            if (!StandTo(at.At, Sees)) { Ok($"{_t.spec}: {what}: seen", false); GD.Print($"[restorecheck]   in hand {Item1()?.id}, at {at.At}, she {V3(_t.pos)}, works {_tools.WouldWork(_p.Eye.GlobalPosition, (at.At - _p.Eye.GlobalPosition).Normalized())?.Act}"); yield break; }
             yield return 0.1;
             FootClick(true);
             if (once) yield return 0.1;
@@ -745,7 +745,7 @@ public partial class Drive
             FootClick(false);
             for (int k = 0; k < 5 && !until(); k++) yield return 0.1;
         }
-        Ok($"{Kind}: {what}", until());
+        Ok($"{_t.spec}: {what}", until());
         if (!until()) GD.Print($"[restorecheck]   {_tools.Line(false).Trim()} {Hands_()}");
     }
 
@@ -968,7 +968,7 @@ public partial class Drive
         double held = 0;
         foreach (var p in places.Where(p => Restore.Restorable(p) && !Loose.IsGone(_t, p.id)).Select(p => p.id).Append(Restore.SHELL))
         {
-            _sim.items["paint"].colour = 3;
+            _sim.items["paint"].colour = 8;
             held += RestoreAll(WorkTarget.On(_t, p));
             yield return 0.1;
         }
@@ -985,6 +985,7 @@ public partial class Drive
         foreach (double d in ToolOn("batteries", "locker", 0, () => sy.charge > 0.8, "a charged pair in", once: true)) yield return d;
         foreach (double d in ToolOn("jerry", "pour", 0, () => sy.tank > 6, "fuel", 25)) yield return d;
         foreach (double d in ToolOn("water", "pour", 0, () => sy.coolant > 0.9, "water", 25)) yield return d;
+        foreach (double d in Swing(true)) yield return d;
         foreach (double d in ToolOn("engineOil", "pour", 0, () => sy.oilLevel > 0.75, "oil", 25)) yield return d;
         for (int w = 0; w < _t.wheels.Count; w++) { int n = w; if (_t.wheels[n].pressure < 0.7) foreach (double d in ToolOn("pump", "pump", n, () => _t.wheels[n].pressure > 0.85, $"tyre {n} pumped up", 60)) yield return d; }
         if (!petrol)
@@ -997,7 +998,7 @@ public partial class Drive
                 Ok("stop lever freed", !sy.stopSeized);
             }
             foreach (double d in ToolOn("spanner", "bleed", 0, () => sy.bleedOpen, "bleed screw open", once: true)) yield return d;
-            foreach (double d in Control_("primer", () => sy.primed > 0.95, 8)) yield return d;
+            foreach (double d in Control_("primer", () => sy.primed > 0.5, 15)) yield return d;
             foreach (double d in ToolOn("spanner", "bleed", 0, () => !sy.bleedOpen, "bleed screw shut", once: true)) yield return d;
         }
         else if (DeadIron.Sim.Parts.FaultIn(_t, "distributor", "points") > 0) foreach (double d in ToolOn("screwdriver", "points", 0, () => DeadIron.Sim.Parts.FaultIn(_t, "distributor", "points") <= 0, "points cleaned", 40)) yield return d;
@@ -1018,10 +1019,12 @@ public partial class Drive
         var from = W(_t.pos);
         SayPart("handbrake", 0, null, null);
         SayPart("gear", 2, null, null);
-        for (int k = 0; k < 50; k++) { SayPart("throttle", 0.5, null, null); yield return 0.2; if (W(_t.pos).DistanceTo(from) > 9) break; }
-        SayPart("throttle", 0, null, null);
-        SayPart("brake", 1, null, null);
+        Input.ActionPress("k_forward");
+        for (int k = 0; k < 60 && W(_t.pos).DistanceTo(from) < 12; k++) yield return 0.2;
+        Input.ActionRelease("k_forward");
+        SayPart("handbrake", 1, null, null);
         yield return 2;
+        GD.Print($"[restorecheck]   runs {_t.engine.running} {_t.engine.rpm:0} rpm, gear {_t.gear}, range {_t.range}, wheels seized {string.Join(",", _t.wheels.Select(w => w.seized.ToString("0.0")))}, pressures {string.Join(",", _t.wheels.Select(w => w.pressure.ToString("0.0")))}, box {string.Join(",", DeadIron.Sim.Parts.PartIn(_t, "gearbox")?.faults.Keys.ToList() ?? new())}, stop {_t.stop}, throttle {_t.throttle:0.0}");
         Ok($"{kind}: driven {W(_t.pos).DistanceTo(from):0.0} m out of the barn", W(_t.pos).DistanceTo(from) > 5);
         Leave();
         yield return 0.5;

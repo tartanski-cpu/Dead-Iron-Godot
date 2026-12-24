@@ -366,7 +366,7 @@ public partial class Main : Node3D
         _drive.ResumedOthers = saved?.others;
         _drive.ResumedJobs = saved?.jobs;
         Drive.WithJobs = !checking || _jobcheck;
-        Drive.WithRumours = !checking || _rumourcheck || _jobcheck;
+        Drive.WithRumours = !checking || _rumourcheck || _jobcheck || Drive.RestoreCheck == "full";
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
         // (Not in a casualty brought in and paid for: her owner has her back.)
         _drive.Sim.shopSeed = RumourWorld.Seed is { } deal ? (int)deal : (int)(GD.Randi() % 1000000);

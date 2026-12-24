@@ -1139,7 +1139,7 @@ public partial class Drive : Node3D
         // (A button on her right under the ring has the click, not a hook that hangs somewhere behind it.)
         bool button = false;
         if (on && kitFree && !kitBusy) { h.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z); button = h.DeskHover is PushButton; }
-        _hook.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && !button && (_hook.Busy || !kitBusy));
+        _hook.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && !button && (_hook.Busy || !kitBusy), kitFree && !kitBusy ? h.DeskHover?.GrabPoint() : null);
         _strap.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_strap.Busy || !kitBusy));
         _rope.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_rope.Busy || !kitBusy));
         _anchor.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_anchor.Busy || !kitBusy));

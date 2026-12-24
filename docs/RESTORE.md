@@ -39,3 +39,25 @@ painted, with no hole open, is restored: its look becomes a new one and its cell
 - The dents are dealt over this skin's points, so a given wreck's are not in the same spots as in the web game.
 - The web game's small painted tiles on the paint are not drawn: rust, moss, wear and work are.
 - Accessories are not in the skins yet.
+- Power tools run off the barn's sockets only: no field generator yet.
+- The makers' stock days, buying and selling whole trucks, camouflage paint, greasing hinges, the washing lance
+  and tool boxes that have to be carried are not here. The recovery kit laid out, ruts and the barn crane's
+  place are not saved.
+
+## Checks
+
+`tests/Golden -- --workshop <ranger|scout|laird|drover|brock|tools>`: the rules, in the model alone.
+
+In the game, `--place=saddell --restorecheck=<plan>,<dir>` works the real hands through a job (`scripts/RestoreBot.cs`)
+and quits; `--truck=<kind>`, `--blind` for no pictures:
+
+| plan | what |
+|---|---|
+| `hands` | every bolt, panel, door and wheel off and back |
+| `metal` | one panel from rust to paint |
+| `engine` | engine and gearbox out by the crane, washed, rebuilt, back in |
+| `board` | a part ordered and fitted |
+| `tools` | every diagnosis tool and fluid |
+| `full` (`--rumourseed=N`) | a rumoured wreck found, brought home, restored, started and driven out |
+
+`full` moves her home by her pose rather than a tow, and does the metalwork by the rules rather than by hand.

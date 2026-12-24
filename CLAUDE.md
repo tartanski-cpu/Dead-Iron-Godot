@@ -10,6 +10,7 @@ in `tartanski-cpu/Dead-Iron` (its `docs/GODOT_PORT.md` is the plan). Read `docs/
 `docs/RUMOURS.md`: the radio's tips, the rumoured wrecks and barn finds, the notebook (`sim/Rumours.cs`, `scripts/RumourWorld.cs`, `data/rumours.json`).
 `docs/ROTATOR.md`: the Drover as a rotator (`data/sim/refits/drover.json` over her pack; `TruckState.lines`; `scripts/RotatorRig.cs`, `RotatorRemote.cs`).
 `docs/JOBS.md`: heavy recovery jobs: calls, spots off the real roads proved in the model, pay (`sim/Jobs.cs`, `scripts/JobWorld.cs`, `data/jobs.json`, `data/places/<id>/jobs.json`).
+`docs/RESTORE.md`: taking a truck to bits and restoring her: skins with every part apart, bolts, metalwork, engine by crane, washer and kits, order board (`sim/Loose.cs`, `Restore.cs`, `Hoist.cs`, `Workshop.cs`, `Shop.cs`; `scripts/TruckSkin.cs`, `Toolkit.cs`, `PartHands.cs`, `ShopBoard.cs`); checks `--restorecheck=<plan>,<dir>`.
 
 - **The owner is a naval architect and doesn't write code.** Engineering terms are welcome;
   explain everything else in plain words. He tests in the headset and on desktop.
