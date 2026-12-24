@@ -87,7 +87,11 @@ public static class GameSave
         t.starter = false;
         t.handbrake = true;
         t.speed = 0;
-        t.pulled = null; t.haul = null; t.slung = null; t.scrape = null;
+        Vehicle.Refit(t);   // (saved before she was a rotator: her other lines and legs)
+        // (A hook left on another truck comes home: that truck may not be here.)
+        for (int k = 0; k < t.LineCount(); k++)
+            if (t.Line(k) is { hook: "anchored" } w0 && w0.anchor?.Contains('/') == true) { w0.hook = "home"; w0.anchor = null; w0.via = null; w0.cable = Winch.SpecOf(t, k).minCable; }
+        t.pulled = null; t.pulls = null; t.haul = null; t.slung = null; t.scrape = null;
         if (t.engine != null) { t.engine.running = false; t.engine.cranking = false; t.engine.rpm = 0; t.engine.firing = 0; t.engine.torque = 0; t.engine.turbo = 0; }
         foreach (var w in t.wheels) w.omega = 0;
         return t;

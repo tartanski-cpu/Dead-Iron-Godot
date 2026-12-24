@@ -72,6 +72,8 @@ public sealed class VehicleSpec
     public WaterSpec water;
     public WinchSpec winch;
     public Crane crane;
+    /// <summary>A rotator's winches beside her first (docs/ROTATOR.md); null for any other truck.</summary>
+    public WinchSpec[] lines;
     public Snorkel snorkel;
     public Dictionary<string, double[]> towPoints;
     public Dictionary<string, string> slots;
@@ -174,7 +176,8 @@ public sealed class Rub { public double[] ends; public double half, sides, lengt
 public sealed class AxleEnd { public double inboard, tube; }
 public sealed class Body { public Rub rub; public double[][] points; public double[] posts; public double postRadius, stiffness, damping, mu, grip; public AxleEnd axleEnd; }
 public sealed class WaterSpec { public double @float, bottom, top, drag, bow, bowDepth; }
-public sealed class WinchSpec { public double[] fairlead, hookRest; public double maxCable, minCable, speed, speedRpm, pull, stiffness, damping, hookReach, efficiency; }
+/// <summary>A winch: where its cable leaves her (`fairlead`; a crane's by the jib's head, a rotator's other boom line `boomX` m to the right of the head's middle), its hook's rest, and its ratings.</summary>
+public sealed class WinchSpec { public string id, label; public double? boomX; public double[] fairlead, hookRest; public double maxCable, minCable, speed, speedRpm, pull, stiffness, damping, hookReach, efficiency; }
 /// <summary>A spade anchor (sim/Spade.cs): the arms' pivot and the blade's edge from it (design frame, folded), how far it swings down (rad), seconds to wind, what it holds (N) set from `setFrom` of that to all of it over `setLength` m ploughed, its spring, its drag going forward, its hold by softness [soft, share] and by surface.</summary>
 public sealed class SpadeSpec { public double[] pivot, tip, surface; public double down, wind, rated, setFrom, setLength, stiffness, damping, plough; public double[][] soil; }
 public sealed class Snorkel { public double[] head; }
@@ -185,10 +188,14 @@ public sealed class Ctis { public double inflate, deflate, floor, ratedRpm; }
 /// <summary>A cab-over's cab tipping forward off her engine: `hinge` [y, z] in her design frame, `deg` how far, `rate` deg/s (config.ts `cabTilt`).</summary>
 public sealed class CabTilt { public double[] hinge; public double deg, rate; }
 public sealed class Extend { public double most, rate; }
-public sealed class Legs { public double[] at; public double reach, drop, rate, set, stiffness, damping, mu; }
+public sealed class Legs { public double[] at; public double reach, drop, rate, set, stiffness, damping, mu;
+    /// <summary>Where along her a second pair stands (a rotator's), or null for the one pair.</summary>
+    public double? frontZ; }
 public sealed class Crane
 {
     public double[] pivot, luffDeg;
+    /// <summary>Her first line's place across the boom's head (m from its middle, + right); the boom's own mass (kg), which moves with it (0: not modelled); the load moment (N m about the slewing ring) at which its cut-out stops it (0: none).</summary>
+    public double headX, boomMass, moment;
     public double length, slewMaxDeg, startDeg, stowDeg, slewRate, luffRate, hookDrop, hookSpeed;
     public bool hand;
     public Extend extend;

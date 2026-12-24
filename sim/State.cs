@@ -41,6 +41,10 @@ public sealed class WinchState
     public bool slipping;
     /// <summary>The cable run through a snatch block on a strapped tree (the web's `WinchState.via`), or null.</summary>
     public ViaState via;
+    /// <summary>Parts of cable between the winch and its hook, through a tackle block (1: none): the hook gets that many times the tension.</summary>
+    public int falls = 1;
+    /// <summary>A rotator's other lines' own lever: 1 in, -1 out (her first is `winchLever`).</summary>
+    public double lever;
 }
 
 /// <summary>A snatch block the cable runs through: the strap it hangs on, where it is (world), the most its two lines put on it this tick (N).</summary>
@@ -57,7 +61,9 @@ public sealed class SpadeState
     public double sink, load;
 }
 
-public sealed class JibState { public double slew, luff, turn, raise, brace, ext, tele; public double[] legs = new double[2]; }
+public sealed class JibState { public double slew, luff, turn, raise, brace, ext, tele; public double[] legs = new double[2];
+    /// <summary>What each leg's foot carries (N), and the boom's load moment as a share of its rating (over 1 the cut-out has it).</summary>
+    public double[] legLoad = new double[2]; public double moment; }
 
 /// <summary>A part in one of her slots that is not simply her own as she came (sim/catalogue.ts FittedPart).</summary>
 public sealed class FittedPart
@@ -106,6 +112,14 @@ public sealed class TruckState
     /// <summary>Her spade anchor at her tail, wound down or up (sim/Spade.cs). Made on first use.</summary>
     public SpadeState spade;
     public JibState jib;
+    /// <summary>A rotator's winches beside her first, in the order of her spec's `lines`; null for any other truck.</summary>
+    public List<WinchState> lines;
+    /// <summary>How many winch lines she has, and one of them (0 her first).</summary>
+    public int LineCount() => 1 + (lines?.Count ?? 0);
+    /// <summary>One of her cables runs through this strap's snatch block; one of her hooks is on this truck.</summary>
+    public bool Through(string strap) { for (int k = 0; k < LineCount(); k++) if (Line(k).via?.strap == strap) return true; return false; }
+    public bool Holds(string truck) { for (int k = 0; k < LineCount(); k++) if (Line(k) is { hook: "anchored", anchor: not null } w && w.anchor.StartsWith(truck + "/")) return true; return false; }
+    public WinchState Line(int k) => k == 0 ? winch : lines[k - 1];
     /// <summary>When her cab last began to tip or come down (world time, s); null never: a press while it moves is not taken (simulation.ts `cabTilt`).</summary>
     public double? cabMoved;
     /// <summary>Her cab light switched on at its lens (domeLight.ts; it lights only with the master switch on).</summary>
@@ -124,6 +138,8 @@ public sealed class TruckState
     /// <summary>How she has decayed (sim/Decay.cs); null for a truck that is nobody's wreck.</summary>
     public Decay decay;
     public Pull pulled;
+    /// <summary>A rotator's lines on her (sim/Vehicle.cs), each by `truck#line`: several may pull at once.</summary>
+    public Dictionary<string, Pull> pulls;
     /// <summary>A kinetic rope's pull on her this tick (sim/Rope.cs), or null.</summary>
     public Pull snatch;
     /// <summary>Lifting bags' pushes on her this tick (the web's `haul`, its bags' part: sim/LiftBag.cs); null none.</summary>

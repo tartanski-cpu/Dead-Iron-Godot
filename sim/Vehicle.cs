@@ -59,6 +59,7 @@ public static class Vehicle
             winch = new WinchState { cable = T.winch.minCable },
             jib = T.crane != null ? new JibState { slew = T.crane.stowDeg * Math.PI / 180, luff = T.crane.startDeg * Math.PI / 180 } : null,
         };
+        Refit(t);
         for (int i = 0; i < K.MOUNTS.Count; i++)
         {
             var m = K.MOUNTS[i];
@@ -107,6 +108,22 @@ public static class Vehicle
     static string[] MakeSlots() { var s = new string[16]; for (int i = 0; i < 16; i++) s[i] = "wheel" + i; return s; }
     /// <summary>How much of a track's share of ground a bare road wheel bears on.</summary>
     const double BARE_WHEEL = 0.25;
+
+    /// <summary>A truck given what her kind's refit has and she has not (a new one, or one from an older save): a rotator's lines and second pair of legs.</summary>
+    public static void Refit(TruckState t)
+    {
+        var T = Data.SpecOf(t);
+        int n = T.lines?.Length ?? 0;
+        if (n > 0)
+        {
+            t.lines ??= new List<WinchState>();
+            while (t.lines.Count < n) t.lines.Add(new WinchState { cable = T.lines[t.lines.Count].minCable });
+        }
+        if (t.jib == null) return;
+        int legs = T.crane.legs?.frontZ != null ? 4 : 2;
+        if (t.jib.legs.Length != legs) Array.Resize(ref t.jib.legs, legs);
+        if (t.jib.legLoad.Length != legs) Array.Resize(ref t.jib.legLoad, legs);
+    }
 
     static void Push(V3 f, V3 at)
     {
@@ -233,6 +250,8 @@ public static class Vehicle
         double cargo = t.cargo ?? 0;
         // Another truck's winch cable on her: its pull, where it is hooked.
         if (t.pulled != null) Push(tmp.set(t.pulled.f[0], t.pulled.f[1], t.pulled.f[2]), hp.set(t.pulled.at[0], t.pulled.at[1], t.pulled.at[2]));
+        // A rotator's lines on her, each its own pull.
+        if (t.pulls != null) foreach (var p in t.pulls.Values) Push(tmp.set(p.f[0], p.f[1], p.f[2]), hp.set(p.at[0], p.at[1], p.at[2]));
         // A kinetic rope on her (sim/Rope.cs).
         if (t.snatch != null) Push(tmp.set(t.snatch.f[0], t.snatch.f[1], t.snatch.f[2]), hp.set(t.snatch.at[0], t.snatch.at[1], t.snatch.at[2]));
         // Lifting bags under her (sim/LiftBag.cs).
@@ -815,7 +834,7 @@ public static class Vehicle
         var LG = T.crane?.legs;
         if (t.jib != null && LG != null)
         {
-            for (int sd = 0; sd < 2; sd++)
+            for (int sd = 0; sd < t.jib.legs.Length; sd++)
             {
                 var foot = LegFoot(t, sd);
                 hp.set(foot[0], foot[1], foot[2]).sub(COM).applyQuaternion(quat).add(pos);
@@ -831,6 +850,7 @@ public static class Vehicle
                     if (slide > 1e-3) tmp.addScaledVector(tmp2, -Math.Min(LG.mu * load, slide * 200000) / slide);
                     Push(tmp, hp);
                 }
+                t.jib.legLoad[sd] = load;
                 if (t.engine.running && t.jib.brace != 0)
                 {
                     double most = LG.reach + LG.drop, ext = t.jib.legs[sd];
@@ -895,28 +915,62 @@ public static class Vehicle
         double speed = vel.length();
         if (speed > 0.1) force.addScaledVector(vel, -T.drag * speed);
 
-        // The winch cable (a wrecker's leaves by the head of her jib).
-        if (t.jib != null) { var h = JibHead(t); hp.set(h[0], h[1], h[2]).sub(COM).applyQuaternion(quat).add(pos); }
-        else hp.copy(kit.FAIRLEAD).applyQuaternion(quat).add(pos);
-        bool wasSlipping = t.winch.slipping;
-        // (If the hook is on another truck: where on her, how fast that point moves, and her share of the pull.)
-        // (Through a snatch block the hook may be back on her own tow hook: a double line.)
-        Tow tow = null;
-        if (t.winch.hook == "anchored")
+        // HER BOOM'S OWN WEIGHT, where it is now rather than where it is stowed (her centre of mass has it stowed): a turning pull only.
+        if (t.jib != null && T.crane.boomMass > 0)
         {
-            if (trucks != null) tow = TowPointWorld(trucks, t.winch.anchor, t.winch.via != null ? null : t.id);
-            // (No list of trucks, as the golden traces' steps: her own tow hook only.)
-            else if (t.winch.via != null && t.winch.anchor != null && t.winch.anchor.StartsWith(t.id + "/")) tow = TowPointWorld(new Dictionary<string, TruckState> { [t.id] = t }, t.winch.anchor);
+            var at = JibHead(t, 0);
+            var P = T.crane.pivot;
+            double sl = T.crane.stowDeg * Math.PI / 180, lf = T.crane.startDeg * Math.PI / 180, half = T.crane.length / 2;
+            tmp2.set((at[0] - P[0]) / 2 - Math.Sin(sl) * Math.Cos(lf) * half, (at[1] - P[1]) / 2 - Math.Sin(lf) * half, (at[2] - P[2]) / 2 - Math.Cos(sl) * Math.Cos(lf) * half).applyQuaternion(quat);
+            torque.add(tmp2.cross(tmp.set(0, -T.crane.boomMass * G, 0)));
         }
-        Winch.Step(t, dt, ground, hp, PointVelocity(hp, vPoint), winchForce, hookForce, tow?.at, tow?.vel);
-        if (winchForce.lengthSq() > 0) Push(winchForce, hp);
-        // What the hook's end pulls on: another truck (told for her own step), or this one.
-        if (tow != null)
+
+        // The winch cable (a wrecker's leaves by the head of her jib); a rotator's others after it.
+        double moment = 0;
+        for (int line = 0; line < t.LineCount(); line++)
         {
-            if (tow.truck == t) { if (t.winch.tension > 0) Push(hookForce, towP.set(tow.at[0], tow.at[1], tow.at[2])); }
-            else tow.truck.pulled = t.winch.tension > 0 ? new Pull { at = tow.at, f = new[] { hookForce.x, hookForce.y, hookForce.z } } : null;
+            var w = t.Line(line);
+            bool boom = Winch.OnBoom(t, line);
+            var at = Leaves(t, line);
+            hp.set(at[0], at[1], at[2]).sub(COM).applyQuaternion(quat).add(pos);
+            bool wasSlipping = w.slipping;
+            // (If the hook is on another truck: where on her, how fast that point moves, and her share of the pull.)
+            // (Through a snatch block the hook may be back on her own tow hook: a double line.)
+            Tow tow = null;
+            if (w.hook == "anchored")
+            {
+                if (trucks != null) tow = TowPointWorld(trucks, w.anchor, w.via != null ? null : t.id);
+                // (No list of trucks, as the golden traces' steps: her own tow hook only.)
+                else if (w.via != null && w.anchor != null && w.anchor.StartsWith(t.id + "/")) tow = TowPointWorld(new Dictionary<string, TruckState> { [t.id] = t }, w.anchor);
+            }
+            Winch.Step(t, dt, ground, hp, PointVelocity(hp, vPoint), winchForce, hookForce, tow?.at, tow?.vel, line, tow != null && tow.truck != t ? Data.SpecOf(tow.truck).mass : 0);
+            if (winchForce.lengthSq() > 0)
+            {
+                Push(winchForce, hp);
+                if (boom && T.crane.moment > 0)
+                {
+                    // Its turning pull about the foot of her boom, across her deck.
+                    var P = T.crane.pivot;
+                    tmp.set(at[0] - P[0], at[1] - P[1], at[2] - P[2]).applyQuaternion(quat).cross(winchForce);
+                    moment += Math.Sqrt(Math.Max(0, tmp.lengthSq() - Math.Pow(tmp.dot(up), 2)));
+                }
+            }
+            // What the hook's end pulls on: another truck (told for her own step), or this one.
+            if (tow != null)
+            {
+                if (tow.truck == t) { if (w.tension > 0) Push(hookForce, towP.set(tow.at[0], tow.at[1], tow.at[2])); }
+                else
+                {
+                    var pull = w.tension > 0 ? new Pull { at = tow.at, f = new[] { hookForce.x, hookForce.y, hookForce.z } } : null;
+                    if (t.lines == null) tow.truck.pulled = pull;
+                    else if (pull != null) (tow.truck.pulls ??= new())[t.id + "#" + line] = pull;
+                    else tow.truck.pulls?.Remove(t.id + "#" + line);
+                }
+            }
+            if (w.slipping && !wasSlipping) emit("winchSlip");
         }
-        if (t.winch.slipping && !wasSlipping) emit("winchSlip");
+        // (Eased, so that a swinging load does not chatter her cut-out.)
+        if (t.jib != null && T.crane.moment > 0) t.jib.moment += (moment / T.crane.moment - t.jib.moment) * Math.Min(1, dt / 0.25);
 
         // ---- 4. move the chassis ----
         vel.addScaledVector(force, dt / laden);
@@ -1002,22 +1056,31 @@ public static class Vehicle
     }
 
     /// <summary>The head of a wrecker's jib (design frame).</summary>
-    public static double[] JibHead(TruckState t)
+    public static double[] JibHead(TruckState t) => JibHead(t, Data.SpecOf(t).crane.headX);
+    /// <summary>The same, `across` m to the right of the head's middle (+x of the head's own frame, in which the boom lies along +z).</summary>
+    public static double[] JibHead(TruckState t, double across)
     {
         var C = Data.SpecOf(t).crane;
         var j = t.jib;
         double L = C.length + j.ext;
         double o = Math.Cos(j.luff) * L;
-        return new[] { C.pivot[0] + Math.Sin(j.slew) * o, C.pivot[1] + Math.Sin(j.luff) * L, C.pivot[2] + Math.Cos(j.slew) * o };
+        return new[] { C.pivot[0] + Math.Sin(j.slew) * o + Math.Cos(j.slew) * across, C.pivot[1] + Math.Sin(j.luff) * L, C.pivot[2] + Math.Cos(j.slew) * o - Math.Sin(j.slew) * across };
     }
 
-    /// <summary>Where a wrecker's stabiliser leg's foot is now (design frame): `side` 0 her left, 1 her right.</summary>
+    /// <summary>Where one of her lines leaves her (design frame): over her jib's head, or a fairlead on her.</summary>
+    public static double[] Leaves(TruckState t, int line)
+    {
+        if (!Winch.OnBoom(t, line)) return Winch.SpecOf(t, line).fairlead;
+        return line == 0 ? JibHead(t) : JibHead(t, Winch.SpecOf(t, line).boomX.Value);
+    }
+
+    /// <summary>Where a wrecker's stabiliser leg's foot is now (design frame): `side` 0 her left, 1 her right, then a rotator's second pair the same way.</summary>
     public static double[] LegFoot(TruckState t, int side)
     {
         var L = Data.SpecOf(t).crane.legs;
         double ext = t.jib.legs[side];
-        double s = side == 0 ? -1 : 1;
-        return new[] { s * (L.at[0] + Math.Min(ext, L.reach)), L.at[1] - Math.Max(0, ext - L.reach), L.at[2] };
+        double s = side % 2 == 0 ? -1 : 1;
+        return new[] { s * (L.at[0] + Math.Min(ext, L.reach)), L.at[1] - Math.Max(0, ext - L.reach), side < 2 ? L.at[2] : L.frontZ.Value };
     }
 
     /// <summary>One tick of a wrecker's crane: the jib slews, luffs and runs out as it is worked, with the engine running.</summary>
@@ -1027,11 +1090,13 @@ public static class Vehicle
         var C = Data.SpecOf(t).crane;
         if (j == null || C == null || (!t.engine.running && !C.hand)) return;
         double rad = Math.PI / 180;
+        // (Over her load moment the cut-out stops what would make it worse: boom down, boom out.)
+        bool cut = C.moment > 0 && j.moment > 1;
         j.slew += j.turn * C.slewRate * rad * dt;
         if (C.slewMaxDeg >= 180) j.slew = j.slew > Math.PI ? j.slew - 2 * Math.PI : j.slew <= -Math.PI ? j.slew + 2 * Math.PI : j.slew;
         else j.slew = clamp(j.slew, -C.slewMaxDeg * rad, C.slewMaxDeg * rad);
-        j.luff = clamp(j.luff + j.raise * C.luffRate * rad * dt, C.luffDeg[0] * rad, C.luffDeg[1] * rad);
-        if (C.extend != null && j.tele != 0) j.ext = clamp(j.ext + j.tele * C.extend.rate * dt, 0, C.extend.most);
+        j.luff = clamp(j.luff + (cut && j.raise < 0 ? 0 : j.raise) * C.luffRate * rad * dt, C.luffDeg[0] * rad, C.luffDeg[1] * rad);
+        if (C.extend != null && j.tele != 0 && !(cut && j.tele > 0)) j.ext = clamp(j.ext + j.tele * C.extend.rate * dt, 0, C.extend.most);
     }
 
     /// <summary>A point given in her design frame, in the world, as she is now.</summary>
@@ -1049,8 +1114,7 @@ public static class Vehicle
         int cut = @ref.IndexOf('/');
         string id = @ref.Substring(0, cut), name = @ref.Substring(cut + 1);
         if (id == self || !trucks.TryGetValue(id, out var b)) return null;
-        var pts = Data.SpecOf(b).towPoints;
-        if (pts == null || !pts.TryGetValue(name, out var p)) return null;
+        if (!Kit.Of(Data.SpecOf(b)).TOWS.TryGetValue(name, out var p)) return null;
         var at = DesignToWorld(b, p);
         double[] r = { at[0] - b.pos[0], at[1] - b.pos[1], at[2] - b.pos[2] };
         var w = b.angVel;

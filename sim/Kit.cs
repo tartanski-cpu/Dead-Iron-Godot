@@ -24,6 +24,39 @@ public sealed class Kit
     public double R, WHEELBASE, QUARTER, BEARING, HULL_LIFT, HULL_SLAB;
     public V3 COM, FAIRLEAD, INTAKE, SNORKEL;
     public List<Mount> MOUNTS;
+    /// <summary>Everywhere on her another truck's hook can go (design frame): her tow points, a lug at each corner of her frame, and the eye of a pair of lifting slings round her at each end and over her middle.</summary>
+    public Dictionary<string, double[]> TOWS;
+    /// <summary>The slings' feet (design frame), by the sling: two each side, under her frame.</summary>
+    public const double SLING_RISE = 0.7;
+    /// <summary>A pair of lifting slings named by a hook's `anchor` ("truck-2/slingMid"): the truck, and (world) their feet left and right under her frame, and the ends of the bar that spreads them over her.</summary>
+    public static (TruckState truck, double[][] at) SlingOf(IReadOnlyDictionary<string, TruckState> trucks, string anchor)
+    {
+        int cut = anchor.IndexOf("/sling");
+        if (cut < 0 || !trucks.TryGetValue(anchor[..cut], out var t)) return (null, null);
+        var T = Data.SpecOf(t);
+        var eye = Of(T).TOWS[anchor[(cut + 1)..]];
+        double x = T.body.rub.half + 0.06, bar = eye[1] - SLING_RISE * 0.6;
+        return (t, new[] { Vehicle.DesignToWorld(t, new[] { -x, T.body.rub.y - 0.05, eye[2] }), Vehicle.DesignToWorld(t, new[] { x, T.body.rub.y - 0.05, eye[2] }), Vehicle.DesignToWorld(t, new[] { -x, bar, eye[2] }), Vehicle.DesignToWorld(t, new[] { x, bar, eye[2] }) });
+    }
+
+    /// <summary>Where a hand put to a hook's place meets it, nearest `p`: the place itself, or anywhere up a lifting sling's side.</summary>
+    public static double[] HandPlace(IReadOnlyDictionary<string, TruckState> trucks, string anchor, double[] at, double[] p)
+    {
+        var (t, s) = SlingOf(trucks, anchor);
+        if (t == null) return at;
+        double best = double.MaxValue;
+        var q = at;
+        for (int i = 0; i < 2; i++)
+        {
+            double[] a = s[i], b = s[i + 2];
+            double dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+            double k = Math.Clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy + (p[2] - a[2]) * dz) / (dx * dx + dy * dy + dz * dz), 0, 1);
+            double x = a[0] + dx * k, y = a[1] + dy * k, z = a[2] + dz * k, d = M.len3(p[0] - x, p[1] - y, p[2] - z);
+            if (d < best) { best = d; q = new[] { x, y, z }; }
+        }
+        return q;
+    }
+
     public List<V3> BODY_POINTS, BUMPER_POINTS, HULL;
 
     static readonly Dictionary<VehicleSpec, Kit> kits = new();
@@ -57,6 +90,17 @@ public sealed class Kit
         k.HULL_SLAB = slab;
         k.INTAKE = new V3(Data.Pack(T.id).works.engine.intake).sub(k.COM);
         k.SNORKEL = T.snorkel != null ? new V3(T.snorkel.head).sub(k.COM) : null;
+        k.TOWS = new Dictionary<string, double[]>(T.towPoints ?? new());
+        double top = 0;
+        foreach (var p in T.body.points) top = Math.Max(top, p[1]);
+        double back = T.axles.rear2 != null ? (T.axles.rear.z + T.axles.rear2.z) / 2 : T.axles.rear.z;
+        k.TOWS["lugFrontLeft"] = new[] { -B.half, B.y, B.ends[0] + 0.5 };
+        k.TOWS["lugFrontRight"] = new[] { B.half, B.y, B.ends[0] + 0.5 };
+        k.TOWS["lugRearLeft"] = new[] { -B.half, B.y, B.ends[1] - 0.5 };
+        k.TOWS["lugRearRight"] = new[] { B.half, B.y, B.ends[1] - 0.5 };
+        k.TOWS["slingFront"] = new[] { 0, top + SLING_RISE, T.axles.front.z };
+        k.TOWS["slingMid"] = new[] { T.com[0], top + SLING_RISE, T.com[2] };
+        k.TOWS["slingRear"] = new[] { 0, top + SLING_RISE, back };
         return kits[T] = k;
     }
 

@@ -45,6 +45,12 @@ public static class Keys
         K("craneRight", Key.Right, Where.Foot, "Crane remote: run the crane right"),
         K("craneUp", new[] { Key.Pageup, Key.Equal }, Where.Foot, "Crane remote: wind the hook up"),
         K("craneDown", new[] { Key.Pagedown, Key.Minus }, Where.Foot, "Crane remote: let the hook down"),
+        K("boomOut", Key.Home, Where.Foot, "Rotator's remote: run the boom out (the arrows and Page Up / Down as the crane's)"),
+        K("boomIn", Key.End, Where.Foot, "Rotator's remote: run the boom in"),
+        K("nextLine", Key.L, Where.Foot, "Rotator's remote: the next of her winch lines"),
+        K("tackle", Key.T, Where.Foot, "Rotator's remote: that line in one, two or three parts"),
+        K("legsOut", Key.O, Where.Foot, "Rotator's remote: her legs out and down"),
+        K("legsIn", Key.I, Where.Foot, "Rotator's remote: her legs up and in"),
         K("teleportPrev", Key.Left, Where.Both, "Teleport into the previous free seat", false),
         K("teleportNext", Key.Right, Where.Both, "Teleport into the next free seat", false),
         K("map", Key.M, Where.Both, "The paper map (again: put it away)"),
@@ -163,7 +169,12 @@ CONTROLLER on foot
   View          yourself from behind, or your own eyes
   RB / LB tap   next / last thing from the mat
   D-pad up      this help
-  D-pad down    ask the old mechanic";
+  D-pad down    ask the old mechanic
+WITH A ROTATOR'S REMOTE in hand
+  D-pad         slew, raise and lower the boom
+  RT / LT       wind the line in / out
+  X             next line (LB + X: its tackle)
+  LB + D-pad    boom out / in, legs out / in";
 
     /// <summary>The help on F1, in two columns: the keys that work, by where; the controller, then the keys kept for what is to come.</summary>
     public static (string keys, string pad) Help()

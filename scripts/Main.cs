@@ -45,7 +45,7 @@ public partial class Main : Node3D
     float[] _barnView;
     string _rumourShots;
     bool _rumourWrecks, _rumourCab;
-    bool _cranecheck, _hookcheck, _kitcheck, _strapcheck, _anchorcheck, _ropecheck, _shovelcheck, _bagcheck, _rumourcheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    bool _rotatorcheck, _cranecheck, _hookcheck, _kitcheck, _strapcheck, _anchorcheck, _ropecheck, _shovelcheck, _bagcheck, _rumourcheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -100,6 +100,9 @@ public partial class Main : Node3D
             if (a == "--rumourwrecks") _rumourWrecks = true;
             if (a == "--rumourcab") _rumourCab = true;
             if (a.StartsWith("--rumourseed=")) RumourWorld.Seed = double.Parse(a.Substring(13), System.Globalization.CultureInfo.InvariantCulture);
+            if (a == "--rotatorcheck" || a.StartsWith("--rotatorcheck=")) { _rotatorcheck = true; Drive.RotatorShots = a.Contains('=') ? a[(a.IndexOf('=') + 1)..] : null; }
+            if (a == "--rotatorlift") Drive.RotatorLift = true;
+            if (a == "--rotatorright") Drive.RotatorHalf = true;
             if (a == "--cranecheck") _cranecheck = true;
             if (a == "--toolcheck") _toolcheck = true;
             if (a == "--partcheck") _partcheck = true;
@@ -208,7 +211,7 @@ public partial class Main : Node3D
         // (data/stage1.json "startAt": "barn" or "trail"; the drives and clips for the tests keep the trail's start).
         // The map's saved game (scripts/GameSave.cs): kept in a game started from the menu, taken back by its Continue.
         bool checking = _handcheck || _deskcheck || _footcheck || _hookcheck || _kitcheck || _strapcheck || _anchorcheck || _ropecheck || _shovelcheck || _bagcheck || _rumourcheck
-            || _cranecheck || _toolcheck || _partcheck || _inputcheck || _seatcheck || _barnCheck || _waterCheck || _mechanic || _gantryDemo || _plankDemo != null;
+            || _rotatorcheck || _cranecheck || _toolcheck || _partcheck || _inputcheck || _seatcheck || _barnCheck || _waterCheck || _mechanic || _gantryDemo || _plankDemo != null;
         if (whole && (!checking || (_rumourcheck && _keepSave)) && _along < 0 && !_autodrive && !_chase && !_benchThenQuit && (_keepSave || (PlaceId == null && GameStart.MapId != null)))
             _saveMap = map;
         var saved = _saveMap != null && (_resume || (PlaceId == null && GameStart.Resume)) ? GameSave.Load(map) : null;
@@ -358,6 +361,7 @@ public partial class Main : Node3D
         _drive.RumourShots = _rumourShots;
         _drive.RumourWrecksOnly = _rumourWrecks;
         _drive.RumourCabOnly = _rumourCab;
+        _drive.RotatorCheck = _rotatorcheck;
         _drive.CraneCheck = _cranecheck;
         _drive.ToolCheck = _toolcheck;
         _drive.PartCheck = _partcheck;

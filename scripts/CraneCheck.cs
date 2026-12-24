@@ -61,7 +61,7 @@ public partial class Drive
         {
             _craneLog = Math.Floor(s + 1);
             var j = _t.jib;
-            GD.Print($"[cranecheck] {s:0.0} s: running {_t.engine.running} rpm {_t.engine.rpm:0} master {_t.master} stop {_t.stop} legs {j?.legs[0]:0.00}/{j?.legs[1]:0.00} slew {j?.slew:0.00} luff {j?.luff:0.00} ext {j?.ext:0.00} cable {_t.winch.cable:0.00} cab {(_t.bonnet[0] ? "tipped" : "down")} | aimed {_bay.Hands.DeskHover?.Id ?? "-"} vr {_bay.Hands.OnControl(1)?.Id ?? "-"}");
+            GD.Print($"[cranecheck] {s:0.0} s: running {_t.engine.running} rpm {_t.engine.rpm:0} master {_t.master} stop {_t.stop} legs {j?.legs[0]:0.00}/{j?.legs[1]:0.00} slew {j?.slew:0.00} luff {j?.luff:0.00} ext {j?.ext:0.00} cable {_t.winch.cable:0.00} cab {(_t.bonnet[0] ? "tipped" : "down")} | aimed {_bay.Hands.DeskHover?.Id ?? "-"} vr {_bay.Hands.OnControl(1)?.Id ?? "-"} remote {_remote?.Hand} hook {(_hook.Busy ? "carried" : "-")}");
         }
     }
 }

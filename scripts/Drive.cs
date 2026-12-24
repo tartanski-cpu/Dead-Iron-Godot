@@ -246,7 +246,15 @@ public partial class Drive : Node3D
     }
 
     /// <summary>The model's numbers and every kind's pack, from res://data/sim (once, before anything asks for them).</summary>
-    public static void LoadData() => Data.Load("res://data/sim", path => Godot.FileAccess.GetFileAsString(path), KindsIn());
+    public static void LoadData() => Data.Load("res://data/sim", path => Godot.FileAccess.GetFileAsString(path), KindsIn(), Refits());
+    /// <summary>What a kind is refitted with over the web game's pack (data/sim/refits: the Drover a rotator, docs/ROTATOR.md), by kind.</summary>
+    static Dictionary<string, string> Refits()
+    {
+        var all = new Dictionary<string, string>();
+        foreach (var f in DirAccess.GetFilesAt("res://data/sim/refits"))
+            if (f.EndsWith(".json")) all[f[..^5]] = Godot.FileAccess.GetFileAsString("res://data/sim/refits/" + f);
+        return all;
+    }
     /// <summary>The kinds whose packs are in data/sim/vehicles (read from the folder, so an exported pck finds them too).</summary>
     public static IEnumerable<string> KindsIn()
     {
@@ -301,6 +309,7 @@ public partial class Drive : Node3D
     Toolkit _tools;
     PartHands _partHands;
     HookHands _hook;
+    RotatorRemote _remote;   // (a rotator's: null for any other)
     StrapHands _strap;
     RopeHands _rope;
     AnchorHands _anchor;
@@ -441,6 +450,7 @@ public partial class Drive : Node3D
         // (Her body is all that stands still on her: not her wheels, controls, or the moving parts of scripts/TruckParts.cs.)
         var extras = TruckParts.Read(ControlsPath);
         TruckParts.PlaceStill(src, extras, false);
+        RotatorRig.Dress(src, _T, extras.DesignToBody);   // (her boom, legs and tail winch, if she is a rotator)
         // (Her dash compass's drum is left out of her merged body and drawn turning: scripts/CabCompass.cs.)
         var drum = CabCompass.Find(src);
         var gpsScreen = GpsUnit.ExportedScreen(src);
@@ -539,7 +549,9 @@ public partial class Drive : Node3D
         var fwd = W(Vehicle.DesignToWorld(_t, new[] { 0.0, 0, -1 })) - W(Vehicle.DesignToWorld(_t, new[] { 0.0, 0, 0 }));
         _tools = new Toolkit(_sim, _bay, ME, this, matAt, MathF.Atan2(-fwd.X, -fwd.Z), (c, v, r) => SayRef(c, v, r), BenchHomes);
         // Her parts that come off by hand (step 3: starter, radiator, bonnet top), their bolts worked by the toolkit's spanner.
-        _hook = new HookHands(_sim, _t, this, ME, (x, z) => _c.HeightAt(x, z), SayAll);
+        _hook = new HookHands(_sim, _t, this, ME, (x, z) => _c.HeightAt(x, z), SayLine);
+        _remote = RotatorRemote.I = null;
+        if (RotatorRig.For(_T) && _bay.Controls.Find(c => c.Channel == "legsOut") is Control legs) _remote = new RotatorRemote(_sim, _t, _body, legs.Root.Position, _p, SayLine);
         _strap = new StrapHands(_sim, ID, this, ME, DesignOf, (x, z) => _c.HeightAt(x, z), SayAll);
         _strap.Feet(() => _p.Eye.GlobalPosition);
         _rope = new RopeHands(_sim, this, ME, DesignOf, (x, z) => _c.HeightAt(x, z), SayAll);
@@ -604,6 +616,13 @@ public partial class Drive : Node3D
         GD.Print($"[drive] {control} {value:0.##} {@ref}{(args != null ? " " + string.Join(",", System.Linq.Enumerable.Select(args, a => a.ToString("0.##"))) : "")}");
     }
 
+    /// <summary>For one of a rotator's lines (0 her first winch, as any truck's).</summary>
+    void SayLine(string control, double value, string @ref, double[] args, int line)
+    {
+        _due.Add(new Intent { playerId = ME, targetId = ID, control = control, value = value, @ref = @ref, args = args, line = line });
+        if (control != "hookAt") GD.Print($"[drive] {control} {value:0.##} {@ref}{(line > 0 ? $" line {line}" : "")}");
+    }
+
     void SayRef(string control, double value, string @ref)
     {
         _due.Add(new Intent { playerId = ME, targetId = ID, control = control, value = value, @ref = @ref });
@@ -632,6 +651,7 @@ public partial class Drive : Node3D
         _tools.LetGoAll();
         _partHands.LetGoAll(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis);
         _hook.LetGo();
+        _remote?.PutBack();
         _strap.LetGo();
         _rope.LetGo();
         _anchor.LetGo(ID);
@@ -721,6 +741,7 @@ public partial class Drive : Node3D
         // (The barn's radio looked at: switched: scripts/BarnRadio.cs.)
         if (down && _rumours?.Barn?.Aimed == true) { _rumours.SwitchBarn(); return true; }
         // (Her winch hook looked at: taken in hand. Her strap, or one rigged or lying: taken.)
+        if (down && _remote?.DeskClick() == true) return true;
         if (down && _hook.DeskClick()) return true;
         if (down && _strap.DeskClick()) return true;
         if (down && _rope.DeskClick()) return true;
@@ -757,7 +778,7 @@ public partial class Drive : Node3D
             if (!k.Pressed) return;
             if (_tools.DeskKey(e)) { GetViewport().SetInputAsHandled(); return; }
             if (Keys.Hit(e, "hint")) { _mechanic.Toggle(_p.Eye); GetViewport().SetInputAsHandled(); return; }
-            if (Keys.Hit(e, "putDown")) { if (_hook.DeskPutDown() || _strap.DeskPutDown(_p.Eye.GlobalPosition) || _rope.DeskPutDown(_p.Eye.GlobalPosition) || _anchor.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) || _shovel.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) || _bag.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z)) return; if (_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) return; if (Barn.I != null && (Barn.I.CraneLetGo() || Barn.I.KitLetGo())) return; h.DeskLetGo(); }
+            if (Keys.Hit(e, "putDown")) { if (_hook.DeskPutDown() || _strap.DeskPutDown(_p.Eye.GlobalPosition) || _rope.DeskPutDown(_p.Eye.GlobalPosition) || _anchor.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) || _shovel.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) || _bag.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z)) return; if (_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) return; if (Barn.I != null && (Barn.I.CraneLetGo() || Barn.I.KitLetGo())) return; if (_remote?.PutBack() == true) return; h.DeskLetGo(); }
         }
     }
 
@@ -838,6 +859,7 @@ public partial class Drive : Node3D
         if (ShovelCheck) { RunShovelCheck(); FootAim(dt); return; }
         if (BagCheck) { RunBagCheck(); FootAim(dt); return; }
         if (RumourCheck) { RunRumourCheck(); if (!_seated) FootAim(dt); else DeskAim(); return; }
+        if (RotatorCheck) { RunRotatorCheck(); FootAim(dt); return; }
         if (CraneCheck) { RunCraneCheck(); FootAim(dt); return; }
         if (ToolCheck) { RunToolCheck(dt); FootAim(dt); return; }
         if (PartCheck) { RunPartCheck(dt); if (_sim.time >= 12.9) FootAim(dt); return; }
@@ -849,10 +871,10 @@ public partial class Drive : Node3D
             // (Not while the in-game menu is up: its board takes Y as "back".)
             // (X not while the left hand holds a control whose thumb button it is: a car handbrake's release.)
             bool xFree = _hands?.HeldBy(0)?.UsesThumb != true;
-            bool inOut = (Pressed(_p.Left, "by_button") | (Pressed(_p.Left, "ax_button") && xFree)) && (Barn.I?.PendantHand ?? -1) != 0 && !MenuReturn.Open;
+            bool inOut = (Pressed(_p.Left, "by_button") | (Pressed(_p.Left, "ax_button") && xFree)) && (Barn.I?.PendantHand ?? -1) != 0 && _remote?.Hand != 0 && !MenuReturn.Open;
             if (inOut) { if (_seated) Leave(); else if (NearDoor()) Board(); }
             // Right B: ask the old mechanic (again: put his card away).
-            if (Pressed(_p.Right, "by_button") && (Barn.I?.PendantHand ?? -1) != 1) _mechanic.Toggle(_p.Eye);   // (not while that hand works the crane's pendant: its B winds up)
+            if (Pressed(_p.Right, "by_button") && (Barn.I?.PendantHand ?? -1) != 1 && _remote?.Hand != 1) _mechanic.Toggle(_p.Eye);   // (not while that hand works the crane's pendant: its B winds up)
             var frames = new CabHands.Frame[2];
             for (int h = 0; h < 2; h++)
             {
@@ -914,6 +936,11 @@ public partial class Drive : Node3D
                 {
                     var hf = (CabHands.Frame[])frames.Clone();
                     for (int h = 0; h < 2; h++) if (_tools.Held(h) != null) hf[h] = new CabHands.Frame { Tracked = false };
+                    if (_remote != null)
+                    {
+                        var rm = _remote.UpdateXR(hf);
+                        for (int h = 0; h < 2; h++) if (rm[h]) { frames[h] = new CabHands.Frame { Tracked = false }; hf[h] = frames[h]; }
+                    }
                     var hk = _hook.UpdateXR(hf);
                     for (int h = 0; h < 2; h++) if (hk[h]) { frames[h] = new CabHands.Frame { Tracked = false }; hf[h] = frames[h]; }
                     var st = _strap.UpdateXR(hf);
@@ -1085,11 +1112,12 @@ public partial class Drive : Node3D
         if (pad.Pressed(Pad.Btn.A)) FootClick(true);
         if (pad.Released(Pad.Btn.A)) FootClick(false);
         if (pad.Pressed(Pad.Btn.Y) && NearDoor()) Board();
-        if (pad.Pressed(Pad.Btn.B)) { if (!_hook.DeskPutDown() && !_strap.DeskPutDown(_p.Eye.GlobalPosition) && !_rope.DeskPutDown(_p.Eye.GlobalPosition) && !_anchor.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) && !_shovel.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) && !_bag.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) && !_tools.PutBack() && !_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis)) _bay.Hands.DeskLetGo(); }
+        if (pad.Pressed(Pad.Btn.B)) { if (!_hook.DeskPutDown() && !_strap.DeskPutDown(_p.Eye.GlobalPosition) && !_rope.DeskPutDown(_p.Eye.GlobalPosition) && !_anchor.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) && !_shovel.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) && !_bag.DeskPutDown(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z) && !_tools.PutBack() && !_partHands.DeskPutDown(_p.Eye.GlobalPosition, _p.Eye.GlobalBasis) && _remote?.PutBack() != true) _bay.Hands.DeskLetGo(); }
         int step = (pad.Pressed(Pad.Btn.Rb) ? 1 : 0) - (pad.Pressed(Pad.Btn.Lb) ? 1 : 0);
         if (step != 0) _tools.Step(step);
-        if (pad.Pressed(Pad.Btn.Up)) Help.I?.Toggle();
-        if (pad.Pressed(Pad.Btn.Down)) _mechanic.Toggle(_p.Eye);
+        bool remote = _remote?.Held == true;   // (its D-pad is then the boom's)
+        if (pad.Pressed(Pad.Btn.Up) && !remote) Help.I?.Toggle();
+        if (pad.Pressed(Pad.Btn.Down) && !remote) _mechanic.Toggle(_p.Eye);
         if (pad.Pressed(Pad.Btn.Back)) FootView();
     }
 
@@ -1106,7 +1134,11 @@ public partial class Drive : Node3D
         // (With a thing in hand, the ring follows its place on her, not her controls.)
         bool kitFree = !_tools.Holding && !_partHands.Holding && Barn.I?.Carrying != true;
         bool kitBusy = _hook.Busy || _strap.Busy || _rope.Busy || _anchor.Busy || _shovel.Busy || _bag.Busy;
-        _hook.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_hook.Busy || !kitBusy));
+        _remote?.UpdateDesk(on);
+        // (A button on her right under the ring has the click, not a hook that hangs somewhere behind it.)
+        bool button = false;
+        if (on && kitFree && !kitBusy) { h.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z); button = h.DeskHover is PushButton; }
+        _hook.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && !button && (_hook.Busy || !kitBusy));
         _strap.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_strap.Busy || !kitBusy));
         _rope.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_rope.Busy || !kitBusy));
         _anchor.UpdateDesk(_p.Eye.GlobalPosition, -_p.Eye.GlobalBasis.Z, on, kitFree && (_anchor.Busy || !kitBusy));
@@ -1410,7 +1442,8 @@ public partial class Drive : Node3D
         _body.GlobalTransform = new Transform3D(new Basis(q0.Slerp(q1, a).Normalized()), p0.Lerp(p1, a));
         if (_parts != null)
         {
-            _parts.Update(_t, dt, _sim.Fairlead(_t), _t.winch.hook == "home" ? _sim.HookHome(_t) : _t.winch.hookPos);
+            _parts.Update(_t, dt, _sim.Fairlead(_t), _t.winch.hook == "home" ? _sim.HookHome(_t) : _t.winch.hookPos, _sim);
+            _remote?.Draw();
             _dials.Update(_t, dt);
             _compass?.Update(dt);
             if (_gps != null)
@@ -1617,6 +1650,7 @@ public partial class Drive : Node3D
             if (c != null) text += _p.Xr ? $"\n{c.Label}" : _bay.Hands.DeskHeld != null ? $"\n{c.Label}: working it · {(padIn ? "A or B" : "click or Q")}: let go" : $"\n{c.Label}: {(padIn ? "A" : "click")}";
             text += _tools.Line(_p.Xr);
             text += _partHands.Line(_p.Xr, _t);
+            text += _remote?.Line(_p.Xr, padIn) ?? "";
             text += _hook.Line(_p.Xr, padIn);
             if (!_p.Xr) text += _strap.Line + _rope.Line + _anchor.Line + _shovel.Line + _bag.Line;
             text += Barn.I?.CraneLine ?? "";

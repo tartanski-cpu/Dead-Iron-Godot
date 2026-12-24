@@ -123,7 +123,7 @@ public partial class OtherTrucks : Node3D
         PartHands.PlaceAtRest(src, path, kind);
         // (A tracked kind's road wheels and tracks stand in her shape at rest: they do not turn here.)
         if (tracked) { Drive.RestWheels(src, T); src.AddChild(TrackGear.AtRest(kind, T)); }
-        TruckParts.PlaceAtRest(src, path);
+        TruckParts.PlaceAtRest(src, path, kind);
         Movers.PlaceAtRest(src, path);
         return src;
     }

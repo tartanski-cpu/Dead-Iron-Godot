@@ -399,7 +399,7 @@ public partial class Player : Node3D
         // Crouch (C, the right stick's click) a toggle; lie down (Z, LB + the right stick's click); a jump (Space, X) gets you up.
         bool rsClick = pad != null && pad.Pressed(Pad.Btn.Rs) && !pad.Down(Pad.Btn.Lb);
         bool lieKey = capture && (_keyLie || (pad?.Combo(Pad.Btn.Rs) ?? false));
-        bool jumpKey = capture && (_keyJump || (pad?.Pressed(Pad.Btn.X) ?? false));
+        bool jumpKey = capture && (_keyJump || (RotatorRemote.I?.Held != true && (pad?.Pressed(Pad.Btn.X) ?? false)));
         bool crouchKey = capture && (_keyCrouch || rsClick);
         _keyLie = _keyJump = _keyCrouch = false;
         if (_lie && (lieKey || jumpKey || crouchKey)) { _lie = false; _crouch = crouchKey; jumpKey = false; }
@@ -437,7 +437,7 @@ public partial class Player : Node3D
     void XrMove(float dt)
     {
         // (A hand holding the barn crane's pendant: its stick runs the crane, scripts/BarnCrane.cs.)
-        int pend = Barn.I?.PendantHand ?? -1;
+        int pend = RotatorRemote.I?.Held == true ? RotatorRemote.I.Hand : Barn.I?.PendantHand ?? -1;
         var stick = pend == 0 ? Vector2.Zero : Left.GetVector2("primary");
         if (stick.LengthSquared() > 0.04f)
         {
