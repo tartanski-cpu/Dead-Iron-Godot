@@ -401,13 +401,13 @@ public partial class Drive
         foreach (var place in RestoreOnly ?? new[] { "doorL" })
         {
             if (Loose.IsGone(_t, place)) { GD.Print($"[restorecheck]   {place} is gone from her"); continue; }
-            WorkTarget W() => WorkTarget.On(_t, place);
+            WorkTarget W() => WorkTarget.On(_sim.trucks[id], place);
             var grip = _partHands.GripWorld(place);
             void Back() { var c = On(id, 0, 1, 0); var o = (grip - c) with { Y = 0 }; EyeAt(grip + o.Normalized() * 1.7f + Vector3.Up * 0.35f, grip); }
             Back();
             yield return 0.3;
             foreach (double d in Snap($"{kind}-{place}-0-found")) yield return d;
-            GD.Print($"[restorecheck]   {place}: rust {Restore.RustOf(W()):0.00}, holes {Restore.HolesOf(W()):0.00}, {Restore.Left(W(), "grinder").Count} holed squares, {Restore.Left(W(), "hammer").Count} dented");
+            GD.Print($"[restorecheck]   at {_t.id}; {place}: rust {Restore.RustOf(W()):0.00}, holes {Restore.HolesOf(W()):0.00}, {Restore.Left(W(), "grinder").Count} holed squares, {Restore.Left(W(), "hammer").Count} dented");
             int n = 1;
             foreach (var tool in new[] { "grinder", "welder", "hammer", "brush", "primer", "paint" })
             {
