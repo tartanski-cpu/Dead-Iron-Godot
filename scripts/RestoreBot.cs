@@ -417,7 +417,7 @@ public partial class Drive
                 foreach (double d in Snap($"{kind}-{place}-{n++}-{tool}-done")) yield return d;
             }
             var sh = Restore.Shares(W());
-            Ok($"{kind} {place}: painted {sh.painted * 100:0} %, {sh.open} open", sh.open == 0 && sh.painted > 0.9);
+            Ok($"{kind} {place}: painted {sh.painted * 100:0} %, {sh.open} open, restored {Restore.RustOf(W()) < 0.05}", sh.open == 0 && sh.painted > 0.9);
         }
         Press("putDown");
         yield return 0.2;
@@ -1018,9 +1018,11 @@ public partial class Drive
         Ok($"{kind}: she runs, {_t.engine.rpm:0} rpm", _t.engine.running);
         var from = W(_t.pos);
         SayPart("handbrake", 0, null, null);
+        // (Low range: her rear brakes may be rusted on, and only going frees them.)
+        SayPart("range", 0, null, null);
         SayPart("gear", 2, null, null);
         Input.ActionPress("k_forward");
-        for (int k = 0; k < 60 && W(_t.pos).DistanceTo(from) < 12; k++) yield return 0.2;
+        for (int k = 0; k < 150 && W(_t.pos).DistanceTo(from) < 12; k++) yield return 0.2;
         Input.ActionRelease("k_forward");
         SayPart("handbrake", 1, null, null);
         yield return 2;

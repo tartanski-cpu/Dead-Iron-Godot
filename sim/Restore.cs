@@ -417,7 +417,7 @@ public static class Restore
 
     // ---- done ----
 
-    /// <summary>Painted nearly all over with every hole closed, a part is restored: it takes the look of a new one in the colour most of it was painted, and its map is dropped.</summary>
+    /// <summary>Painted nearly all over with its holes closed (but for a stray square or two), a part is restored: it takes the look of a new one in the colour most of it was painted, and its map is dropped.</summary>
     static bool Finish(WorkTarget w)
     {
         var map = MapOf(w);
@@ -427,7 +427,8 @@ public static class Restore
         int painted = 0;
         foreach (var c in map.Values) if (c.s == 3) { painted++; colours[c.c] = colours.GetValueOrDefault(c.c) + 1; }
         if (painted < (w.Shell ? R.shellDone : R.done) * S.cells.Count) return false;
-        foreach (int k in HoleCells(w.Kind, w.place, HolesOf(w))) if (!map.TryGetValue(k, out var c) || c.s is 5 or 7) return false;
+        var holed = HoleCells(w.Kind, w.place, HolesOf(w));
+        if (holed.Count(k => !map.TryGetValue(k, out var c) || c.s is 5 or 7) > R.strays * holed.Count) return false;
         double left = DentOf(w), dent = left <= R.hammer.dentLeft ? 0 : M.round(left * 10) / 10;
         int colour = colours.OrderByDescending(c => c.Value).ThenBy(c => c.Key).First().Key;
         var look = LookOf(w);

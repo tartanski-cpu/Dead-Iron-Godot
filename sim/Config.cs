@@ -166,6 +166,8 @@ public sealed class TyreSquash { public double foot, low, most, ease; }
 public sealed class RestoreConfig
 {
     public double cell, nudge, holeShare, saveable, smallHoles, chargeEvery, flatDone, rebuilt, rerust, done, shellDone, cans, reach;
+    /// <summary>This port's own: the share of a part's holed squares that may be left when she is painted (a few lie behind an edge where no tool can be seen to reach).</summary>
+    public double strays;
     public WorkTool brush, primer, paint, grinder, welder, patch;
     public HammerTool hammer;
     public RustFieldConfig field;

@@ -31,7 +31,7 @@ What was there before (one merged body a kind, plus separate pieces for the few 
 | `Shop.cs` | new, reconditioned and used parts, kits; what they cost |
 
 A cell is 0 rust, 1 bare, 2 primed, 3 painted, 4 weld, 5 open hole, 6 filler, 7 clean hole. A part nine tenths
-painted, with no hole open, is restored: its look becomes a new one and its cells are dropped.
+painted, with its holes closed (3 % of the holed squares may be strays, `strays`: the web game allows none), is restored: its look becomes a new one and its cells are dropped.
 
 ## Not the web game's
 

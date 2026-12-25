@@ -1373,7 +1373,8 @@
    "reach": 3.2,
    "grab": 0.5
   },
-  "shellDone": 0.75
+  "shellDone": 0.75,
+  "strays": 0.03
  },
  "shove": {
   "strength": 3,
