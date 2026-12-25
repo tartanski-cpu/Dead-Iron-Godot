@@ -44,7 +44,6 @@ public partial class Drive
         public CabLamp cabLamp;
         /// <summary>Her engine bay worked on foot (stage 5: scripts/EngineBay.cs).</summary>
         public EngineBay bay;
-        public PartHands partHands;
         public HookHands hook;
         /// <summary>A rotator's radio remote (docs/ROTATOR.md); null for any other.</summary>
         public RotatorRemote remote;
@@ -57,8 +56,9 @@ public partial class Drive
         public EngineAudio audio;
         public bool[] wheelWet;
         public Vector3? d2b, engineHeard;
-        /// <summary>A wreck's grimed glass: clear enough to drive by from her own seat only.</summary>
-        public StandardMaterial3D grime;
+        /// <summary>Every panel and part of her, as she lacks, wears and shows it (scripts/TruckSkin.cs); each wheel's look.</summary>
+        public TruckSkin skin;
+        public readonly List<TyreLook> looks = new();
         /// <summary>Drawn now (the focus, or a rig the still shape will not do for).</summary>
         public bool live;
     }
@@ -89,7 +89,6 @@ public partial class Drive
     Dials _dials => _r.dials;
     CabLamp _cabLamp => _r.cabLamp;
     EngineBay _bay => _r.bay;
-    PartHands _partHands => _r.partHands;
     HookHands _hook => _r.hook;
     RotatorRemote _remote => _r.remote;
     CabCompass _compass => _r.compass;
@@ -126,20 +125,13 @@ public partial class Drive
         return rig;
     }
 
-    /// <summary>A wreck drawn whole wears what her still shape does (scripts/WreckLook.cs): livery, rust, moss, grimed glass, and lacks what she has lost.</summary>
+    /// <summary>What of a wreck is not in her skin (her controls, her cab's small things) given her livery, rust and moss (scripts/WreckLook.cs).</summary>
     static void DressWreck(Rig rig)
     {
         var t = rig.t;
-        rig.grime = WreckLook.Grime();
-        foreach (var n in rig.body.GetChildren()) if (n is MeshInstance3D m && m.Name == "Body") WreckLook.Rework(m, t, rig.grime);
-        var off = WreckLook.Off(t.spec, t.decay);
+        foreach (var n in rig.body.GetChildren()) if (n is MeshInstance3D m && m.Name == "Body") WreckLook.Rework(m, t);
         foreach (var c in rig.bay.Controls)
-        {
-            if (c.Moving.GetNodeOrNull<MeshInstance3D>("mesh") is MeshInstance3D m) WreckLook.Rework(m, t, rig.grime);
-            if (off.Contains(c.Mesh + "_")) c.Lost();
-        }
-        rig.partHands.Dress(m => WreckLook.Rework(m, t, rig.grime));
-        for (int i = 0; i < rig.tyres.Count; i++) rig.tyres[i].SetInstanceShaderParameter("tyre_age", WreckLook.TyreAge(t));
+            if (c.Moving.GetNodeOrNull<MeshInstance3D>("mesh") is MeshInstance3D m) WreckLook.Rework(m, t);
     }
 
     // ---- which truck you are at ----
@@ -153,7 +145,7 @@ public partial class Drive
     }
 
     /// <summary>The checks made before there was a choice keep to the first truck.</summary>
-    bool OneTruck => HandCheck || DeskCheck || FootCheck || HookCheck || KitCheck || StrapCheck || AnchorCheck || RopeCheck || ShovelCheck || BagCheck || RumourCheck || CraneCheck || ToolCheck || PartCheck || InputCheck || SeatCheck || RotatorCheck || JobCheck || Auto;
+    bool OneTruck => RestoreCheck == "look" || HandCheck || DeskCheck || FootCheck || HookCheck || KitCheck || StrapCheck || AnchorCheck || RopeCheck || ShovelCheck || BagCheck || RumourCheck || CraneCheck || ToolCheck || PartCheck || InputCheck || SeatCheck || RotatorCheck || JobCheck || Auto;
 
     /// <summary>
     /// The truck you are at (App.chooseFocus): kept while you sit in her, have her hook or a hand on her; else the
@@ -185,13 +177,13 @@ public partial class Drive
             _bay.Hands.ReleaseAll();
             _hook.Leave();
             _remote?.PutBack();
-            _partHands.Leave();
         }
         _r = _focus = rig;
         RotatorRemote.I = rig.remote;
         Array.Copy(rig.t.pos, rig.prevPos, 3);
         Array.Copy(rig.t.quat, rig.prevQuat, 4);
-        _tools?.Rebind(rig.bay, rig.partHands);
+        _partHands?.At(rig.t);
+        _tools?.Rebind(rig.bay, _partHands);
         _steer = rig.t.steer;
         _steerTouched = _stickSteered = false;
         _steerBy = SteerBy.Hand;
@@ -206,9 +198,9 @@ public partial class Drive
     static bool Astir(TruckState t)
     {
         var p = t.parts;
-        var gone = WreckLook.Open(t);
         if (t.engine.running || t.engine.cranking || Math.Abs(t.engine.rpm) >= 1 || t.winch.hook != "home" || t.winch.cable > Data.SpecOf(t).winch.minCable + 0.05) return true;
-        if (t.bonnet[0] && !gone[0] || t.bonnet[1] && !gone[1] || t.gate || p.locker || p.fuelCap || p.radCap || p.oilCap || p.drain || t.unbolted.Count > 0 || t.lights || t.dome) return true;
+        // (Her panels, doors and parts are her skin's, whoever draws her: only what is worked in her rig matters here.)
+        if (Data.SpecOf(t).cabTilt != null && t.bonnet[0] || p.fuelCap || p.radCap || p.oilCap || p.drain || t.lights || t.dome) return true;
         if (t.spade != null && (t.spade.down > 0 || t.spade.want > 0)) return true;
         if (t.lines != null && t.lines.Exists(w => w.hook != "home")) return true;
         if (t.jib != null)
@@ -216,7 +208,7 @@ public partial class Drive
             var C = Data.SpecOf(t).crane;
             if (Math.Abs(t.jib.slew - C.stowDeg * Math.PI / 180) > 0.02 || Math.Abs(t.jib.luff - C.startDeg * Math.PI / 180) > 0.02 || t.jib.ext > 0.02 || Array.Exists(t.jib.legs, l => l > 0.02)) return true;
         }
-        return t.wreck == null && t.gone.Count != Parts.GoneAtStart(t.spec).Count;
+        return false;
     }
 
     /// <summary>Which rigs are drawn whole this frame; OtherTrucks draws the rest.</summary>

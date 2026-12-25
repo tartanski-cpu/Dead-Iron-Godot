@@ -143,9 +143,28 @@ void light() {{
         return t;
     }
 
-    static ShaderMaterial InkMaterial()
+    /// <summary>A shader of ours as the look in use lights it (for a material whose shader is chosen while playing).</summary>
+    public static Shader Of(Shader s) => On ? Banded(s) : s;
+
+    /// <summary>The outline's material for one truck's skin (scripts/TruckSkin.cs keeps its tables), or null with the look off.</summary>
+    public static ShaderMaterial SkinInk() => On ? InkMaterial("res://shaders/ink_skin.gdshader") : null;
+
+    /// <summary>The outline round a truck's skin: the kind's one twin, on her own material.</summary>
+    public static void InkSkin(MeshInstance3D skin, Mesh whole, ShaderMaterial ink)
     {
-        var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/ink.gdshader") };
+        if (!On || ink == null) return;
+        if (!Twins.TryGetValue(whole, out var mesh)) Twins[whole] = mesh = Twin(whole, 1);
+        if (mesh == null) return;
+        skin.AddChild(new MeshInstance3D
+        {
+            Name = "Ink", Mesh = mesh, MaterialOverride = ink, CustomAabb = whole.GetAabb().Grow(1.2f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = _range,
+        });
+    }
+
+    static ShaderMaterial InkMaterial(string path = "res://shaders/ink.gdshader")
+    {
+        var m = new ShaderMaterial { Shader = GD.Load<Shader>(path) };
         m.SetShaderParameter("width", _width);
         m.SetShaderParameter("min_width", _min);
         m.SetShaderParameter("max_width", _max);
@@ -154,16 +173,17 @@ void light() {{
     }
 
     /// <summary>
-    /// All the mesh's surfaces as one, with each point's normal the mean of the normals of every point at its place
+    /// All the mesh's surfaces (a skin's first, her metal, with its places and hinges) as one, with each point's normal the mean of the normals of every point at its place
     /// (points within a millimetre are one place): so a hard edge's two sides push out together and the outline has
     /// no gaps at its corners.
     /// </summary>
-    static ArrayMesh Twin(Mesh src)
+    static ArrayMesh Twin(Mesh src, int most = 99)
     {
         var V = new List<Vector3>();
         var VN = new List<Vector3>();
         var I = new List<int>();
-        for (int s = 0; s < src.GetSurfaceCount(); s++)
+        var U = most == 1 ? new List<Vector2>() : null;
+        for (int s = 0; s < src.GetSurfaceCount() && s < most; s++)
         {
             // (Not her glass: a see-through pane's twin would show as a dark sheet behind it.)
             if (src.SurfaceGetMaterial(s) is BaseMaterial3D bm && bm.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) continue;
@@ -173,6 +193,7 @@ void light() {{
             var ix = arr[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.Nil ? null : arr[(int)Mesh.ArrayType.Index].AsInt32Array();
             int b = V.Count;
             V.AddRange(v);
+            U?.AddRange(arr[(int)Mesh.ArrayType.TexUV].AsVector2Array());
             for (int i = 0; i < v.Length; i++) VN.Add(nn != null ? nn[i] : Vector3.Zero);
             if (ix != null) foreach (var k in ix) I.Add(b + k);
             else for (int i = 0; i < v.Length; i++) I.Add(b + i);
@@ -199,6 +220,7 @@ void light() {{
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = V.ToArray();
         arrays[(int)Mesh.ArrayType.Normal] = N;
+        if (U != null) arrays[(int)Mesh.ArrayType.TexUV] = U.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = I.ToArray();
         var m = new ArrayMesh();
         m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);

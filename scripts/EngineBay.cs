@@ -59,7 +59,7 @@ public sealed class HingedPanel : Control
 
     public override void Sync(TruckState t)
     {
-        bool want = Id switch { "bonnetLeft" => t.bonnet[0], "bonnetRight" => t.bonnet[1], "bonnetLid" => t.bonnet[0], "gate" => t.gate, _ => t.parts.Get(Id) };
+        bool want = Id switch { "bonnetLeft" => t.bonnet[0], "bonnetRight" => t.bonnet[1], "bonnetLid" => t.bonnet[0], "gate" => t.gate, "doorLeft" => t.doors[0], "doorRight" => t.doors[1], _ => t.parts.Get(Id) };
         if (!Awaiting(want == _open)) _open = want;
         // It swings over about half a second (a heavy sheet on a stiff hinge).
         ulong now = Time.GetTicksMsec();
@@ -393,6 +393,20 @@ public sealed class EngineBay
         if (_oilCap != null) _oilCap.Enabled = t.bonnet[0] || t.bonnet[1];
         bool rad = !t.gone.Contains("radiator");
         if (_radCap != null) { _radCap.Root.Visible = rad; _radCap.Enabled = rad; }
+        // (What has been taken off her takes its handle with it; and what was on the engine goes with the engine.)
+        bool tipped = Data.SpecOf(t).cabTilt != null && t.bonnet[0];
+        foreach (var c in Controls)
+        {
+            string on = c.Id switch
+            {
+                "bonnetLeft" => "bonnetL", "bonnetRight" => "bonnetR", "bonnetLid" => "lid", "doorLeft" => "doorL", "doorRight" => "doorR", "gate" => t.gone.Contains("tailgate") ? "tailgate" : "tailWindow",
+                "primer" or "stopLever" or "dipstick" or "drainTap" or "oilCap" => "engine", _ => null,
+            };
+            if (on == null) continue;
+            bool there = !t.gone.Contains(on);
+            if (on == "engine") { c.Root.Visible = there && (c != _tap || filter); if (!there) c.Enabled = false; }
+            else c.Enabled = there && !(tipped && (c.Id is "doorLeft" or "doorRight"));
+        }
         foreach (var c in Controls) c.Sync(t);
 
         void Show(int k, bool open, double fullness, Color bright)

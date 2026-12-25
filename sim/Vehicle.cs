@@ -53,12 +53,20 @@ public static class Vehicle
             quat = new[] { q.x, q.y, q.z, q.w },
             master = jumped,
             stop = condition != "healthy" && !jumped,
-            gone = Parts.GoneAtStart(kind),
+            gone = Loose.GoneAtStart(kind, decay),
             engine = engine,
             systems = systems,
             winch = new WinchState { cable = T.winch.minCable },
             jib = T.crane != null ? new JibState { slew = T.crane.stowDeg * Math.PI / 180, luff = T.crane.startDeg * Math.PI / 180 } : null,
         };
+        // (A door or a bonnet panel that is not there is open.)
+        foreach (var g in t.gone)
+            switch (Loose.PlaceOf(kind, g))
+            {
+                case { drawn: "door" } p: t.doors[p.side ?? 0] = true; break;
+                case { drawn: "bonnet" } p: t.bonnet[p.side ?? 0] = true; break;
+                case { drawn: "lid" }: t.bonnet[0] = t.bonnet[1] = true; break;
+            }
         Refit(t);
         for (int i = 0; i < K.MOUNTS.Count; i++)
         {
@@ -173,10 +181,47 @@ public static class Vehicle
         if (f.faults["punctured"] >= 1 && !(Parts.FaultIn(t, slot, "noTyre") > 0.5)) Parts.SetFault(t, slot, "noTyre", 1);
     }
 
+    /// <summary>How far over its place at rest a jack's head is when it just meets an axle's underside, as she stands now (the jacks' rule in `Step`).</summary>
+    public static double JackLift(TruckState t, int wheel, Ground ground)
+    {
+        var T = Data.SpecOf(t);
+        var m = Kit.Of(T).MOUNTS[wheel].p;
+        double low = m.y - T.suspension.maxLength - T.running.jack.foot;
+        var at = DesignToWorld(t, new[] { m.x + T.com[0], low + T.com[1], m.z + T.com[2] });
+        return at[1] - ground.Height(at[0], at[2]) - low - T.com[1];
+    }
+
     /// <summary>A tracked kind's tracks thrown by scrubbing while slack, and walked back on (run 4, H2).</summary>
     static void StepTracks(TruckState t, TrackSpec TR, double[] sprocket, double R, double dt, Action<string> emit)
     {
-        // (Her tensioners' slack is not in this stage of the port: a track never comes off.)
+        var S = t.slack;
+        if (S == null) return;
+        for (int s = 0; s < 2; s++)
+        {
+            string slot = s == 1 ? "trackR" : "trackL";
+            if (!S.on[s]) { S.scrub[s] = 0; continue; }
+            double thrown = Parts.FaultIn(t, slot, "thrown"), v = Math.Abs(sprocket[s]) * R;
+            if (thrown > 0)
+            {
+                if (Parts.FaultIn(t, slot, "broken") > 0) continue;
+                if (v > 0.02 && v < TR.walkSpeed && Math.Abs(t.steerActual) < TR.walkSteer)
+                {
+                    double left = Math.Max(0, thrown - v * dt / TR.walkOn);
+                    Parts.SetFault(t, slot, "thrown", left);
+                    if (left == 0) emit("clunk");
+                }
+                continue;
+            }
+            // On, but slack: how hard is it scrubbing? (Her ends' sideways speed, as she turns.)
+            double scrub = Math.Abs(t.angVel[1]) * Math.Abs(TR.stations[0]);
+            S.scrub[s] = scrub > TR.throwScrub && v > 0.05 ? S.scrub[s] + dt : Math.Max(0, S.scrub[s] - dt);
+            if (S.scrub[s] > TR.throwTime)
+            {
+                Parts.SetFault(t, slot, "thrown", 1);
+                S.scrub[s] = 0;
+                emit("clunk");
+            }
+        }
     }
 
     /// <summary>
@@ -563,6 +608,31 @@ public static class Vehicle
             Push(tmp.copy(c.n).multiplyScalar(load), c.point);
         }
 
+        // WHAT LIES ON HER LOAD FLOOR presses down on it, at its middle.
+        if (cargo > 0 && T.loadFloor != null)
+        {
+            hp.set(-COM.x, T.loadFloor.y - COM.y, (T.loadFloor.z[0] + T.loadFloor.z[1]) / 2 - COM.z).applyQuaternion(quat).add(pos);
+            Push(tmp.set(0, -cargo * G, 0), hp);
+        }
+
+        // JACKS: each a stiff support between the ground and her axle end, that only pushes up (its foot grips the ground a little).
+        if (t.jacks != null)
+            foreach (var (i, lift) in t.jacks)
+            {
+                if (i >= N) continue;
+                var J = T.running.jack;
+                var m = kit.MOUNTS[i];
+                double low = m.p.y - S.maxLength - J.foot;
+                hp.set(m.p.x, low, m.p.z).applyQuaternion(quat).add(pos);
+                double head = ground.Height(hp.x, hp.z) + low + COM.y + lift, d = head - hp.y;
+                if (d <= 0) continue;
+                PointVelocity(hp, vPoint);
+                double up1 = Math.Max(0, J.stiffness * own * G * d - J.damping * own * vPoint.y);
+                double sx = -J.damping * own * vPoint.x, sz = -J.damping * own * vPoint.z, side = len2(sx, sz), most = 0.8 * up1;
+                if (side > most) { sx *= most / side; sz *= most / side; }
+                Push(tmp.set(sx, up1, sz), hp);
+            }
+
         // ---- 2. the driveline: engine, clutch, gears, differentials, brakes and the tyres' drive ----
         var en = t.engine;
         double engineOmega = Engine.RadPerSec(en.rpm);
@@ -943,7 +1013,14 @@ public static class Vehicle
                 // (No list of trucks, as the golden traces' steps: her own tow hook only.)
                 else if (w.via != null && w.anchor != null && w.anchor.StartsWith(t.id + "/")) tow = TowPointWorld(new Dictionary<string, TruckState> { [t.id] = t }, w.anchor);
             }
-            Winch.Step(t, dt, ground, hp, PointVelocity(hp, vPoint), winchForce, hookForce, tow?.at, tow?.vel, line, tow != null && tow.truck != t ? Data.SpecOf(tow.truck).mass : 0);
+            if (w.load != null)
+            {
+                // (A heavy part hung on it: sim/Hoist.cs.)
+                double lever = Winch.Lever(t, line);
+                if (lever > 0 && t.jib.moment > 1 && !w.load.rest) lever = 0;
+                Hoist.StepLoad(t, line, lever, dt, hp, PointVelocity(hp, vPoint), (x, z) => Hoist.FloorUnder(trucks, ground, x, z, t.id), Winch.Speed(t, line), winchForce);
+            }
+            else Winch.Step(t, dt, ground, hp, PointVelocity(hp, vPoint), winchForce, hookForce, tow?.at, tow?.vel, line, tow != null && tow.truck != t ? Data.SpecOf(tow.truck).mass : 0);
             if (winchForce.lengthSq() > 0)
             {
                 Push(winchForce, hp);
@@ -1106,7 +1183,7 @@ public static class Vehicle
     /// <summary>
     /// A tow point named `truck-2/rear` (the web game's `towPointWorld`): the truck, the point (world) and its
     /// velocity (hers, plus her turning about her centre of mass); null if there is no such truck or point,
-    /// or it is on `self`. (Parts' lifting eyes are not tow points here yet.)
+    /// or it is on `self`.
     /// </summary>
     public static Tow TowPointWorld(IReadOnlyDictionary<string, TruckState> trucks, string @ref, string self = null)
     {
@@ -1114,7 +1191,13 @@ public static class Vehicle
         int cut = @ref.IndexOf('/');
         string id = @ref.Substring(0, cut), name = @ref.Substring(cut + 1);
         if (id == self || !trucks.TryGetValue(id, out var b)) return null;
-        if (!Kit.Of(Data.SpecOf(b)).TOWS.TryGetValue(name, out var p)) return null;
+        if (!Kit.Of(Data.SpecOf(b)).TOWS.TryGetValue(name, out var p))
+        {
+            // (An engine's or a gearbox's lifting eye, once it can be got at.)
+            var eye = Loose.PlaceOf(b.spec, name);
+            if (eye?.eye == null || Loose.IsGone(b, name) || !Loose.Reachable(b, eye)) return null;
+            p = eye.eye;
+        }
         var at = DesignToWorld(b, p);
         double[] r = { at[0] - b.pos[0], at[1] - b.pos[1], at[2] - b.pos[2] };
         var w = b.angVel;

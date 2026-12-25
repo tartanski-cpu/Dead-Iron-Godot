@@ -33,6 +33,7 @@ public static class Program
         if (args.Contains("--rumours")) return RumourCheck.Run(root, ground);
         if (args.Contains("--rotator")) return RotatorCheck.Run(root, ground);
         if (args.Contains("--jobs")) return JobCheck.Run(root);
+        if (args.Contains("--workshop")) return WorkshopCheck.Run(ground, only);
         if (args.Contains("--jobsites")) return JobSites.Run(root, only, args.Contains("--lorries"), args.Contains("--prove"));
         int failed = 0;
         var index = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "index.json"))).RootElement;

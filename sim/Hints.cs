@@ -14,8 +14,7 @@ namespace DeadIron.Sim;
 /// order a mechanic would think of them, the one thing most in the way now: what to notice, and what
 /// to do about it. Ask again after you have done it.
 ///
-/// Not yet carried across (their parts of the model are not in the port): engines and gearboxes out,
-/// wheels off and tyres, coil springs, tracks, the lorry's deck, the oil change's drain pan.
+/// Not carried across (not in the port): the lorry's deck.
 /// </summary>
 public static class Hints
 {
@@ -39,11 +38,53 @@ public static class Hints
         if (1 - 2 * (t.quat[0] * t.quat[0] + t.quat[2] * t.quat[2]) < 0.5)
             return ("She is on her side. Nothing else matters until she is back on her wheels.",
                 "Bring the other truck round to the side her wheels are on, a cable's length off. Take its winch hook to her high side (the chassis rail, or the edge of the cab roof) and wind in until she drops onto her wheels. Then look to her fuel: lying over lets air into the line.");
+        string open = tilt ? "her cab tipped" : car ? "her bonnet up" : "both bonnet side panels up and the bonnet top off";
+        if (t.gone.Contains("gearbox"))
+        {
+            bool heavy = Loose.MassAt(t, "gearbox") > Data.Config.parts.handMost, engineIn = !t.gone.Contains("engine");
+            string inWhere = engineIn ? " (her engine has to come out first: it is in the way)" : ", in behind where her engine sits,";
+            return ("There is no gearbox in her: nothing drives her wheels.",
+                (heavy ? $"A gearbox of her size (from the board, or out of another truck) goes in on a crane: the barn's or the Drover's hook on the lifting eye on top of its case. Swing it over her{inWhere} and let it down onto its place."
+                    : $"A gearbox of her size (from the board, or out of another truck) is light enough for two hands: lift it in{inWhere} onto its place.") + $" Then its four bolts in with the spanner.{(engineIn ? "" : " Her engine after it.")}");
+        }
+        if (t.gone.Contains("engine"))
+            return ("There is no engine in her.", $"An engine of her size (from the board, or out of another truck) is a crane's job: the barn's crane, or the Drover's, its hook on the lifting eye on top of it. Lift it, bring it over her with {open}, and let it down slowly onto her mounts, guiding it by hand. Then its four bolts in with the spanner.");
+        if (Parts.BoltsOut(t, "engine") != 0)
+            return ("Her engine is loose on its mounts: some of its four bolts are out.", $"The spanner on the mounting bolts, low on the sides of the block ({open}). All four out, a crane's hook on its lifting eye takes it out of her; all four in, and she can be started.");
+        if (Parts.BoltsOut(t, "gearbox") != 0)
+            return ("Her gearbox is loose: some of the four bolts on the sides of its case are out.", "The spanner on its bolts, low on its case behind the engine. All four in, and she drives again.");
         if (e.running && t.gear != 0 && t.throttle > 0.2 && Math.Abs(t.speed) < 0.4 && t.wheels.Count(w => w.contact && w.sink > 0.3) >= 2)
             return ("She is down to her axles and going nowhere: more throttle only digs her deeper.",
                 "Ease off. She will not drive out of this. Another truck on firm ground, its winch hook on her tow hook, and draw her out the way she went in, helping gently with her own wheels in low range. Or her own winch, if there is a tree ahead of her.");
-        if (e.running && t.gear != 0 && t.throttle > 0.2 && t.wheels.Any(w => w.seized > 0.3))
-            return ("A rear brake has rusted on: that wheel is being dragged, not turning freely.", "Low range, and drive her forward and back a few lengths: it wears free. Mind the heat.");
+        if (T.track == null)
+        {
+            var names = t.wheels.Count > 4 ? new[] { "front left", "front right", "middle left", "middle right", "rear left", "rear right" } : new[] { "front left", "front right", "rear left", "rear right" };
+            const string spare = "The jack under that axle end; the spanner on the wheel's nuts first, while she stands on it; then pump the jack up until the wheel is clear, take the nuts out, lift the wheel off, put the spare on (a sound wheel of her size: off another truck, or from the board), the nuts back in, and let the jack down.";
+            string At(Func<int, bool> test) => string.Join(" and ", names.Where((_, i) => i < t.wheels.Count && test(i)));
+            string First(Func<int, bool> test) => names.Where((_, i) => i < t.wheels.Count && test(i)).FirstOrDefault();
+            double On(string part, int i, string f) => Fault(part + i, f);
+            if (At(i => t.gone.Contains("wheel" + i)) is { Length: > 0 } off) return ($"Her {off} wheel is off her: that corner is on its brake drum.", "A wheel of her size on it, the nuts in, the jack let down and taken away.");
+            if (First(i => On("wheel", i, "noTyre") > 0.5) is { } bare) return ($"Her {bare} wheel has no tyre on it: she is on the bare rim.", spare);
+            if (First(i => On("wheel", i, "broken") > 0.5) is { } split) return ($"Her {split} wheel is broken: its rim cracked and buckled, it holds no air.", spare);
+            if (t.jacks is { Count: > 0 } && e.running && t.gear != 0) return ("She is still up on the jack.", "Let it down and take it away before you drive.");
+            if (First(i => On("wheel", i, "punctured") > 0 && t.wheels[i].pressure < 0.85) is { } holed) return ($"Her {holed} tyre has a hole in it: pinched on a stone by a hard knock. It will not stay up, and she pulls and wallows on it.", $"Pump it up to limp home slowly, and again on the way; don't run her fast on it flat or it tears off the rim. Better, change the wheel for the spare. {spare}");
+            if (First(i => On("wheel", i, "perished") > 0.2 && t.wheels[i].pressure < 0.85) is { } old) return ($"Her {old} tyre keeps going down, however often it is pumped up: it is perished, cracked all round its walls.", $"Pump it up to get her home, and again on the way (the tyre gauge says how fast it goes); or change the wheel for a sound one. {spare}");
+            if (At(i => t.wheels[i].pressure < (T.ctis != null ? T.ctis.floor - 0.03 : 0.7)) is { Length: > 0 } down)
+                return ($"She is down on her {down} tyre{(down.Contains(" and ") ? "s" : "")}: she sits low on that corner, steers heavily and drags.", T.ctis != null ? "Run the engine and put the AIR lever to pump up: her compressor fills them from the cab. Or the foot pump at the wheel." : "The foot pump from your backpack: put its hose to the wheel and pump until she stands level.");
+            if (Fault("axleRear", "slack") > 0.3)
+                return ("Her handbrake lever comes right up and hardly bites: its shoes are worn and the cable has stretched. On any slope she will roll away with it on.", "Chock a wheel first, with a plank wedged there. Then under her, behind the transfer box, the adjuster on the handbrake drum: the spanner on it, a few turns, until the lever holds her.");
+            if (Catalogue.SlotOf(t.spec, "spring0") != null)
+            {
+                const string change = "The jack under that axle end, pumped up until the wheel hangs clear of the ground. The spanner on the shock absorber's two eye bolts, top and bottom, and lift it out; then on the two bolts through the plate under the coil's foot, and lift the coil out. A new one from the board in its place, its bolts in, and the jack let down.";
+                if (First(i => t.gone.Contains("spring" + i)) is { } a) return ($"Her {a} coil spring is off her: that corner is down on its bump stop.", change);
+                if (First(i => t.gone.Contains("damper" + i)) is { } b) return ($"Her {b} shock absorber is off her: that corner bounces on and on.", change);
+                if (First(i => On("spring", i, "broken") > 0.5) is { } c) return ($"Her {c} coil spring has snapped its bottom turn: she sits down on that corner and rides hard on it.", change);
+                if (First(i => On("spring", i, "sagged") > 0.3) is { } d) return ($"Her {d} coil spring has sagged with age: she sits low on that corner and finds her bump stop on every big bump.", change);
+                if (First(i => On("damper", i, "leaking") > 0.3) is { } l) return ($"Her {l} shock absorber is wet down its body: it has lost its oil, and that corner bounces on after every bump.", change);
+            }
+            if (e.running && t.gear != 0 && t.throttle > 0.2 && t.wheels.Any(w => w.seized > 0.3))
+                return ("A rear brake has rusted on: that wheel is being dragged, not turning freely.", "Low range, and drive her forward and back a few lengths: it wears free. Mind the heat.");
+        }
         if (t.parts.tarp) return ("She is still under her tarpaulin.", "Take hold of it and pull it off.");
         if (t.gone.Contains("radiator"))
             return ("She has no radiator: there is nothing to hold her water, and she will boil in a minute or two if she is run.",
@@ -57,6 +98,18 @@ public static class Hints
         if (petrol && Fault("carburettor", "gummed") > 0.2 && (e.running || e.rpm > 60))
             return (e.running ? "She will not idle: she misses and dies at tick-over, though she runs if you keep her opened up. Her carburettor is gummed up: old fuel gone to varnish in its jets." : "She turns and has her spark, but she is slow to fill her carburettor and slow to fire: it is gummed up with old fuel.",
                 "Her carburettor off (bonnet up, two bolts, the spanner), into the parts washer in the barn until it is clean, then rebuilt with a carburettor kit from the shelves (its jets and gaskets). Or a new one from the board.");
+        if (T.track != null)
+            for (int k = 0; k < 2; k++)
+            {
+                string slot = k == 0 ? "trackL" : "trackR", side = k == 0 ? "left" : "right";
+                bool slackened = t.slack?.on[k] ?? false;
+                if (Fault(slot, "broken") > 0) return ($"Her {side} track has parted: a link has broken and the track lies off her. She goes on the other, but will not answer her steering.", $"A spare track link and its pin (from the board in the barn): hold it at the break in her {side} track and fit it. Then the track is whole but still off her: ask me again.");
+                if (Fault(slot, "thrown") > 0)
+                    return slackened ? ($"Her {side} track is off its sprocket, and its tensioner is slack: ready to go back on.", "Start her, first gear, and creep her dead straight at a walking pace for a few yards: the sprocket takes the track up. You will hear it seat. Then do the tensioner up again before you turn her.")
+                        : ($"Her {side} track has ridden off its sprocket: that side drives nothing, so she will not answer her steering, and her brakes slew her round.", $"Slacken that track's tensioner: the big nut by the idler wheel at her {side} front corner, with the spanner. Then ask me again.");
+                if (slackened) return ($"Her {side} track's tensioner is backed off: the track hangs slack.", "Do it up again with the spanner (the nut by the idler wheel at her front corner) before she is turned: a slack track comes off in a turn.");
+                if (Fault(slot, "seized") > 0) return ($"One of her {side} road wheels is not turning: its bearing has rusted solid, and the track is being dragged over it. She labours, and that wheel stands still while the others turn.", $"Penetrating oil on that wheel's hub (the middle road wheel on her {side} side), two or three squirts.");
+            }
         if (Fault("gearbox", "jammed") > 0)
             return ("The gear lever will not go into any gear: it is solid, however you push it. The gear selector on top of the gearbox has rusted.",
                 "Penetrating oil on the selector (under her, on top of the gearbox: crouch by her side), give it a moment, then work the gear lever, again and again, until it frees.");

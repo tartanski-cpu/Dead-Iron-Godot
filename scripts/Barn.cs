@@ -236,6 +236,9 @@ public partial class Barn : Node3D
         float top = at.TryGetValue("jerry", out var j) ? (_toBarn * j.Origin).Y : 0.86f;
         Put("spanner", -2.75f, top, 6.35f);
         Put("oilcan", -0.5f, top, 6.35f);
+        Put("spray", -0.25f, top, 6.35f);
+        Put("jack", 0.55f, 0, 6.3f);
+        Put("drainPan", 1.35f, 0, 6.3f);
         return at;
     }
 

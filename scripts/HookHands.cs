@@ -222,7 +222,7 @@ public sealed class HookHands
     // ---- desktop ----
 
     /// <summary>Each frame on foot (desktop): what the look is on, and the hook carried in front of you. `free`: nothing else in hand.</summary>
-    public void UpdateDesk(Vector3 eye, Vector3 look, bool on, bool free)
+    public void UpdateDesk(Vector3 eye, Vector3 look, bool on, bool free, Vector3? rival = null)
     {
         _aimed = null;
         _hookSeen = _groundSeen = false;
@@ -271,7 +271,8 @@ public sealed class HookHands
         }
         _ring.Visible = false;
         // (Of a rotator's hooks, the one looked at most squarely.)
-        float least = float.MaxValue;
+        // (`rival`: one of her handles is under the look too, as the bonnet's of a truck whose hook hangs just below it: the one looked at more squarely has the click.)
+        float least = rival is Vector3 r ? look.AngleTo(r - eye) : float.MaxValue;
         if (on && free)
             for (int k = 0; k < _t.LineCount(); k++)
             {

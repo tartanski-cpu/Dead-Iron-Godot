@@ -139,7 +139,7 @@ public sealed partial class Notebook
         for (int y = 114; y < PH; y += line) c.DrawLine(new Vector2(0, y), new Vector2(PW, y), new Color(0.35f, 0.47f, 0.67f, 0.35f), 2);
         c.DrawLine(new Vector2(69, 0), new Vector2(69, PH), new Color(0.75f, 0.24f, 0.2f, 0.5f), 2);
         var pencil = Place.Hex(0x3a3a40);
-        c.DrawString(font, new Vector2(84, 90), Jobs_ ? $"Recovery jobs: £{_jobs.J.S.money:0} earned" : $"Heard on {_general}", HorizontalAlignment.Left, -1, 50, pencil);
+        c.DrawString(font, new Vector2(84, 90), Jobs_ ? $"Recovery jobs: £{_jobs.Purse:#,0} in hand" : $"Heard on {_general}", HorizontalAlignment.Left, -1, 50, pencil);
         float at = 114 + line - 12;
         void Wrap(string text, int size, Color col)
         {

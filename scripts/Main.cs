@@ -46,7 +46,7 @@ public partial class Main : Node3D
     string _boardShots;
     string _rumourShots;
     bool _rumourWrecks, _rumourCab;
-    bool _rotatorcheck, _jobcheck, _cranecheck, _hookcheck, _kitcheck, _strapcheck, _anchorcheck, _ropecheck, _shovelcheck, _bagcheck, _rumourcheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _boardcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
+    bool _restorecheck, _rotatorcheck, _jobcheck, _cranecheck, _hookcheck, _kitcheck, _strapcheck, _anchorcheck, _ropecheck, _shovelcheck, _bagcheck, _rumourcheck, _footcheck, _toolcheck, _partcheck, _mechanic, _inputcheck, _seatcheck, _boardcheck, _showHelp, _benchThenQuit, _autodrive, _chase, _handcheck, _deskcheck, _side, _wheelView;
     /// <summary>--seatlook=yawDeg,pitchDeg: where the desktop looks from the seat, for pictures.</summary>
     float[] _seatLook;
     /// <summary>--shot-at=seconds: the picture taken once the truck's model has run this long (with --autodrive).</summary>
@@ -121,6 +121,9 @@ public partial class Main : Node3D
             if (a == "--inputcheck") _inputcheck = true;
             if (a == "--seatcheck") _seatcheck = true;
             if (a == "--boardcheck" || a.StartsWith("--boardcheck=")) { _boardcheck = true; if (a.Contains('=')) _boardShots = a.Substring(13); }
+            if (a == "--blind") Drive.RestoreBlind = true;
+            if (a.StartsWith("--places=")) Drive.RestoreOnly = a.Substring(9).Split(',');
+            if (a.StartsWith("--restorecheck=")) { var f = a.Substring(15).Split(','); _restorecheck = true; Drive.RestoreCheck = f[0]; Drive.RestoreShots = f.Length > 1 ? f[1] : null; }
             if (a == "--showhelp") _showHelp = true;
             if (a.StartsWith("--fault=")) Drive.StartCondition = a.Substring(8);
             if (a.StartsWith("--seatlook=")) _seatLook = Array.ConvertAll(a.Substring(11).Split(','), float.Parse);
@@ -218,7 +221,7 @@ public partial class Main : Node3D
         // (data/stage1.json "startAt": "barn" or "trail"; the drives and clips for the tests keep the trail's start).
         // The map's saved game (scripts/GameSave.cs): kept in a game started from the menu, taken back by its Continue.
         bool checking = _handcheck || _deskcheck || _footcheck || _hookcheck || _kitcheck || _strapcheck || _anchorcheck || _ropecheck || _shovelcheck || _bagcheck || _rumourcheck
-            || _rotatorcheck || _jobcheck || _cranecheck || _toolcheck || _partcheck || _inputcheck || _seatcheck || _barnCheck || _waterCheck || _mechanic || _gantryDemo || _plankDemo != null;
+            || _restorecheck || _rotatorcheck || _jobcheck || _cranecheck || _toolcheck || _partcheck || _inputcheck || _seatcheck || _barnCheck || _waterCheck || _mechanic || _gantryDemo || _plankDemo != null;
         if (whole && (!checking || ((_rumourcheck || _jobcheck) && _keepSave)) && _along < 0 && !_autodrive && !_chase && !_benchThenQuit && (_keepSave || (PlaceId == null && GameStart.MapId != null)))
             _saveMap = map;
         var saved = _saveMap != null && (_resume || (PlaceId == null && GameStart.Resume)) ? GameSave.Load(map) : null;
@@ -365,9 +368,11 @@ public partial class Main : Node3D
         _drive.ResumedOthers = saved?.others;
         _drive.ResumedJobs = saved?.jobs;
         Drive.WithJobs = !checking || _jobcheck;
-        Drive.WithRumours = !checking || _rumourcheck || _jobcheck;
+        Drive.WithRumours = !checking || _rumourcheck || _jobcheck || Drive.RestoreCheck == "full";
         _drive.Setup(_c, _player, _hud, model, parked, _s, _terrain, deform);
         // (Not in a casualty brought in and paid for: her owner has her back.)
+        _drive.Sim.shopSeed = RumourWorld.Seed is { } deal ? (int)deal : (int)(GD.Randi() % 1000000);
+        if (saved != null) GameSave.Restock(_drive.Sim, saved.shed, saved.at);
         if (saved != null && saved.seated && (saved.seat == null || _drive.Sim.trucks.ContainsKey(saved.seat))) _drive.BoardNow(saved.seat);
         if (_saveMap != null) GameSave.SaveNow = SaveGame;
         Diag.Step("truck set up", clock);
@@ -375,6 +380,7 @@ public partial class Main : Node3D
         barn?.CutGround(_terrain, _drive.Patch);
         // The overhead crane, in the world's model (sim/Gantry.cs), worked by its pendant (scripts/BarnCrane.cs).
         barn?.AddCrane(_drive.Sim, _drive.SayWorld);
+        barn?.AddWorkshop(_drive.Sim);
         barn?.AddKit(_drive.Sim, _drive.SayKit, _drive.DesignOf);
         if (barn != null) { barn.Demo = _gantryDemo; barn.KitDemo = _plankDemo; }
         // The water's surface: the place's rivers and lakes and the test pools, one mesh (scripts/Water.cs).
@@ -677,13 +683,13 @@ public partial class Main : Node3D
         Drive.RestWheels(src, Sim.Data.Pack(Drive.Kind).spec);
         ControlData.PlaceAtRest(src, Drive.ControlsData(Drive.Kind));
         EngineBay.PlaceAtRest(src, Drive.ControlsPath);
-        PartHands.PlaceAtRest(src, Drive.ControlsPath, Drive.Kind);
         // (A tracked kind's road wheels and tracks are drawn apart from her shape: put in standing, scripts/TrackGear.cs.)
         if (Sim.Data.Pack(Drive.Kind).spec.track != null && TrackGear.Exported(Drive.Kind)) src.AddChild(TrackGear.AtRest(Drive.Kind, Sim.Data.Pack(Drive.Kind).spec));
         TruckParts.PlaceAtRest(src, Drive.ControlsPath, Drive.Kind);
         Movers.PlaceAtRest(src, Drive.ControlsPath);
         var merged = TruckMerge.Merge(src);
         src.Free();
+        var skin = TruckSkin.Parked(Drive.Kind);
         // Her model's origin is her body as the web game posed her; stand her lowest point (the
         // tyres) on the ground, a few centimetres in.
         float lift = -merged.Mesh.GetAabb().Position.Y - 0.04f;
@@ -722,6 +728,7 @@ public partial class Main : Node3D
             t.Name = $"Truck{k}";
             holder.AddChild(t);
             Cel.Ink(t);
+            skin?.Node(t);
             placed.Add(t.Transform);
         }
         merged.Free();
@@ -734,7 +741,7 @@ public partial class Main : Node3D
         if (_saveMap == null || _drive?.Truck == null || _player == null) return;
         var (at, yaw) = _player.Where();
         GameSave.Write(new GameSave.Data { map = _saveMap, kind = Drive.Kind, time = _drive.Time, seated = _drive.Seated, at = new[] { at.X, at.Y, at.Z }, yaw = yaw, truck = _drive.Truck, others = _drive.OtherOwn(), seat = _drive.SeatedIn,
-            rumours = _drive.Rumours?.R.S, wrecks = _drive.Rumours?.Woken(), jobs = _drive.Rumours?.Jobs?.J.S });
+            shed = GameSave.ShedOf(_drive.Sim), rumours = _drive.Rumours?.R.S, wrecks = _drive.Rumours?.Woken(), jobs = _drive.Rumours?.Jobs?.J.S });
         _sinceSave = 0;
     }
 

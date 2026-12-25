@@ -45,6 +45,9 @@ public sealed class JobWorld
         drive.AddChild(_till);
     }
 
+    /// <summary>The money in hand: what the barn's order board and shelves take from, and the jobs put into.</summary>
+    public double Purse => _sim.money;
+
     /// <summary>After each tick of the model. True: a call has come.</summary>
     public bool Tick(Vector3 eye, bool listening)
     {
@@ -52,8 +55,9 @@ public sealed class JobWorld
         if (J.Paid is var (sum, what))
         {
             J.Paid = null;
+            _sim.money += sum;
             GD.Print($"jobs: £{sum} at {_sim.time:0} s: {what}; £{J.S.money} earned");
-            Tell?.Invoke($"{what}: £{sum} paid, £{J.S.money} earned");
+            Tell?.Invoke($"{what}: £{sum} paid, £{_sim.money:0} in hand");
             _till.Play();
         }
         if (J.Came == null) return false;
@@ -76,7 +80,7 @@ public sealed class JobWorld
     /// <summary>What the marks and the notebook's page say, to know when it has changed (a casualty moved is marked anew every 25 m).</summary>
     public string Key()
     {
-        string k = $"£{J.S.money}";
+        string k = $"£{J.S.money}|{_sim.money:0}";
         foreach (var j in J.S.list)
             if (j.called) k += $"|{j.n}{(j.up ? "u" : "")}{(j.home ? "h" : "")}" + (!j.home && _sim.trucks.TryGetValue(j.truck, out var t) ? $"{t.pos[0] / 25:0},{t.pos[2] / 25:0}" : "");
         return k;

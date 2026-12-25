@@ -2,12 +2,11 @@ const { chromium } = require('/opt/node22/lib/node_modules/playwright');
 const fs = require('fs');
 // One kind of truck out of the web game, for the Godot port (port goal 7: a vehicle is data + model):
 //   node tools/export/truck.cjs <kind>      (the web game's dev server on https://localhost:5173)
-// writes $OUT (default /tmp/exp/out/<kind>.glb) and <kind>.controls.json beside it; copy both into data/.
+// writes $OUT (default /tmp/exp/out/<kind>.glb) and <kind>.controls.json beside it, and <kind>.skin.gzdata (skin.cjs:
+// all her painted metal and glass, by place of the parts register); copy them into data/ (the skin into data/skins/).
 // Her numbers are data/sim/vehicles/<kind>.json (the web repo's `npm run golden`, docs/port/).
 const KIND = process.argv[2] ?? 'ranger';
 const OUT = process.env.OUT ?? `/tmp/exp/out/${KIND}.glb`;
-// The register places worked off and on by hand in the Godot port so far (sim/Loose.cs).
-const PARTS_APART = ['starter', 'radiator', 'bonnetTop'];
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-certificate-errors'] });
   const p = await b.newPage({ ignoreHTTPSErrors: true, viewport: { width: 800, height: 600 } });
@@ -20,25 +19,23 @@ const PARTS_APART = ['starter', 'radiator', 'bonnetTop'];
   // A whole truck, shut: a start truck comes with the decay of a used one (her bonnet, a wing, the
   // mirror... off her) and her bonnet open. Only what every truck of her kind comes without stays off:
   // her add-ons and the parts left off every truck (the web game's goneAtStart, sim/parts.ts).
-  await p.evaluate(async ([k, PARTS_APART]) => {
+  await p.evaluate(async (k) => {
     const id = [...window.app.rigs.keys()].find((i) => window.app.state.trucks[i].spec === k);
     const st = window.app.state.trucks[id];
     const { placesOf } = await import('/src/sim/parts.ts');
     const { CONFIG } = await import('/src/config.ts');
     const keep = placesOf(k).filter((q) => q.addon || CONFIG.parts.leftOff.includes(q.id)).map((q) => q.id);
-    // STAGE 5 step 3: the parts that come off by hand so far are drawn by the Godot side on their own
-    // (prt<i>_<k>, below), so her body goes out without them.
-    const apart = (window.__exportParts = placesOf(k).filter((q) => PARTS_APART.includes(q.id)).map((q) => q.id));
-    st.gone = [...st.gone.filter((g) => keep.includes(g)), ...apart];
+    st.gone = [...st.gone.filter((g) => keep.includes(g))];
     st.bonnet = [false, false];
     // (Her doors and tail door shut too: a start truck may stand with them open.)
     if (Array.isArray(st.doors)) st.doors = st.doors.map(() => false);
     if ('gate' in st) st.gate = false;
     if (st.bonnetUp) st.bonnetUp = [false, false];
-  }, [KIND, PARTS_APART]);
+  }, KIND);
   await p.waitForTimeout(2500);
   // The moving parts every kind may have beyond these (dials, cab light, a cab that tips, a crane, the hook): extras.cjs.
   await require('./extras.cjs').install(p);
+  await require('./skin.cjs').install(p);
   const out = await p.evaluate(async (KIND) => {
     const { GLTFExporter } = await import('/node_modules/.vite/deps/three_examples_jsm_exporters_GLTFExporter__js.js').catch(() => import('/@id/three/examples/jsm/exporters/GLTFExporter.js'));
     const rigId = [...window.app.rigs.keys()].find((i) => window.app.state.trucks[i].spec === KIND);
@@ -86,10 +83,11 @@ const PARTS_APART = ['starter', 'radiator', 'bonnetTop'];
     // own, named liv<i>_<k>, as the cab's are; how each works goes in <out>.controls.json's
     // `outside`. (The bonnet's fold about its centre hinge is not taken yet: its side panels only.)
     const vv = (v) => [v.x, v.y, v.z].map((x) => +x.toFixed(6));
-    const OUT_IDS = ['bonnetLeft', 'bonnetRight', 'bonnetLid', 'winchBox-hoistIn', 'winchBox-hoistOut', 'spade', 'gate', 'locker', 'fuelCap', 'radCap', 'oilCap', 'primer', 'stopLever', 'dipstick', 'drainTap'];
+    const OUT_IDS = ['bonnetLeft', 'bonnetRight', 'bonnetLid', 'winchBox-hoistIn', 'winchBox-hoistOut', 'spade', 'gate', 'doorLeft', 'doorRight', 'locker', 'fuelCap', 'radCap', 'oilCap', 'primer', 'stopLever', 'dipstick', 'drainTap'];
     // (Not one hidden on her kind: a petrol engine's diesel stop lever is in her drawing but never shown.)
     const shown = (o) => { for (let q = o; q; q = q.parent) { if (!q.visible) return false; if (q === g) return true; } return true; };
     const outs = (rig.view.outside ?? []).filter((c) => OUT_IDS.includes(c.id) && shown(c.root));
+    // (A kind's lockers in her panels: locker0, locker1..., their lids in her skin with her doors.)
     const outMoving = (c) => c.leaf ?? c.lid ?? c.arm ?? c.stick ?? c.handle ?? c.cap;
     // (The dipstick's oil film is drawn by the Godot side: its length is the oil in her sump.)
     const skip = new Set(outs.filter((c) => c.oil).map((c) => c.oil));
@@ -161,11 +159,21 @@ const PARTS_APART = ['starter', 'radiator', 'bonnetTop'];
     let kitHidden = 0;
     g.traverse((o) => { if (o.userData.stowKey !== undefined && o.visible) { o.visible = false; kitHidden++; } });
     info.kitHidden = kitHidden;
+    // HER SKIN: her painted metal and her glass (skin.cjs). Not her wheels, the controls worked by hand, her crane or her spade.
+    const hinged = outs.map((c, i) => ({ c, id: c.id, mesh: `liv${i}` })).filter((h) => h.c.constructor.name === 'HingedPanel');
+    const leafOf = new Set(hinged.map((h) => h.c.leaf));
+    const inLeaf = (o) => { for (let q = o; q && q !== g; q = q.parent) if (leafOf.has(q)) return true; return false; };
+    const apartOf = [rig.view.jibTurn, ...(rig.view.legs ?? []).map((l) => l.root), rig.view.hook].filter(Boolean);
+    const inApart = (o) => { for (let q = o; q && q !== g; q = q.parent) if (apartOf.includes(q)) return true; return false; };
+    const skin = await window.__exportSkin({ THREE, KIND, rig, hinged, skip: (o) => wheelOf(o) >= 0 || movOf.has(o) || inApart(o) || mergedOut.has(o) || o.userData.stowKey !== undefined || (ctlOf.has(o) && ctlOf.get(o).name !== 'cab') });
+    info.skin = skin.info;
+    // (Shut again, and whole: the page's own frames may have run while the skin was made.)
+    g.traverse((o) => { if (o.userData.stowKey !== undefined) o.visible = false; });
     const seen = (o) => { for (let p = o; p; p = p.parent) { if (!p.visible) return false; if (p === g) return true; } return true; };
     g.traverse((o) => {
       // (Not the web game's own merged copies either, `userData.merged`, nor the cel look's ink twins, `userData.inkTwin`: her parts
       // go out instead. Taking them drew her parts twice over, a second steering wheel standing still behind the one that turns.)
-      if (!o.isMesh || o.isInstancedMesh || !seen(o) || skip.has(o) || mergedOut.has(o) || o.userData.merged || o.userData.inkTwin || o.parent?.userData.merged) return;
+      if (!o.isMesh || skin.taken.has(o) || o.isInstancedMesh || !seen(o) || skip.has(o) || mergedOut.has(o) || o.userData.merged || o.userData.inkTwin || o.parent?.userData.merged) return;
       // (Not the controls' unseen grab shapes: drawn with no colour, or not at all.)
       const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
       if (!m0 || m0.visible === false || m0.colorWrite === false || (m0.transparent && m0.opacity === 0)) { info.unseen = (info.unseen ?? 0) + 1; return; }
@@ -195,34 +203,15 @@ const PARTS_APART = ['starter', 'radiator', 'bonnetTop'];
       mesh.name = ctl ? `${ctl.name}_${(ctlNamed[ctl.name] = (ctlNamed[ctl.name] ?? -1) + 1)}` : mov ? `${mov.name}_${(ctlNamed[mov.name] = (ctlNamed[mov.name] ?? -1) + 1)}` : wk >= 0 ? `wheel${wk}_${(named[wk] = (named[wk] ?? -1) + 1)}` : 'body';
       copy.add(mesh);
     });
-    // The parts apart (stage 5 step 3): each one's shape as the web game draws it loose (partShape:
-    // her drawing's pieces named for it, merged, with its grip at the origin), named prt<i>_0; its grip
-    // in her body's frame goes in <out>.controls.json's `parts`.
-    const { partShape } = await import('/src/view/partsView.ts');
-    const partMat = new Map();
-    const parts = (window.__exportParts ?? []).map((pid, i) => {
-      const src = partShape(KIND, pid);
-      if (!src) return null;
-      const geo = src.clone();
-      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) geo.deleteAttribute(k);
-      geo.morphAttributes = {};
-      geo.clearGroups();
-      const vc = !!geo.attributes.color;
-      if (!partMat.has(vc)) partMat.set(vc, new THREE.MeshStandardMaterial({ color: vc ? 0xffffff : 0x525c3d, roughness: 0.8, vertexColors: vc }));
-      const mesh = new THREE.Mesh(geo, partMat.get(vc));
-      mesh.name = `prt${i}_0`;
-      copy.add(mesh);
-      return { id: pid, mesh: `prt${i}` };
-    }).filter(Boolean);
-    info.parts = parts.map((q) => q.id);
     info.exported = copy.children.length; info.hiddenLayer = 0; g.traverse((o) => { if (o.isMesh && seen(o) && !o.layers.test(new THREE.Layers())) info.hiddenLayer++; });
     const glb = await new GLTFExporter().parseAsync(copy, { binary: true, onlyVisible: true });
     info.kind = KIND;
     info.movers = Object.keys(movers);
-    return { info, parts, controls: [...controls, ...more.controls], outside: [...outside, ...more.outside], places, movers, extras: more.extras, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };
+    return { info, skin: skin.b64, controls: [...controls, ...more.controls], outside: [...outside, ...more.outside], places, movers, extras: more.extras, b64: btoa(Array.from(new Uint8Array(glb), (c) => String.fromCharCode(c)).join('')) };
   }, KIND);
   fs.writeFileSync(OUT, Buffer.from(out.b64, 'base64'));
-  fs.writeFileSync(OUT.replace(/\.glb$/, '.controls.json'), JSON.stringify({ note: 'The cab controls worked by hand: tools/export/truck.cjs, read by scripts/Controls.cs. root: the control\'s place in her frame (centre of mass), column-major; moving: its moving part\'s rest place in the control.', controls: out.controls, outside: out.outside, places: out.places, movers: out.movers, parts: out.parts, extras: out.extras }, null, 1));
+  fs.writeFileSync(OUT.replace(/\.glb$/, '.controls.json'), JSON.stringify({ note: 'The cab controls worked by hand: tools/export/truck.cjs, read by scripts/Controls.cs. root: the control\'s place in her frame (centre of mass), column-major; moving: its moving part\'s rest place in the control.', controls: out.controls, outside: out.outside, places: out.places, movers: out.movers, extras: out.extras }, null, 1));
+  fs.writeFileSync(OUT.replace(/\.glb$/, '.skin.gzdata'), require('zlib').gzipSync(Buffer.from(out.skin, 'base64'), { level: 9 }));
   console.log(JSON.stringify(out.info));
   await b.close();
 })();

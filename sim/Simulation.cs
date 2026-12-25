@@ -18,7 +18,7 @@ public sealed class Intent
 /// The world stepped (the web game's sim/simulation.ts, the parts of it that drive a truck): players
 /// send intents; this is the only thing that changes the state. A fixed tick (1/60 s), each truck
 /// moved in `substeps` smaller steps inside it. A truck standing dead with nobody at her sleeps.
-/// Not ported yet: the tools, kit, parts, shop, weather and the rest of the game's systems.
+/// Not ported yet: the weather and some of the rest of the game's systems.
 /// </summary>
 public sealed class Simulation
 {
@@ -32,6 +32,24 @@ public sealed class Simulation
     public readonly IDig dig;
     /// <summary>The barn's overhead crane (sim/Gantry.cs), if the place has a barn: give one.</summary>
     public Gantry gantry;
+    /// <summary>The barn's workshop: its mains, stands, parts washer and pallets (sim/Workshop.cs), if the place has a barn: give one.</summary>
+    public Workshop workshop;
+    /// <summary>The money in hand (£), the last things it went on or came from (newest first), and what each tool has used but not yet been charged for.</summary>
+    public double money = Data.Config.shop?.budget ?? 0;
+    public readonly List<(string what, double pounds)> ledger = new();
+    public readonly Dictionary<string, double> spend = new();
+    /// <summary>The breaker's yard's deal of used parts (sim/Shop.cs), and how many of each have been sold.</summary>
+    public int shopSeed = 1;
+    public readonly Dictionary<string, int> sold = new();
+    public void Charge(string what, double pounds)
+    {
+        money -= pounds;
+        if (ledger.Count > 0 && ledger[0].what == what) ledger[0] = (what, ledger[0].pounds - pounds);
+        else ledger.Insert(0, (what, -pounds));
+        if (ledger.Count > 30) ledger.RemoveAt(30);
+    }
+    /// <summary>Paid for, if there is the money.</summary>
+    public bool Pay(string what, double pounds) { if (pounds > money) return false; Charge(what, pounds); return true; }
     /// <summary>The recovery kit lying about or in hands (the web game's WorldState.kit): so far planks off the barn's shelves (sim/Planks.cs).</summary>
     public readonly Dictionary<string, KitPiece> kit = new();
     public double time;
@@ -119,6 +137,7 @@ public sealed class Simulation
             // The other trucks are solid to this one: three posts along each one's length.
             others.Clear();
             foreach (var o in trucks.Values) if (o != t) AsPosts(o, others);
+            t.cargo = Loose.CargoOn(parts, t) is > 0 and var load ? load : null;
             Vehicle.StepJib(t, dt);
             var wasPos = (double[])t.pos.Clone();
             var wasQuat = (double[])t.quat.Clone();
@@ -127,9 +146,16 @@ public sealed class Simulation
             Items.StepItems(items, t);
         }
         about = null;
+        // Heavy parts on crane hooks: out of a truck once their bolts are out and they are lifted, into one let down into it.
+        if (parts.Count > 0 || trucks.Values.Any(o => o.winch.hook == "anchored") || gantry?.hook?.place != null)
+        {
+            foreach (var id in (Hoist.FreeParts(this) ?? new()).Concat(Hoist.SeatLoads(this) ?? new()).Append(gantry?.Parts(this)))
+                if (id != null) { about = id; Emit("clunk"); about = null; still.Clear(); }
+        }
         if (kit.Count > 0) { Planks.StepAnchors(kit, trucks.Values, ground, dt); Planks.StepStraps(kit, trucks.Values, dt, Emit); Planks.Step(kit, ground, dt, Emit); }
         dig.Step(dt);
-        StepOil(dt);
+        OilChange.Step(items, trucks.Values, dt);
+        if (tick % 60 == 0) Restore.Step(this);
         time += dt;
         tick++;
     }
@@ -160,23 +186,6 @@ public sealed class Simulation
         {
             var p = Vehicle.DesignToWorld(t, new[] { 0, 1, z });
             into.Add(new Obstacle { x = p[0], z = p[2], r = B.postRadius });
-        }
-    }
-
-    /// <summary>Her oil and filter worn by running, more as she revs (sim/oilChange.ts).</summary>
-    void StepOil(double dt)
-    {
-        var O = Data.Config.oilChange.age;
-        foreach (var t in trucks.Values)
-        {
-            var sy = t.systems;
-            double rpm = Math.Abs(t.engine.rpm);
-            if (t.engine.running && rpm > 40)
-            {
-                double wear = O.perHour * (rpm / Data.SpecOf(t).engine.idleRpm) / 3600 * dt;
-                sy.oilAge = Math.Min(1, (sy.oilAge ?? 0) + wear);
-                sy.filterAge = Math.Min(1, (sy.filterAge ?? 0) + wear);
-            }
         }
     }
 
@@ -235,6 +244,7 @@ public sealed class Simulation
                     return;
                 }
             }
+        if (Shopwork(i)) { about = null; return; }
         // ---- the recovery kit (sim/Planks.cs): no truck needed ----
         switch (i.control)
         {
@@ -335,6 +345,16 @@ public sealed class Simulation
             }
             case "gear":
             {
+                // (A jammed selector: the lever will not move; each try works it a little freer, more with oil on it.)
+                double jammed = Parts.FaultIn(t, "gearbox", "jammed");
+                if (jammed > 0)
+                {
+                    var J = T.running.jam;
+                    double left = Math.Max(0, jammed - (Parts.FaultIn(t, "gearbox", "oiled") > 0 ? J.oiled : J.dry));
+                    Parts.SetFault(t, "gearbox", "jammed", left < 0.02 ? 0 : left);
+                    Emit("lever");
+                    break;
+                }
                 int g = (int)M.clamp(M.round(v), -1, T.gearbox.gears.Length - 2);
                 if (g != t.gear)
                 {
@@ -477,7 +497,17 @@ public sealed class Simulation
                 t.bonnet[side] = on;
                 break;
             }
+            case "doorLeft":
+            case "doorRight":
+            {
+                int side = i.control == "doorLeft" ? 0 : 1;
+                if (t.gone.Contains(side == 1 ? "doorR" : "doorL")) break; // (no door to shut)
+                if (t.doors[side] != on) Emit("lever");
+                t.doors[side] = on;
+                break;
+            }
             case "bonnetLid": // a one-piece bonnet (the Scout's, the Laird's clamshell): both sides open and shut together
+                if (t.gone.Contains("lid")) break;
                 if (t.bonnet[0] != on) Emit("lever");
                 t.bonnet[0] = on; t.bonnet[1] = on;
                 break;
@@ -506,6 +536,70 @@ public sealed class Simulation
                     if (t.systems.bleedOpen) Emit("spit");
                 }
                 primeTravel[t.id] = stroke ? 0 : went;
+                break;
+            }
+            case "crack": // a diesel's injector nuts undone with the spanner, or done up (args[0]: one cylinder's; none: all). Bonnet open.
+                if (Ignition.IsPetrol(T) || !(t.bonnet[0] || t.bonnet[1])) break;
+                {
+                    int n = T.engine.cylinders, all = (1 << n) - 1, was = t.systems.crackedNuts != 0 ? t.systems.crackedNuts : t.systems.cracked ? all : 0;
+                    int now = was;
+                    if (i.args == null || i.args.Length == 0) now = on ? all : 0;
+                    else if ((int)i.args[0] is >= 0 and var c && c < n) now = on ? was | 1 << c : was & ~(1 << c);
+                    if (now != was) Emit("lever");
+                    t.systems.crackedNuts = now;
+                    t.systems.cracked = now != 0;
+                }
+                break;
+            case "selectorOil": if (Parts.FaultIn(t, "gearbox", "jammed") > 0) Parts.SetFault(t, "gearbox", "oiled", 1); break; // penetrating oil on the gear selector
+            case "handbrakeAdjust": // a turn of the spanner on the handbrake's adjuster, under her
+            {
+                double slack = Parts.FaultIn(t, "axleRear", "slack");
+                if (slack > 0) Parts.SetFault(t, "axleRear", "slack", Math.Max(0, slack - T.brakes.adjust));
+                Emit("lever");
+                break;
+            }
+            case "cleanPoints": Items.CleanPoints(items, t, i.playerId, v); break; // value: seconds of work this tick
+            case "gaugeOn": if (Items.FitGauge(items, t, i.@ref, i.playerId, (int)M.round(v))) Emit("lever"); break; // ref: the gauge or the tester; value: the cylinder
+            case "ether": Items.SprayEther(items, t, i.@ref, i.playerId, v); break; // ref: the can; value: seconds
+            case "jackOn": // ref: the jack; value: the wheel
+                if (Items.PlaceJack(items, t, ground, i.@ref, i.playerId, (int)M.round(v))) Emit("clunk");
+                break;
+            case "jack": // value: seconds worked, up (+) or let down (-); args[0]: the wheel
+                if (i.args is { Length: > 0 }) Items.WorkJack(t, (int)M.round(i.args[0]), Math.Abs(v), v > 0);
+                break;
+            case "inflate": // the foot pump (or, let down, the tyre gauge's bleed) at a tyre: value seconds, args[0] the wheel
+            case "deflate":
+                if (i.args is { Length: > 0 }) Items.Tyre(items, t, i.playerId, (int)M.round(i.args[0]), v, i.control == "inflate");
+                break;
+            case "sumpPlug": if (OilChange.Plug(t, on)) Emit("lever"); break; // out (1) or in (0)
+            case "oilFilter": if (OilChange.Filter(items, t, on, i.playerId, i.@ref)) Emit("lever"); break; // off (1), or a new one on (0; ref)
+            case "panPut": if (OilChange.PanPut(items, t, i.@ref, i.playerId)) Emit("clunk"); break;
+            case "trackSlack": // a track's tensioner backed off (1) or done up (0); args[0]: her left 0, right 1
+                if (T.track == null || i.args is not { Length: > 0 }) break;
+                {
+                    int side = i.args[0] > 0.5 ? 1 : 0;
+                    var S = t.slack ??= new TrackSlack();
+                    if (S.on[side] != on) Emit("clunk");
+                    S.on[side] = on;
+                }
+                break;
+            case "wheelOil": // penetrating oil on a seized road wheel's hub (args[0]: the side)
+            {
+                string slot = i.args is { Length: > 0 } && i.args[0] > 0.5 ? "trackR" : "trackL";
+                double seized = Parts.FaultIn(t, slot, "seized");
+                if (seized > 0) Parts.SetFault(t, slot, "seized", Math.Max(0, seized - (T.track?.oilFrees ?? 1)));
+                break;
+            }
+            case "trackLink": // ref: the spare link in a hand; args[0]: the side whose parted track it joins
+            {
+                string slot = i.args is { Length: > 0 } && i.args[0] > 0.5 ? "trackR" : "trackL";
+                if (!items.TryGetValue(i.@ref ?? "", out var link) || link.kind != "link" || link.place != "held" || link.holder != i.playerId || link.amount < 1 || Parts.FaultIn(t, slot, "broken") <= 0) break;
+                link.amount -= 1;
+                if (link.amount < 1) items.Remove(link.id);
+                // (Joined, it still lies off her: a thrown track.)
+                Parts.SetFault(t, slot, "broken", 0);
+                Parts.SetFault(t, slot, "thrown", 1);
+                Emit("clunk");
                 break;
             }
             case "stopOil": t.systems.stopOiled = true; break; // penetrating oil on the pump's stop lever
@@ -552,14 +646,72 @@ public sealed class Simulation
             case "partLay": // ref: the part; args: x, z, yaw
                 if (i.@ref != null && i.args != null && i.args.Length >= 2) Loose.LayPart(parts, i.@ref, i.playerId, i.args[0], i.args[1], i.args.Length > 2 ? i.args[2] : 0);
                 break;
-            case "partFit": // ref: the part; onto this truck, at its place
-                if (i.@ref != null && Loose.FitPart(parts, i.@ref, i.playerId, t)) { Emit("lever"); still.Clear(); }
+            case "partFit": // ref: the part; onto this truck, at its place (args[0]: which wheel it is offered to)
+                if (i.@ref != null && Loose.FitPart(parts, i.@ref, i.playerId, t, i.args is { Length: > 0 } ? "wheel" + (int)M.round(i.args[0]) : null)) { Emit("lever"); still.Clear(); }
+                break;
+            case "partStow": // ref: the part; args: x, z, yaw on her load floor (her design frame), and how high it lies on what is there
+                if (i.args is { Length: >= 3 } && Loose.StowPart(parts, i.@ref ?? "", i.playerId, t, i.args[0], i.args[1], i.args[2], i.args.Length > 3 ? i.args[3] : 0)) { Emit("clunk"); still.Clear(); }
                 break;
             case "pour": // ref: the can; value: litres this tick
                 if (i.@ref != null) Items.PourItem(items, t, i.@ref, i.playerId, v);
                 break;
         }
         about = null;
+    }
+
+    /// <summary>How many cells the restoration tool last held on her was changing (0: it does nothing there): for its sparks and its sound.</summary>
+    public int worked;
+
+    /// <summary>What the barn's workshop and the hands do to parts, and what is bought: no truck needed (sim/Workshop.cs, Restore.cs, Shop.cs, Hoist.cs). True: it was one of these.</summary>
+    bool Shopwork(Intent i)
+    {
+        about = null;
+        double v = i.value;
+        var a = i.args ?? Array.Empty<double>();
+        ItemState Mine(string id) => items.TryGetValue(id ?? "", out var it) && it.place == "held" && it.holder == i.playerId ? it : null;
+        switch (i.control)
+        {
+            case "partStand": // ref `part|stand-n`: the part in a hand clamped in a work stand
+            {
+                var p = (i.@ref ?? "").Split('|');
+                if (p.Length == 2 && workshop?.Mount(parts, p[0], i.playerId, p[1]) == true) Emit("clunk");
+                return true;
+            }
+            case "standTurn": if (a.Length >= 2) Workshop.TurnPart(parts, i.@ref, a[0], a[1]); return true; // ref: the part; args: turned, rolled over (radians, by so much)
+            case "wash": if (a.Length >= 3) workshop?.Wash(parts, i.@ref, i.playerId, a, v); return true; // ref: the part in a hand; args: where that hand is; value: seconds
+            case "rebuild": // ref: the part lying; value: seconds a kit is worked at it
+                if (workshop?.Rebuild(this, i.playerId, i.@ref, v) == "done") Emit("clunk");
+                return true;
+            case "restore": // ref `tool|truck/place` or `tool|part:id`; args: where on it (design frame); value: seconds
+            {
+                var p = (i.@ref ?? "").Split('|');
+                if (p.Length != 2 || a.Length < 3 || Mine(p[0]) is not { } tool) return true;
+                worked = TargetOf(p[1]) is { } w ? Restore.WorkAt(this, w, tool, a, v) : 0;
+                return true;
+            }
+            case "paintColour": if (Mine(i.@ref) is { kind: "paint" } can) can.colour = (int)M.clamp(M.round(v), 0, Data.Config.restore.colours.Count - 1); return true;
+            case "plug": // ref: a power tool in a hand; value: the socket (less than 0: pulled out)
+                if (Mine(i.@ref) is { } pt) { if (v < 0) pt.plug = null; else if (workshop?.Plug(pt, i.playerId, (int)v) == true) Emit("click"); }
+                return true;
+            case "guide": // ref: the part on a hook; args: where the hands on it push it to
+                if (a.Length >= 3 && parts.TryGetValue(i.@ref ?? "", out var hung)) Hoist.Guide(Hoist.LoadOf(this, hung), a);
+                return true;
+            case "partOrder": // ref `kind|place`; value: 0 new, 1 reconditioned, 2 used
+            {
+                var p = (i.@ref ?? "").Split('|');
+                if (p.Length == 2 && Shop.Order(this, p[0], p[1], Shop.GRADES[(int)M.clamp(v, 0, 2)]) != null) Emit("click");
+                return true;
+            }
+            case "itemNew": if (Shop.Buy(this, i.@ref, i.playerId, (int)v) != null) Emit("click"); return true; // ref: the supply's kind; value: the hand
+        }
+        return false;
+    }
+    /// <summary>What a restoration tool is at: `truck/place` on her, or `part:id`, off her.</summary>
+    public WorkTarget? TargetOf(string to)
+    {
+        if (to.StartsWith("part:")) return parts.TryGetValue(to[5..], out var o) ? WorkTarget.Of(o) : null;
+        int cut = to.IndexOf('/');
+        return cut > 0 && trucks.TryGetValue(to[..cut], out var t) && !t.gone.Contains(to[(cut + 1)..]) ? WorkTarget.On(t, to[(cut + 1)..]) : null;
     }
 
     /// <summary>Where her winch cable leaves her (world): a wrecker's jib head, else her fairlead.</summary>
@@ -586,6 +738,13 @@ public sealed class Simulation
         if (line >= t.LineCount()) return;
         var w = t.Line(line);
         if (w.hook == "held" || Data.SpecOf(t).noWinch) return;
+        // (Off a heavy part hung on it: only once that stands on something.)
+        if (w.load != null)
+        {
+            if (!Hoist.Unhook(this, w.load)) return;
+            w.hookPos = (double[])w.load.pos.Clone();
+            w.load = null;
+        }
         if (w.hook == "anchored") Emit("hookOff");
         w.hook = "held";
         w.holder = playerId;
@@ -622,6 +781,7 @@ public sealed class Simulation
         var w = t.Line(line);
         var W = Winch.SpecOf(t, line);
         if (w.hook != "held" || w.holder != playerId || w.hookPos == null) return;
+        if (anchorId != null && anchorId.StartsWith("part:")) { if (Hoist.HookPart(this, t, line, playerId, anchorId[5..])) Emit("hookOn"); return; }
         // A post or a tree, or a tow point on another truck (through a snatch block, back on her own too).
         var anchor = ground.AnchorById(anchorId);
         var tow = anchor == null ? Vehicle.TowPointWorld(trucks, anchorId, w.via != null ? null : t.id)?.at : null;
