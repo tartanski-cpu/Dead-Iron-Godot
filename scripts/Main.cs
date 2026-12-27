@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 
 namespace DeadIron;
@@ -70,6 +71,7 @@ public partial class Main : Node3D
     double _sinceSave;
     GroundClutter _clutter;
     GrassField _grass;
+    TreeField _trees;
 
     public override async void _Ready()
     {
@@ -204,7 +206,11 @@ public partial class Main : Node3D
         await Breathe("ground drawn");
         var trees = new Node3D { Name = whole ? "Place" : "Trees" };
         AddChild(trees);
-        if (whole) PlaceThings.Build(trees, _c.Place, _s);
+        if (whole)
+        {
+            _trees = PlaceThings.Build(trees, _c.Place, _s);
+            _trees?.Light(_light.toSun, _light.sun, _light.sky);
+        }
         await Breathe("trees, rocks, water, buildings");
         // The barn and workshop (scripts/Barn.cs, docs/BARN.md), where the place has one.
         Barn barn = null;
@@ -632,8 +638,12 @@ public partial class Main : Node3D
         return true;
     }
 
+    /// <summary>The grown trees' light (scripts/TreeField.cs): the way to the sun, its light and the sky's (linear).</summary>
+    (Vector3 toSun, Vector3 sun, Vector3 sky) _light;
+
     void Sky(bool xr)
     {
+        if (_c.Place != null && _s.B("grownTrees", true) && !Args.User.Contains("--oldtrees") && ClearSky(xr)) return;
         var sky = new ProceduralSkyMaterial
         {
             SkyTopColor = new Color(0.32f, 0.5f, 0.78f),
@@ -666,6 +676,49 @@ public partial class Main : Node3D
             DirectionalShadowMaxDistance = _s.F("shadowRange", 80),
         };
         AddChild(sun);
+    }
+
+    /// <summary>Flowduro's clear midday light, sky and haze (data/look.json), on the places it names; false on any other.</summary>
+    bool ClearSky(bool xr)
+    {
+        var j = Json.ParseString(FileAccess.GetFileAsString("res://data/look.json")).AsGodotDictionary();
+        if (!j["places"].AsStringArray().Contains(_c.Place.Id)) return false;
+        float F(string k) => (float)j[k].AsDouble();
+        Color C(string k) { var a = j[k].AsFloat32Array(); return new Color(a[0], a[1], a[2]); }
+        var env = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Sky,
+            Sky = new Sky { SkyMaterial = new PanoramaSkyMaterial { Panorama = GD.Load<Texture2D>(j["picture"].AsString()) }, RadianceSize = Godot.Sky.RadianceSizeEnum.Size64 },
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = C("skyLight"),
+            AmbientLightEnergy = F("skyLightEnergy"),
+            ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
+            TonemapMode = Godot.Environment.ToneMapper.Agx,
+            TonemapExposure = F("exposure"),
+            FogEnabled = true,
+            FogMode = Godot.Environment.FogModeEnum.Depth,
+            FogLightColor = C("haze"),
+            FogDepthBegin = F("hazeFrom"),
+            FogDepthEnd = F("hazeFull"),
+            FogDensity = F("hazeMost"),
+            FogSkyAffect = 0,
+        };
+        AddChild(new WorldEnvironment { Environment = env });
+        var turn = j["sunTurn"].AsFloat32Array();
+        var sun = new DirectionalLight3D
+        {
+            Name = "Sun",
+            Rotation = new Vector3(Mathf.DegToRad(turn[0]), Mathf.DegToRad(turn[1]), 0),
+            LightColor = C("sun"),
+            LightEnergy = F("sunEnergy"),
+            ShadowEnabled = xr ? _s.B("questShadows") : _s.B("pcShadows", true),
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,
+            DirectionalShadowMaxDistance = _s.F("shadowRange", 80),
+        };
+        AddChild(sun);
+        Vector3 L(Color c, float k) { c = c.SrgbToLinear(); return new Vector3(c.R, c.G, c.B) * k; }
+        _light = (sun.Basis.Z, L(C("sun"), F("sunEnergy")), L(C("skyLight"), F("skyLightEnergy")));
+        return true;
     }
 
     /// <summary>
@@ -763,11 +816,13 @@ public partial class Main : Node3D
         _terrain.Update(_player.Eye.GlobalPosition);
         _clutter?.Update(_player.Eye.GlobalPosition);
         _grass?.Update(_player.Eye.GlobalPosition);
+        _trees?.Update(_player.Eye.GlobalPosition);
         if (_shot != null && (_shotAt >= 0 ? _drive.Time >= _shotAt : _frame == 30))
         {
             var img = GetViewport().GetTexture().GetImage();
             img.SavePng(_shot);
             if (_grass != null) GD.Print($"grass: {_grass.Count} clumps drawn, eye at {_player.Eye.GlobalPosition}");
+            if (_trees != null) GD.Print($"trees: {_trees.Drawn}");
             GD.Print($"drawn: {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draw calls, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} triangles, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)} objects{(Cel.On ? " (cel look)" : "")}, her body at {_drive.BodyAt}");
             GD.Print($"saved {_shot}");
             SaveGame();

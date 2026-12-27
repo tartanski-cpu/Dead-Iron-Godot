@@ -11,7 +11,8 @@ namespace DeadIron;
 /// - TREES: the web game's own shapes for each kind of tree (its view/treeField.ts 'simple' and
 ///   'far' shapes, exported with the place), each tree's kind, turn and height as the web game picks
 ///   them (a hash of where it stands). One MultiMesh per kind per square of `placeTreeCell` m: the
-///   simple shape within `placeTreeNear` m, the far one out to `treeRange`.
+///   simple shape within `placeTreeNear` m, the far one out to `treeRange`. A place named in
+///   data/trees.json has the grown trees instead (scripts/TreeField.cs).
 /// - WATER: the place's lakes (flat at their level), rivers and burns (a ribbon at their surface),
 ///   the sea where it has one. One mesh.
 /// - BUILDINGS: the villages, huts, ruins, cairns, adits and masts from OpenStreetMap, shaped as the
@@ -24,13 +25,15 @@ namespace DeadIron;
 /// </summary>
 public static class PlaceThings
 {
-    public static void Build(Node3D parent, Place p, Settings s)
+    /// <summary>Returns the place's grown trees (scripts/TreeField.cs) where it has them, to be told each frame where you are; null with the simple ones.</summary>
+    public static TreeField Build(Node3D parent, Place p, Settings s)
     {
-        Trees(parent, p, s);
+        var grown = Trees(parent, p, s);
         Water(parent, p);
         Buildings(parent, p, s);
         Rocks(parent, p, s);
         Logs(parent, p, s);
+        return grown;
     }
 
     static double Hash(double x, double z, double salt)
@@ -76,11 +79,20 @@ public static class PlaceThings
         return m;
     }
 
-    static void Trees(Node3D parent, Place p, Settings s)
+    static TreeField Trees(Node3D parent, Place p, Settings s)
     {
         var holder = new Node3D { Name = "Trees" };
         parent.AddChild(holder);
         var kinds = JsonDocument.Parse(Godot.FileAccess.GetFileAsString($"res://data/places/{p.Id}/trees.json")).RootElement.GetProperty("kinds");
+        if (TreeField.Wanted(p.Id, s))
+        {
+            var names = new List<string>();
+            foreach (var kind in kinds.EnumerateArray()) names.Add(kind.GetProperty("name").GetString());
+            var field = new TreeField { Name = "GrownTrees" };
+            holder.AddChild(field);
+            field.Build(p, s, names, Hash);
+            return field;
+        }
         // Trees are drawn from both sides (the web game's are: thin crowns and fronds).
         var mat = Flat(true);
         var simple = new Dictionary<int, ArrayMesh>();
@@ -125,6 +137,7 @@ public static class PlaceThings
                 });
             }
         }
+        return null;
     }
 
     // ---- water ----

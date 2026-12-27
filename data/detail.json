@@ -18,7 +18,13 @@
       "groundRockFar": 90,
       "groundVergeFar": 110,
       "groundLight": 1.0,
-      "groundTreeShade": 0.12
+      "groundTreeShade": 0.12,
+      "treeNear": 14,
+      "treeMid": 45,
+      "treeCards": 900,
+      "treeVariants": 2,
+      "treeCheap": true,
+      "treeGroundShade": 0.28
     },
     "pc": {
       "grass": true,
@@ -36,7 +42,13 @@
       "groundRockFar": 300,
       "groundVergeFar": 220,
       "groundLight": 1.0,
-      "groundTreeShade": 0.12
+      "groundTreeShade": 0.12,
+      "treeNear": 38,
+      "treeMid": 115,
+      "treeCards": 2500,
+      "treeVariants": 3,
+      "treeCheap": false,
+      "treeGroundShade": 0.12
     },
     "ultra": {
       "grass": true,
@@ -54,7 +66,13 @@
       "groundRockFar": 600,
       "groundVergeFar": 400,
       "groundLight": 1.0,
-      "groundTreeShade": 0.12
+      "groundTreeShade": 0.12,
+      "treeNear": 60,
+      "treeMid": 180,
+      "treeCards": 3600,
+      "treeVariants": 3,
+      "treeCheap": false,
+      "treeGroundShade": 0.12
     }
   }
 }

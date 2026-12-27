@@ -9,6 +9,7 @@ in `tartanski-cpu/Dead-Iron` (its `docs/GODOT_PORT.md` is the plan). Read `docs/
 `docs/ANYTRUCK.md`: getting into any free truck (`scripts/TruckRig.cs`: a rig a truck, the focus is the one you are at).
 `docs/RUMOURS.md`: the radio's tips, the rumoured wrecks and barn finds, the notebook (`sim/Rumours.cs`, `scripts/RumourWorld.cs`, `data/rumours.json`).
 `docs/ROTATOR.md`: the Drover as a rotator (`data/sim/refits/drover.json` over her pack; `TruckState.lines`; `scripts/RotatorRig.cs`, `RotatorRemote.cs`).
+`docs/TREES.md`: grown trees and the clear sky from Flowduro, on Saddell so far (`scripts/TreeField.cs`, `data/trees.json`, `data/look.json`).
 `docs/JOBS.md`: heavy recovery jobs: calls, spots off the real roads proved in the model, pay (`sim/Jobs.cs`, `scripts/JobWorld.cs`, `data/jobs.json`, `data/places/<id>/jobs.json`).
 `docs/RESTORE.md`: taking a truck to bits and restoring her: skins with every part apart, bolts, metalwork, engine by crane, washer and kits, order board (`sim/Loose.cs`, `Restore.cs`, `Hoist.cs`, `Workshop.cs`, `Shop.cs`; `scripts/TruckSkin.cs`, `Toolkit.cs`, `PartHands.cs`, `ShopBoard.cs`); checks `--restorecheck=<plan>,<dir>`.
 

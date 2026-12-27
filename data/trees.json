@@ -1,0 +1,12 @@
+{
+  "_doc": "The grown trees (scripts/TreeField.cs, docs/TREES.md): Flowduro's, drawn from scanned leaves and bark. A place named here has them; any other keeps the web game's simple shapes. Files: data/places/_trees/, made by tools/trees/pack.gd.",
+  "_places": "Each place's kinds of tree (data/places/<id>/trees.json) -> [grown kind, height, width].",
+  "places": {
+    "saddell": { "spruce": ["spruce", 1.0, 1.0], "pine": ["scots", 1.0, 1.0], "birch": ["birch", 1.0, 1.0] }
+  },
+  "_turned": "Autumn: the most any one tree of a kind may have turned (0 to 1).",
+  "turned": { "birch": 0.75 },
+  "_light": "How bright the light side and the lit-through side of leaves are, and how much a card's are.",
+  "through": 0.8,
+  "throughCard": 0.65
+}

@@ -1,0 +1,23 @@
+{
+  "_doc": "The light, sky and haze of Flowduro, David's other game (its scripts/world_sky.gd at clear midday), on the places named here (scripts/Main.cs Sky; docs/TREES.md). Colours are red, green, blue, 0 to 1. After changing the sky's colours or sunTurn, run tools/trees/sky.gd to draw the sky picture again.",
+  "places": ["saddell"],
+  "picture": "res://data/textures/sky_clear.jpg",
+  "sunTurn": [-50, -35],
+  "sun": [1.0, 0.95, 0.86],
+  "sunEnergy": 1.45,
+  "skyTop": [0.19, 0.40, 0.80],
+  "skyHorizon": [0.72, 0.79, 0.86],
+  "cloudLit": [1.0, 0.98, 0.95],
+  "cloudDark": [0.5, 0.54, 0.6],
+  "cloudCover": 0.18,
+  "_skyLight": "The even light from the sky, on everything: its colour and strength. (Greyer than Flowduro's 0.48, 0.61, 0.83, which turned trunks and the trucks' shaded sides blue: here most things stand still, seen close.)",
+  "skyLight": [0.58, 0.64, 0.74],
+  "skyLightEnergy": 1.0,
+  "_exposure": "How the picture is developed (Godot's AgX tone curve) and its exposure.",
+  "exposure": 1.2,
+  "_haze": "The haze's colour, where it starts and is full (m), and the most of it.",
+  "haze": [0.5875, 0.6925, 0.845],
+  "hazeFrom": 250,
+  "hazeFull": 3400,
+  "hazeMost": 0.6
+}

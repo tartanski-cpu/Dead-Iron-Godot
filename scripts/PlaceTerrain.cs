@@ -111,8 +111,9 @@ public partial class PlaceTerrain : Terrain
         if (_perPixel) Land(s);
         Light(s);
         _mat.SetShaderParameter("forest_colour", _forestFar);
-        _mat.SetShaderParameter("forest_from", s.F("treeRange", 650) * 0.55f);
-        _mat.SetShaderParameter("forest_full", s.F("treeRange", 650) * 0.95f);
+        float trees = TreeField.Wanted(_p.Id, s) ? TreeField.Far(s) : s.F("treeRange", 650);
+        _mat.SetShaderParameter("forest_from", trees * 0.55f);
+        _mat.SetShaderParameter("forest_full", trees * 0.95f);
         _farMat = (ShaderMaterial)_mat.Duplicate();
 
         // Far blocks: 8 squares a side on a coarse grid.
@@ -257,7 +258,7 @@ public partial class PlaceTerrain : Terrain
         if (_p.Light == null || _p.Light.Length != _g.Nx * _g.Nz) return;
         int nx = _g.Nx, nz = _g.Nz;
         var px = (byte[])_p.Light.Clone();
-        float cell = (float)_g.Cell, foot = s.F("groundTreeShade", 0.12f), deepest = s.F("groundTreeShadeMost", 0.45f);
+        float cell = (float)_g.Cell, foot = TreeField.Wanted(_p.Id, s) ? s.F("treeGroundShade", 0.12f) : s.F("groundTreeShade", 0.12f), deepest = s.F("groundTreeShadeMost", 0.45f);
         if (foot > 0)
         {
             var shade = new float[nx * nz];
