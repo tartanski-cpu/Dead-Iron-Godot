@@ -30,7 +30,9 @@ public static class WreckLook
                 var col = a[(int)Mesh.ArrayType.Color].AsColorArray();
                 for (int i = 0; i < col.Length; i++) col[i].A = Stuff(col[i]);
                 a[(int)Mesh.ArrayType.Color] = col;
-                mat = new ShaderMaterial { Shader = _shader };
+                var wm = new ShaderMaterial { Shader = SkinLook.Of(_shader) };
+                SkinLook.Pictures(wm);
+                mat = wm;
             }
             o.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
             o.SurfaceSetMaterial(o.GetSurfaceCount() - 1, mat);

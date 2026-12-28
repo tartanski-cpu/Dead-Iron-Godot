@@ -33,7 +33,8 @@ public sealed class SkinPaint
     readonly HashSet<int> _dirty = new();
     readonly Dictionary<int, (WorkMap map, int version, int holes, int turn)> _drawn = new();
 
-    public SkinPaint(bool tyre = false)
+    /// <summary>`kind`: of a whole truck, for how much sky each spot of her sees (scripts/SkinLook.cs); null a part alone.</summary>
+    public SkinPaint(bool tyre = false, string kind = null)
     {
         _plain ??= GD.Load<Shader>("res://shaders/truck.gdshader");
         _worn ??= GD.Load<Shader>("res://shaders/truck_worn.gdshader");
@@ -41,7 +42,8 @@ public sealed class SkinPaint
         _glassS ??= GD.Load<Shader>("res://shaders/truck_glass.gdshader");
         _tyred = tyre;
         _wornNow = tyre;
-        Metal.Shader = Cel.Of(tyre ? _tyre : _plain);
+        Metal.Shader = Cel.Of(SkinLook.Of(tyre ? _tyre : _plain));
+        SkinLook.Dress(Metal, kind);
         Ink = Cel.SkinInk();
         Glass.Shader = _glassS;
         var still = new Vector4[24];
@@ -136,7 +138,12 @@ public sealed class SkinPaint
         if (was.map == map && was.holes == h && was.turn == turn && map.changed != null) foreach (int key in map.changed) Put(key, Value(key));
         else
         {
-            if (was.map != map) foreach (int key in S.cells.Keys) Put(key, 0);
+            if (was.map != map)
+            {
+                // (1: a square with no metal of this place in it.)
+                for (int q = at; q < at + dx * dy * dz; q++) { _pages[q >> 16].SetPixel(q & 255, q >> 8 & 255, Color.Color8(1, 0, 0)); _dirty.Add(q >> 16); }
+                foreach (int key in S.cells.Keys) Put(key, 0);
+            }
             foreach (int key in open) if (!map.ContainsKey(key)) Put(key, 5 * 32);
             foreach (int key in map.Keys) Put(key, Value(key));
         }
@@ -153,7 +160,7 @@ public sealed class SkinPaint
     {
         bool worn = _tyred;
         for (int i = 0; i < N && !worn; i++) worn = _a[i].X < 0.5f && (_a[i].Y > 0 || _a[i].Z > 0 || _a[i].W > 0 || _d[i].X > 0 || _d[i].Y >= 0 && _f[i].X > 0 || _d[i].Z > 0);
-        if (worn != _wornNow) { _wornNow = worn; Metal.Shader = Cel.Of(worn ? _worn : _plain); }
+        if (worn != _wornNow) { _wornNow = worn; Metal.Shader = Cel.Of(SkinLook.Of(worn ? _worn : _plain)); }
         Metal.SetShaderParameter("place_a", _a);
         Glass.SetShaderParameter("place_a", _a);
         Ink?.SetShaderParameter("place_a", _a);
@@ -212,7 +219,7 @@ public sealed class TruckSkin
     public readonly Vector3 D2B;
     /// <summary>How each hinge stands, in her design frame (from shut).</summary>
     public readonly Transform3D[] Turn = new Transform3D[8];
-    readonly SkinPaint _paint = new();
+    readonly SkinPaint _paint;
     readonly List<MeshInstance3D> _nodes = new();
     readonly List<Leaf> _leaves = new();
     Transform3D _cabHinge;
@@ -230,6 +237,7 @@ public sealed class TruckSkin
     {
         Kind = t.spec;
         Skin = m;
+        _paint = new SkinPaint(false, Kind);
         string path = Drive.ControlsPathOf(Kind);
         D2B = PartHands.D2B(path);
         var x = TruckParts.Read(path);

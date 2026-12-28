@@ -159,6 +159,7 @@ public partial class Main : Node3D
         bool xr = StartXr();
         // The cheap cel look, if chosen (scripts/Cel.cs): every mesh from here on lit in bands.
         Cel.Begin(GetTree(), _s);
+        SkinLook.Begin(_s);
         // A whole place of the web game's (data/places/), else the stage 1 square.
         // (--place= wins, then the start menu's choice, then data/stage1.json "map".)
         string map = PlaceId ?? GameStart.MapId ?? _s.S("map");
@@ -214,6 +215,7 @@ public partial class Main : Node3D
         await Breathe("trees, rocks, water, buildings");
         // The barn and workshop (scripts/Barn.cs, docs/BARN.md), where the place has one.
         Barn barn = null;
+        SkinLook.Roof(null, 0, 0);
         if (whole && Barn.Exported && Barn.PoseOf(_c.Place, out _))
         {
             barn = new Barn { Name = "Barn" };
@@ -683,6 +685,13 @@ public partial class Main : Node3D
     {
         var j = Json.ParseString(FileAccess.GetFileAsString("res://data/look.json")).AsGodotDictionary();
         if (!j["places"].AsStringArray().Contains(_c.Place.Id)) return false;
+        _light = ClearSkyOn(this, j, xr ? _s.B("questShadows") : _s.B("pcShadows", true), _s.F("shadowRange", 80));
+        return true;
+    }
+
+    /// <summary>That light, sky and haze hung on a node (scripts/LookBench.cs too).</summary>
+    public static (Vector3 toSun, Vector3 sun, Vector3 sky) ClearSkyOn(Node on, Godot.Collections.Dictionary j, bool shadows, float range)
+    {
         float F(string k) => (float)j[k].AsDouble();
         Color C(string k) { var a = j[k].AsFloat32Array(); return new Color(a[0], a[1], a[2]); }
         var env = new Godot.Environment
@@ -703,7 +712,7 @@ public partial class Main : Node3D
             FogDensity = F("hazeMost"),
             FogSkyAffect = 0,
         };
-        AddChild(new WorldEnvironment { Environment = env });
+        on.AddChild(new WorldEnvironment { Environment = env });
         var turn = j["sunTurn"].AsFloat32Array();
         var sun = new DirectionalLight3D
         {
@@ -711,14 +720,14 @@ public partial class Main : Node3D
             Rotation = new Vector3(Mathf.DegToRad(turn[0]), Mathf.DegToRad(turn[1]), 0),
             LightColor = C("sun"),
             LightEnergy = F("sunEnergy"),
-            ShadowEnabled = xr ? _s.B("questShadows") : _s.B("pcShadows", true),
+            ShadowEnabled = shadows,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,
-            DirectionalShadowMaxDistance = _s.F("shadowRange", 80),
+            DirectionalShadowMaxDistance = range,
         };
-        AddChild(sun);
+        on.AddChild(sun);
         Vector3 L(Color c, float k) { c = c.SrgbToLinear(); return new Vector3(c.R, c.G, c.B) * k; }
-        _light = (sun.Basis.Z, L(C("sun"), F("sunEnergy")), L(C("skyLight"), F("skyLightEnergy")));
-        return true;
+        SkinLook.See(L(C("skyTop"), 1), L(C("skyHorizon"), 1), new Vector3(0.10f, 0.09f, 0.055f));
+        return (sun.Basis.Z, L(C("sun"), F("sunEnergy")), L(C("skyLight"), F("skyLightEnergy")));
     }
 
     /// <summary>

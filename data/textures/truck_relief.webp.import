@@ -1,0 +1,30 @@
+[remap]
+
+importer="2d_array_texture"
+type="CompressedTexture2DArray"
+uid="uid://c77res7t6uu67"
+path.bptc="res://.godot/imported/truck_relief.webp-55804a3bc9b1366da8759f12440ba283.bptc.ctexarray"
+path.astc="res://.godot/imported/truck_relief.webp-55804a3bc9b1366da8759f12440ba283.astc.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://data/textures/truck_relief.webp"
+dest_files=["res://.godot/imported/truck_relief.webp-55804a3bc9b1366da8759f12440ba283.bptc.ctexarray", "res://.godot/imported/truck_relief.webp-55804a3bc9b1366da8759f12440ba283.astc.ctexarray"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=true
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+slices/horizontal=1
+slices/vertical=10

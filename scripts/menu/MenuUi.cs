@@ -496,6 +496,8 @@ public partial class MenuUi : Godot.Control
             help: "How far off trees are drawn. Each 256 m square of forest is one draw call, so further costs the Quest more."));
         pic.AddChild(Choice("Grown trees", new[] { "Off", "On" }, On("grownTrees", true) ? 1 : 0, i => MenuPrefs.Set("grownTrees", i == 1),
             help: "Trees with scanned leaves and bark that move in the wind, with a clear sky and softer light to go with them. Off: the simple trees and light as before. On Saddell only so far. Taken when a map starts."));
+        pic.AddChild(Choice("Real metal and rust", new[] { "Off", "On" }, On("richTrucks", true) ? 1 : 0, i => MenuPrefs.Set("richTrucks", i == 1),
+            help: "The trucks drawn from scanned paint, rust and steel, with ragged holes and what each tool leaves on the metal. Off: the flat colours as before. Taken when a map starts."));
         float[] scales = { 0.8f, 0.9f, 1.0f, 1.1f, 1.2f };
         pic.AddChild(Choice("Headset sharpness", new[] { "80 %", "90 %", "100 %", "110 %", "120 %" }, IndexOf(scales, s.F("renderScale", 1)), i => MenuPrefs.Set("renderScale", scales[i]),
             help: "Headset only: the size each eye's picture is drawn at, against the Quest's own recommended size (about 120 % matches a Quest 3's screen). Above 100 % is sharper and costs the graphics chip; below gives it room."));

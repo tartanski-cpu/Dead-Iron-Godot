@@ -31,6 +31,9 @@ varying vec3 at;
 varying flat ivec2 which;   // place, paint
 varying flat float sheet;   // may rust through
 varying vec4 box;
+#ifdef RICH
+#include "res://shaders/truck_rich.gdshaderinc"
+#endif
 
 vec3 linear_of(vec3 c) {
 	return mix(pow((c + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), c * (1.0 / 12.92), lessThan(c, vec3(0.04045)));
@@ -46,12 +49,23 @@ void vertex() {
 	box = CUSTOM0;
 	// (A place that is off her is no size at all, so nothing of it is drawn.)
 	VERTEX = place_a[p].x > 0.5 ? vec3(0.0, -1000.0, 0.0) : hinged(VERTEX, 1.0, h);
+#ifdef RICH
+	nd = NORMAL;
+	vec4 stands = MODEL_MATRIX * vec4(VERTEX, 1.0);
+	vec2 off = max(vec2(0.0), abs(vec2(dot(roof_x, stands), dot(roof_z, stands))) - roof_half);
+	indoors = 1.0 - smoothstep(0.0, 1.5, off.x + off.y);
+	vec3 tx = hinged(vec3(1.0, 0.0, 0.0), 0.0, h), ty = hinged(vec3(0.0, 1.0, 0.0), 0.0, h), tz = hinged(vec3(0.0, 0.0, 1.0), 0.0, h);
+	turn_x = normalize((MODELVIEW_MATRIX * vec4(tx, 0.0)).xyz);
+	turn_y = normalize((MODELVIEW_MATRIX * vec4(ty, 0.0)).xyz);
+	turn_z = normalize((MODELVIEW_MATRIX * vec4(tz, 0.0)).xyz);
+#endif
 	NORMAL = hinged(NORMAL, 0.0, h);
 #ifdef TYRE
 	VERTEX = squashed(VERTEX - tyre_at) + tyre_at;
 #endif
 }
 
+#ifndef RICH
 float speck_of(vec3 q) { return fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 
 #ifdef WORN
@@ -166,3 +180,4 @@ void fragment() {
 	ROUGHNESS = rough;
 	METALLIC = shine;
 }
+#endif

@@ -18,8 +18,10 @@ public sealed class WorkEffects
         public readonly Bit[] Bits;
         public int N;
         public readonly MultiMeshInstance3D Drawn;
+        readonly float _size;
         public Pool(Node parent, string name, int most, float size, string shader)
         {
+            _size = size;
             Bits = new Bit[most];
             for (int i = 0; i < most; i++) Bits[i] = new Bit();
             Drawn = new MultiMeshInstance3D
@@ -53,7 +55,9 @@ public sealed class WorkEffects
             {
                 var b = Bits[i];
                 float t = (float)(b.age / b.life), heat = 1 - t;
-                mm.SetInstanceTransform(i, new Transform3D(Basis.Identity, b.at));
+                // (A spark is a streak as long as it flies in a sixtieth of a second: shaders/sparks.gdshader.)
+                float fast = b.hot ? b.v.Length() : 0;
+                mm.SetInstanceTransform(i, new Transform3D(fast > 0.3f ? new Basis(Vector3.Right * 0.7f, b.v / fast * (1 + fast / 60 / _size), Vector3.Back) : Basis.Identity, b.at));
                 mm.SetInstanceColor(i, b.hot ? new Color(1, Math.Min(1, 0.25f + heat * 0.85f), Math.Max(0, heat - 0.55f) * 1.6f, heat) : new Color(b.c, b.a * (t < 0.15f ? t / 0.15f : 1 - (t - 0.15f) / 0.85f)));
             }
             int m = n;

@@ -100,6 +100,7 @@ public partial class Barn : Node3D
         var B = _plan.GetProperty("barn");
         _hw = (float)B.GetProperty("width").GetDouble() / 2;
         _hd = (float)B.GetProperty("depth").GetDouble() / 2;
+        SkinLook.Roof(_toWorld, _hw, _hd);
 
         // The inspection pit (sim/Pit.cs): the ground the wheels and feet read drops into it.
         var P = _plan.GetProperty("pit");

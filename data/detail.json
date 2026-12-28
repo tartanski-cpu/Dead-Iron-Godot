@@ -24,7 +24,9 @@
       "treeCards": 900,
       "treeVariants": 2,
       "treeCheap": true,
-      "treeGroundShade": 0.28
+      "treeGroundShade": 0.28,
+      "richFine": false,
+      "richFar": 8
     },
     "pc": {
       "grass": true,
@@ -48,7 +50,9 @@
       "treeCards": 2500,
       "treeVariants": 3,
       "treeCheap": false,
-      "treeGroundShade": 0.12
+      "treeGroundShade": 0.12,
+      "richFine": true,
+      "richFar": 14
     },
     "ultra": {
       "grass": true,
@@ -72,7 +76,9 @@
       "treeCards": 3600,
       "treeVariants": 3,
       "treeCheap": false,
-      "treeGroundShade": 0.12
+      "treeGroundShade": 0.12,
+      "richFine": true,
+      "richFar": 20
     }
   }
 }

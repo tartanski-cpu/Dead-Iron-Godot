@@ -5,6 +5,10 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#ifdef RICH
+#include "res://shaders/rich_plain.gdshaderinc"
+#endif
+
 instance uniform vec4 livery = vec4(1.0, 1.0, 1.0, 0.0);
 /// How rusty (0..1), how mossy (0..1), and a number of her own to move the noise by.
 instance uniform vec3 decay = vec3(0.5, 0.0, 0.0);
@@ -47,6 +51,14 @@ void fragment() {
 	// Moss on what faces the sky.
 	float m = smoothstep(0.72, 0.8, noise(at * 5.3 + vec3(7.0)) * 0.7 + fine * 0.3 + 0.16 * decay.y) * smoothstep(0.55, 0.85, up.y) * step(0.01, decay.y);
 	c = mix(c, vec3(0.045, 0.075, 0.018) * (0.8 + 0.6 * fine), m * 0.9);
+#ifdef RICH
+	vec3 q = at - vec3(decay.z), px = dFdx(at), py = dFdy(at);
+	vec4 rusty = laid(q, up, 1.7, 1.0, px, py), worn = laid(q, up, 2.0, 0.0, px, py);
+	r = smoothstep(line - 0.01, line + 0.02, n + (rusty.a - 0.5) * 0.2) * metal;
+	c = mix(COLOR.rgb * mix(vec3(1.0), livery.rgb, paint), c, 0.6) * worn.rgb * 4.67;
+	c = mix(c, rusty.rgb * mix(1.0, 0.6, smoothstep(line, line + 0.25, n)), r);
+	c = mix(c, vec3(0.045, 0.075, 0.018) * (0.5 + 1.1 * worn.a), m * 0.9);
+#endif
 	ALBEDO = c;
 	ROUGHNESS = 0.9;
 	METALLIC = 0.0;

@@ -11,6 +11,14 @@ float rust_hash(ivec3 q) {
 	h ^= h >> 16u;
 	return float(h) / 4294967296.0;
 }
+#ifdef RICH
+/// The same noise looked up, not worked out (scripts/SkinLook.cs): its points in one small 3D picture, read half way between them by the card itself.
+uniform sampler3D rust_grid : filter_linear, repeat_enable, hint_default_black;
+float rust_noise(vec3 p) {
+	vec3 i = floor(p), f = p - i;
+	return textureLod(rust_grid, (i + f * f * (3.0 - 2.0 * f) + 0.5) / vec3(48.0, 48.0, 128.0), 0.0).r;
+}
+#else
 float rust_noise(vec3 p) {
 	ivec3 i = ivec3(floor(p));
 	vec3 f = fract(p);
@@ -19,6 +27,7 @@ float rust_noise(vec3 p) {
 	float b = mix(mix(rust_hash(i + ivec3(0, 0, 1)), rust_hash(i + ivec3(1, 0, 1)), f.x), mix(rust_hash(i + ivec3(0, 1, 1)), rust_hash(i + ivec3(1, 1, 1)), f.x), f.y);
 	return mix(a, b, f.z);
 }
+#endif
 float rust_prone(vec4 b, float y) {
 	float p = (1.0 - smoothstep(prone_b.z, prone_b.w, y)) * prone_low;
 	if (b.x + b.y > 0.0001) {
@@ -30,6 +39,11 @@ float rust_prone(vec4 b, float y) {
 		p += max(edge, bottom);
 	}
 	return min(1.0, p);
+}
+/// The field without its last raggedness (the rich look's comes from a picture instead).
+float rust_smooth(vec3 d, vec4 box) {
+	float f = field_n.x * rust_noise(d * field_n.y) + (1.0 - field_n.x) * rust_noise(d * field_n.z + vec3(17.3, 5.1, 11.7));
+	return f + prone_a.x * (prone_a.y - rust_prone(box, d.y));
 }
 float rust_field(vec3 d, vec4 box) {
 	float f = field_n.x * rust_noise(d * field_n.y) + (1.0 - field_n.x) * rust_noise(d * field_n.z + vec3(17.3, 5.1, 11.7));

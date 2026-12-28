@@ -16,11 +16,12 @@ public sealed class TyreLook
     /// <summary>A kind's plain tyre material.</summary>
     public static ShaderMaterial Of(string kind, VehicleSpec T)
     {
-        if (_mats.TryGetValue(kind, out var m)) return m;
-        m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/tyre.gdshader") };
+        if (_mats.TryGetValue(kind + SkinLook.On, out var m)) return m;
+        m = new ShaderMaterial { Shader = SkinLook.Of(GD.Load<Shader>("res://shaders/tyre.gdshader")) };
+        SkinLook.Pictures(m);
         m.SetShaderParameter("tyre_r", (float)T.wheel.radius);
         m.SetShaderParameter("tyre_rim", (float)(Data.Pack(kind).works?.wheel?.rim ?? 0.3));
-        return _mats[kind] = m;
+        return _mats[kind + SkinLook.On] = m;
     }
 
     readonly MeshInstance3D _node;

@@ -64,6 +64,7 @@ public partial class Backdrop : Node3D
 
         // One merged truck of the kind you start with standing at the trail's start, as the game's parked ones are made (Main.PlaceTrucks).
         Drive.LoadData();
+        SkinLook.Begin(s);
         string kind = s.S("truck", "ranger");
         if (!Drive.Exported(kind)) kind = "ranger";
         var src = GD.Load<PackedScene>(Drive.ModelPath(kind)).Instantiate<Node3D>();

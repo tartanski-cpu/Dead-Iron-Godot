@@ -13,7 +13,7 @@ public static class RustField
 {
     static RestoreConfig R => Data.Config.restore;
 
-    static double Hash(int i, int j, int k)
+    public static double Hash(int i, int j, int k)
     {
         unchecked
         {
